@@ -1,3 +1,4 @@
+import {renderBmi} from "./bmi.js";
 import {selectDate, selectedDate} from '../core/selected-date.js';
 import {localDate} from '../core/utils.js';
 
@@ -61,7 +62,7 @@ import {localDate} from '../core/utils.js';
     // Converts validated saved entries into chronological measured data points.
     function measuredPoints() {
         return Object.entries(history).filter(([date,
-            item]) => validDate(date) && item?.status === 'weighed' && Number.isFinite(Number(item.weight))
+                                                   item]) => validDate(date) && item?.status === 'weighed' && Number.isFinite(Number(item.weight))
             && Number(item.weight) >= 20 && Number(item.weight) <= 500)
             .map(([date, item]) => ({date, weight: Number(item.weight)})).sort((a, b) => a.date.localeCompare(b.date));
     }
@@ -109,7 +110,7 @@ import {localDate} from '../core/utils.js';
             ? 'Completed' : 'After milestone';
         byId('weight-final-detail').textContent = validFinal === null
             ? 'Set in Health & Nutrition Calculator' : active.type === 'final'
-            ? 'Goal tracked automatically' : 'From Health & Nutrition Calculator';
+                ? 'Goal tracked automatically' : 'From Health & Nutrition Calculator';
         return active;
     }
 
@@ -159,7 +160,7 @@ import {localDate} from '../core/utils.js';
         const x = p => left + daysBetween(first, p.date) / totalDays * (W - left - right);
         const y = value => top + (hi - value) / span * (H - top - bottom);
         const path = key => visible.map((p,
-            i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)},${y(p[key]).toFixed(1)}`).join(' ');
+                                         i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)},${y(p[key]).toFixed(1)}`).join(' ');
         // Uses whole-kilogram grid values and evenly spaced date labels.
         const tickStep = Math.max(1, Math.ceil(span / 5));
         const firstTick = Math.ceil(lo / tickStep) * tickStep;
@@ -240,6 +241,10 @@ import {localDate} from '../core/utils.js';
     function render() {
         const points = trendPoints(measuredPoints());
         const last = points.at(-1);
+        const bmiSource = last ? `Latest weigh-in: ${displayDate(last.date)}` : 'Saved calculator weight (no weigh-ins yet)';
+        const showBmi = profile.includeBmi === true;
+        renderBmi(byId('weight-bmi'), showBmi, last?.weight ?? profile.weight, profile.height, bmiSource);
+        byId('weight-bmi-disabled').hidden = showBmi;
         byId('weight-latest').textContent = last ? `${fmt(last.weight)} kg` : '–';
         byId('weight-latest-date').textContent = last ? displayDate(last.date) : 'No weigh-ins yet';
         byId('weight-trend').textContent = last ? `${fmt(last.trend)} kg` : '–';
@@ -251,15 +256,13 @@ import {localDate} from '../core/utils.js';
             month: 'long',
             year: 'numeric'
         }) : estimate?.reached ? 'Goal reached' : 'Cannot estimate yet';
-        byId('weight-forecast-detail').textContent = target === null
-            ? 'The weight chart and weigh-ins continue as usual without a goal or forecast.' : estimate?.date
-                ? `Historical weight trend: ${fmt(estimate.weeklyRate)} kg/week. ` +
-                    'Highly uncertain estimate; allow for a difference of at least 1–2 months.'  : estimate?.stalled
+        byId('weight-forecast-detail').textContent = target === null ? '' : estimate?.date
+                ? `Recent trend: ${fmt(estimate.weeklyRate)} kg/week. The estimate may vary by 1–2 months or more.` : estimate?.stalled
                     ? 'The recent trend does not show clear weight loss.'
-                    : 'Requires at least 6 weigh-ins over 14 days. The forecast uses up to 60 days of history.';
+                    : 'Requires at least 6 weigh-ins spanning 14 days.';
         drawChart(points, target);
         const entries = Object.entries(history).filter(([date]) => validDate(date)).sort(([a],
-            [b]) => b.localeCompare(a));
+                                                                                          [b]) => b.localeCompare(a));
         const host = byId('weight-history');
         if (!entries.length) {
             host.textContent = 'No entries yet.';
@@ -305,8 +308,7 @@ import {localDate} from '../core/utils.js';
             less.type = 'button';
             less.className = 'btn secondary weight-history-more';
             less.textContent = 'Show fewer';
-            less.addEventListener('click', () => 
-            {
+            less.addEventListener('click', () => {
                 historyVisibleCount = 7;
                 render();
             });

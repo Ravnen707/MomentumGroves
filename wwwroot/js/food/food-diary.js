@@ -3,11 +3,11 @@ import {fmt, esc, setText, setHTML} from "../core/utils.js";
 import {selectDate, selectedDate} from "../core/selected-date.js";
 import {isCheatDay, setCheatDay} from "../tracking/cheat-days.js";
 import {isSickDay, fiberActive, fiberKnown, fiberComplete, setSickDay} from "../tracking/sick-days.js";
-import {updateZoneDisplay, getGoals, setProgress} from "../tracking/nutrition-targets.js?v=20261118-empty-calculator";
-import {setupDrinks} from "./drinks.js";
+import {updateZoneDisplay, getGoals, setProgress} from "../tracking/nutrition-targets.js?v=calculation-test-panels";
+import {setupDrinks} from "./drinks.js?v=nutrition-precision";
 import {setupMealCopy} from "./meal-copy.js?v=meal-edit";
-import {setupFoodSearch} from "./food-search.js?v=meal-edit";
-import {openMealEditor} from "./meal-editor.js?v=meal-edit";
+import {setupFoodSearch} from "./food-search.js?v=nutrition-precision";
+import {openMealEditor} from "./meal-editor.js?v=nutrition-precision";
 
 const food = () => {
     const value = read(FOOD_KEY, []);

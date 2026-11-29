@@ -1,5 +1,6 @@
 import {FOOD_KEY, read, write} from "../core/storage.js";
 import {parseDecimal, fmt} from "../core/utils.js";
+import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
 
 function setupDrinks(picker, refresh) {
     const dialog = document.querySelector('#drink-dialog');
@@ -8,6 +9,7 @@ function setupDrinks(picker, refresh) {
         status = document.querySelector('#drink-status'), form = document.querySelector('#drink-form'),
         warning = document.querySelector('#drink-warning');
     const fields = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
+    limitNutritionInputPrecision(form);
     let timer = null, request = null, searchId = 0;
     const defaults = [{
         name: 'Water',
@@ -46,7 +48,7 @@ function setupDrinks(picker, refresh) {
         form.hidden = false;
         form.elements.name.value = p.name;
         form.elements.ml.value = 500;
-        for (const k of fields) form.elements[k].value = p[k] === null || p[k] === undefined ? '' : p[k];
+        for (const k of fields) form.elements[k].value = formatNutritionInput(p[k]);
         document.querySelector('#drink-source').textContent =
             'Source: ' + p.source + '. Always check the values against the packaging.';
         warning.textContent = '';

@@ -74,10 +74,33 @@
     display: block
 }
 
+#weight-bmi .bmi-card {
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+#weight-bmi:not([hidden]) ~ .weight-forecast-summary {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+}
+
+.weight-forecast-summary h2 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+}
+
 .weight-forecast {
-    font-size: clamp(1.3rem, 2.5vw, 2rem);
+    font-size: 1.25rem;
     display: block;
-    margin: 12px 0
+}
+
+.weight-forecast-summary p {
+    margin: 4px 0 0;
+}
+
+.weight-forecast-summary p:empty {
+    display: none;
 }
 
 .weight-history table {

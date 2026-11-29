@@ -1,9 +1,9 @@
 import {initializeData, pendingSave, showDataError} from './core/storage.js';
 import {setupDatePicker} from './core/selected-date.js';
-import {drawChart, renderCalorieBalance, renderHome} from './home/dashboard.js?v=selected-date';
-import {renderFood} from './food/food-diary.js?v=meal-edit';
+import {drawChart, renderCalorieBalance, renderHome} from './home/dashboard.js?v=calculation-test-panels';
+import {renderFood} from './food/food-diary.js?v=calculation-test-panels';
 import {renderTraining} from './tracking/training-programs.js?v=selected-date';
-import {renderCalculator} from './tracking/nutrition-targets.js?v=20261118-empty-calculator';
+import {renderCalculator} from './tracking/nutrition-targets.js?v=calculation-test-panels';
 
 function setupNavigation() {
     document.querySelectorAll('nav a').forEach(link => {

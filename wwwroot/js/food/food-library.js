@@ -1,4 +1,5 @@
 import {nutritionSummary} from "./ingredient-row.js";
+import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
 
 (() => {
     const $ = (selector, root = document) => root.querySelector(selector);
@@ -35,6 +36,7 @@ import {nutritionSummary} from "./ingredient-row.js";
 
     if (foodPage) {
         const form = $('#library-food-form');
+        limitNutritionInputPrecision(form);
         const search = $('#library-food-search');
         const savedSearch = $('#library-saved-search');
         const moreButton = $('#library-food-more');
@@ -55,8 +57,10 @@ import {nutritionSummary} from "./ingredient-row.js";
         const fill = food => {
             editId = food.id || null;
             editVersion = food.version;
-            for (const key of ['name', 'unit', 'kcal', 'protein', 'carbs', 'fat', 'fiber']) {
-                form.elements.namedItem(key).value = food[key] ?? '';
+            form.elements.namedItem('name').value = food.name ?? '';
+            form.elements.namedItem('unit').value = food.unit ?? '';
+            for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {
+                form.elements.namedItem(key).value = formatNutritionInput(food[key]);
             }
             $('#library-food-heading').textContent = editId ? 'Edit food' : 'Create food manually';
             form.scrollIntoView({behavior: 'smooth', block: 'start'});

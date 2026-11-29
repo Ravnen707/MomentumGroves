@@ -83,8 +83,8 @@ Achievement design should encourage sustainable habits. Avoid rewarding extreme 
 - **Custom food library** — Manage foods with nutrition values per 100 g or 100 ml. The library lists the newest entries first, loads 10 items at a time, and searches across the full library.
 - **Recipes** — Combine custom foods with ingredient quantities and a configurable meal weight, then select saved recipes in the Food Diary.
 - **Drinks** — Search Open Food Facts, enter a quantity in ml, and review or edit the nutritional values before saving.
-- **Nutrition targets** — The Health & Nutrition Calculator sets daily targets. Sick days are excluded from target assessment and the seven-day balance. Cheat days still count toward the balance.
-- **Weight Progress** — Log or correct a weigh-in or mark the selected date as not weighed. Review weight history, trends, and goals.
+- **Nutrition targets** — The Health & Nutrition Calculator sets daily targets and supports maintenance with a zero calorie deficit. Use **Calculation test** to try example values without saving them. Sick days are excluded from target assessment and the seven-day balance. Cheat days still count toward the balance.
+- **Weight Progress** — Log or correct a weigh-in or mark the selected date as not weighed. Review weight history, trends, and goals. To show BMI from your latest weigh-in, enable **Include BMI** in the Health & Nutrition Calculator and save.
 - **Training** — Manage programme groups, select a group for the Dashboard, and review training history. A checkbox shows whether the programme was completed during the selected Monday-to-Sunday week. Checking it saves the selected date to training history. For example, selecting Sunday on a Monday logs the workout in the previous week. Completed programmes stay checked for their week after restarting the app.
 - **Admin** — Install and update the DTU Frida food composition database.
 
@@ -174,7 +174,7 @@ The installed SDK must support `net10.0`. This web repository does **not** requi
 3. Set `MobileSync__Key` if you use mobile food synchronization.
 4. Do not put real keys into `.env.example`, README files, source code, or Git commits.
 
-`Program.cs` calls `DotEnvLoader.Load(...)` for the root `.env` file, so **this application does load `.env`** when started from the repository root. If you run it with a different working directory, check that the file is being found.
+`Program.cs` calls `DotEnvLoader.Load(...)` for the root `.env` file, so **this application does load `.env`** when started from the repository root. If you run it with a different working directory, check that the file is being found. Values in `.env` take precedence over matching process environment variables, including values supplied by Rider.
 
 ### Step 3 — First-run database setup
 
@@ -627,7 +627,7 @@ Det installerede SDK skal understøtte `net10.0`. Webprojektet kræver ingen MAU
 3. Angiv `MobileSync__Key`, hvis du vil synkronisere madvarer fra mobilen.
 4. Hold virkelige nøgler ude af `.env.example`, README-filer, kildekode og Git-commits.
 
-`Program.cs` kalder `DotEnvLoader.Load(...)` og indlæser `.env`, når appen startes fra projektets rodmappe. Hvis du starter appen fra en anden arbejdsmappe, så kontrollér, at filen bliver fundet.
+`Program.cs` kalder `DotEnvLoader.Load(...)` og indlæser `.env`, når appen startes fra projektets rodmappe. Hvis du starter appen fra en anden arbejdsmappe, så kontrollér, at filen bliver fundet. Værdier i `.env` har forrang over tilsvarende miljøvariabler for processen, herunder værdier angivet i Rider.
 
 ### Trin 3 — Opsætning af databaser ved første start
 

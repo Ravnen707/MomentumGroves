@@ -1,4 +1,5 @@
 import {ingredientRow, nutritionSummary, roundFoodAmount} from "./ingredient-row.js?v=meal-edit";
+import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
 
 export const openEntryEditor = (() => {
     'use strict';
@@ -9,6 +10,7 @@ export const openEntryEditor = (() => {
     }
 
     const form = document.querySelector('#edit-meal-form');
+    limitNutritionInputPrecision(form);
     const ingredientList = document.querySelector('#edit-meal-ingredient-list');
     const message = document.querySelector('#edit-meal-message');
     const nutrientKeys = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
@@ -57,7 +59,7 @@ export const openEntryEditor = (() => {
 
     function showTotals(totals) {
         for (const key of numericKeys) {
-            input(key).value = totals[key] == null ? '' : roundFoodAmount(totals[key]);
+            input(key).value = formatNutritionInput(totals[key]);
         }
     }
 
@@ -102,7 +104,7 @@ export const openEntryEditor = (() => {
                     input('grams').value = value;
                     for (const key of nutrientKeys) {
                         const baseline = totalBasis[key];
-                        input(key).value = baseline == null ? '' : roundFoodAmount(baseline * value / totalBasis.grams);
+                        input(key).value = formatNutritionInput(baseline == null ? null : baseline * value / totalBasis.grams);
                     }
                     nutrition.textContent = nutritionSummary(Object.fromEntries(nutrientKeys.map(key =>
                         [key, input(key).value === '' ? null : parseDecimal(input(key).value)])));
@@ -129,7 +131,7 @@ export const openEntryEditor = (() => {
         form.reset();
         for (const key of ['name', 'notes', 'ingredients', ...numericKeys]) {
             input(key).value = item[key] == null ? '' :
-                numericKeys.includes(key) ? roundFoodAmount(item[key]) : item[key];
+                numericKeys.includes(key) ? formatNutritionInput(item[key]) : item[key];
         }
         for (const key of nutrientKeys) input(key).oninput = null;
         ingredientItems = item.type !== 'drink' && Array.isArray(item.ingredientItems)
@@ -166,9 +168,9 @@ export const openEntryEditor = (() => {
             message.textContent = 'Check fibre.';
             return;
         }
-        if (!editingIngredients && values.grams === roundFoodAmount(original.grams)) {
+        if (!editingIngredients && values.grams === parseDecimal(formatNutritionInput(original.grams))) {
             for (const key of numericKeys) {
-                if (original[key] != null && values[key] === roundFoodAmount(original[key])) {
+                if (original[key] != null && values[key] === parseDecimal(formatNutritionInput(original[key]))) {
                     values[key] = Number(original[key]);
                 }
             }

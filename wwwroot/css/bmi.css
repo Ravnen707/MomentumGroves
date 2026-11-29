@@ -1,0 +1,7 @@
+.bmi-card { margin: 16px 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
+.bmi-card h2 { margin: 0 0 8px; }
+.bmi-gauge { display: block; width: 100%; max-width: 440px; margin: auto; color: inherit; }
+.bmi-ticks { fill: currentColor; font-size: 10px; }
+.bmi-number { fill: currentColor; font-size: 36px; font-weight: 700; }
+.bmi-category { font-size: 14px; font-weight: 600; }
+.bmi-card p { text-align: center; }
