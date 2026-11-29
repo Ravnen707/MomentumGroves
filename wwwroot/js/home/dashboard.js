@@ -12,7 +12,7 @@ import {
     updateZoneDisplay,
     getGoals,
     setProgress
-} from "../tracking/nutrition-targets.js?v=calculation-test-panels";
+} from "../tracking/nutrition-targets.js?v=personalised-nutrition-ranges";
 import {food, totals} from "../food/food-diary.js?v=selected-date";
 
 function drawChart() {

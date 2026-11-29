@@ -3,20 +3,9 @@ import {read, write, PROFILE_KEY, GOAL_KEY} from "../core/storage.js";
 import {parseDecimal, fmt, setText, localDate} from "../core/utils.js";
 import {isCheatDay} from "./cheat-days.js";
 import {isSickDay, fiberActive, fiberComplete} from "./sick-days.js";
-import {food} from "../food/food-diary.js";
-
-const NUTRITION_ZONES = {
-    kcal: {low: 2150, good: 2550, high: 2700},
-    protein: {low: 130, good: 170, high: 190},
-    carbs: {low: 200, good: 320, high: 350},
-    fat: {low: 60, good: 90, high: 105},
-    fiber: {low: 25, good: 35, high: Infinity}
-};
 const ZONE_COLORS = {low: '#F2C94C', good: '#A6DA7E', high: '#F2C94C', over: '#FF1111', cheat: '#FFA500'};
 
-function nutritionZone(key, value, goal) {
-    const base = NUTRITION_ZONES[key];
-    const limits = key === 'fiber' || !(goal > 0) ? base : {low: goal * 0.9, good: goal * 1.05, high: goal * 1.1};
+function nutritionZone(value, limits) {
     if (value < limits.low) {
         return 'low';
     }
@@ -30,7 +19,8 @@ function nutritionZone(key, value, goal) {
 }
 
 function nutritionColor(key, value, goal, date) {
-    if (goal <= 0) return 'var(--muted)';
+    const ranges = getNutritionRanges();
+    if (!ranges || (goal <= 0 && key !== 'carbs')) return 'var(--muted)';
     if (key === 'fiber' && !fiberActive(date)) return '#8fb4ce';
     if (isSickDay(date)) {
         return '#8fb4ce';
@@ -38,13 +28,15 @@ function nutritionColor(key, value, goal, date) {
     if (isCheatDay(date)) {
         return ZONE_COLORS.cheat;
     }
-    return ZONE_COLORS[nutritionZone(key, value, goal)];
+    return ZONE_COLORS[nutritionZone(value, ranges[key])];
 }
 
 const zoneNames = {low: 'Low', good: 'Good', high: 'High', over: 'Above target'};
 
 function updateZoneDisplay(key, value, goal, date, prefix) {
-    const hasTarget = goal > 0;
+    const ranges = getNutritionRanges();
+    const zoneLabel = ranges ? zoneNames[nutritionZone(value, ranges[key])] : '';
+    const hasTarget = !!ranges;
     const inactive = key === 'fiber' && !fiberActive(date);
     const unknown = key === 'fiber' && !fiberComplete(date);
     const stat = document.querySelector(prefix === 'home' ? `#${key}-stat` : `#food-${key}`);
@@ -53,14 +45,14 @@ function updateZoneDisplay(key, value, goal, date, prefix) {
         stat.title = !hasTarget ? '' : inactive ? 'Fibre was not assessed on this date' : unknown
             ? 'Fibre is missing for one or more entries' : isSickDay(date)
             ? 'Sick day – target assessment paused' : isCheatDay(date)
-            ? 'Cheat day – included in balance' : zoneNames[nutritionZone(key, value, goal)];
+            ? 'Cheat day – included in balance' : zoneLabel;
     }
     const label = document.querySelector(prefix === 'home' ? `#${key}-zone` : `#food-${key}-zone`);
     if (label) {
         const cheat = !isSickDay(date) && isCheatDay(date);
         label.textContent = !hasTarget ? '' : inactive ? 'Not active yet' : unknown
             ? 'Partially/not specified' : isSickDay(date) ? 'Sick day – targets paused' : cheat
-            ? 'Cheat day – included in balance' : zoneNames[nutritionZone(key, value, goal)];
+            ? 'Cheat day – included in balance' : zoneLabel;
         label.style.color = inactive || unknown ? 'var(--muted)' : nutritionColor(key, value, goal, date);
     }
 }
@@ -100,6 +92,47 @@ const getGoals = () => {
         kcal: result.kcal, protein: result.protein, carbs: result.carbs, fat: result.fat, fiber: 30
     } : {kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0};
 };
+
+function targetBand(target, tolerance, reference = null) {
+    let low = Math.ceil(target * (1 - tolerance));
+    let good = Math.max(1, Math.floor(target * (1 + tolerance)));
+    if (reference && target >= reference.minimum && target <= reference.maximum) {
+        low = Math.max(low, Math.ceil(reference.minimum));
+        good = Math.min(good, Math.floor(reference.maximum));
+    }
+
+    // Keep at least one measurable whole unit between the green and red cutoffs.
+    const high = Math.max(good + 1, Math.floor(target * (1 + 2 * tolerance)));
+    return {low, good, high};
+}
+
+function getNutritionRanges() {
+    const goals = getGoals();
+    if (goals.kcal <= 0) {
+        return null;
+    }
+
+    // These are MomentumGroves logging tolerances, not clinical thresholds. Energy gets a narrower
+    // 5% band to retain the chosen energy adjustment. Macros get 10% for normal day-to-day variation.
+    const energyTolerance = 0.05;
+    const macroTolerance = 0.10;
+    const protein = targetBand(goals.protein, macroTolerance, {minimum: goals.kcal * 0.10 / 4, maximum: goals.kcal * 0.20 / 4});
+    // Use target weight as the same planning weight used for the saved protein target. A higher
+    // selected protein factor can account for resistance training or a deficit without lowering that target.
+    const proteinReference = Math.ceil(Number(getProfile().targetWeight) * 0.83);
+    protein.low = Math.max(protein.low, Math.min(goals.protein, proteinReference));
+    // NNR2023 energy shares provide context when the chosen strategy is within those ranges.
+    // If it is outside, retain the calculator's own target as the centre of its tracking range.
+    const carbs = targetBand(goals.carbs, macroTolerance, {minimum: goals.kcal * 0.45 / 4, maximum: goals.kcal * 0.60 / 4});
+    const fat = targetBand(goals.fat, macroTolerance, {minimum: goals.kcal * 0.25 / 9, maximum: goals.kcal * 0.40 / 9});
+    // Energy-adjusted fibre guidance is 3 g per MJ. Keep a 25 g planning floor and cap the
+    // assessment minimum at the app's existing fibre target so meeting that target is always green.
+    const fiberMinimum = Math.min(goals.fiber, Math.max(25, Math.ceil(goals.kcal * 0.004184 * 3)));
+    return {
+        kcal: targetBand(goals.kcal, energyTolerance), protein, carbs, fat,
+        fiber: {low: fiberMinimum, good: Infinity, high: Infinity}
+    };
+}
 
 function setProgress(selector, value, goal, date = localDate(), key = 'kcal') {
     const el = document.querySelector(selector);
@@ -220,7 +253,7 @@ function renderCalculationTest() {
 
 export {
     renderCalculationTest,
-    NUTRITION_ZONES,
+    getNutritionRanges,
     ZONE_COLORS,
     nutritionZone,
     nutritionColor,

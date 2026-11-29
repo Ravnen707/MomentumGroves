@@ -1076,6 +1076,17 @@ button:focus-visible, a:focus-visible {
     justify-content: flex-end;
 }
 
+.nutrition-zones-header {
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.nutrition-zones-header h2 {
+    margin: 0;
+}
+
 .modal-x {
     background: transparent;
     border: 1px solid var(--border);
