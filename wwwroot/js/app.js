@@ -1,7 +1,7 @@
 import {initializeData, pendingSave, showDataError} from './core/storage.js';
 import {setupDatePicker} from './core/selected-date.js';
 import {drawChart, renderCalorieBalance, renderHome} from './home/dashboard.js?v=personalised-nutrition-ranges';
-import {renderFood} from './food/food-diary.js?v=personalised-nutrition-ranges';
+import {renderFood} from './food/food-diary.js?v=recipe-query';
 import {renderTraining} from './tracking/training-programs.js?v=selected-date';
 import {renderCalculator} from './tracking/nutrition-targets.js?v=personalised-nutrition-ranges';
 import {renderNutritionRanges} from './tracking/nutrition-ranges.js?v=personalised-nutrition-ranges';

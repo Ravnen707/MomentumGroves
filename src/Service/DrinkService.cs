@@ -118,14 +118,7 @@ public sealed class DrinkService
                     continue;
                 }
 
-                var product = GetProductObject(item);
-
-                if (product.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                var drink = ParseDrink(product);
+                var drink = ParseDrink(GetProductObject(item));
 
                 if (drink is not null)
                 {

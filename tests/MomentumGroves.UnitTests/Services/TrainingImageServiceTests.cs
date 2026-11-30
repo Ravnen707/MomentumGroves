@@ -135,6 +135,65 @@ public class TrainingImageServiceTests : DatabaseServiceTests
         Assert.That(await File.ReadAllBytesAsync(file), Is.EqualTo(updated));
     }
 
+    /// <summary>
+    /// Verifies that the async gallery lists local pictures without cloud storage.
+    /// </summary>
+    /// <returns>A task that completes after the gallery is checked.</returns>
+    [Test]
+    public async Task ListAsync_LocalGalleryReturnsSavedPicture()
+    {
+        var saved = await _service.SaveAsync("Squat.png", _png, default);
+
+        Assert.That(await _service.ListAsync(default), Is.EqualTo(new[] { saved }));
+        Assert.That(await _service.ReadCloudAsync("Squat.png", default), Is.Null);
+    }
+
+    /// <summary>
+    /// Verifies that cloud reads and listings skip unsafe object names.
+    /// </summary>
+    /// <param name="invalidName">An object key that the gallery must reject.</param>
+    /// <returns>A task that completes after both cloud operations are checked.</returns>
+    [TestCase("")]
+    [TestCase("../outside.png")]
+    [TestCase("name\t.png")]
+    [TestCase("notes.txt")]
+    public async Task CloudGallery_UnsafeObjectIsAbsentFromReadsAndListings(string invalidName)
+    {
+        var store = new MemoryImageStore();
+        var stored = new StoredTrainingImage(_png, "image/png");
+        store.Objects.Add(invalidName, stored);
+        store.Objects.Add("Squat.png", stored);
+        var service = new TrainingImageService(Environment, store);
+
+        Assert.That(await service.ReadCloudAsync(invalidName, default), Is.Null);
+        Assert.That(await service.ReadCloudAsync("Squat.png", default), Is.EqualTo(stored));
+        Assert.That(await service.ListAsync(default),
+            Is.EqualTo(new[] { new TrainingPicture("Squat", "/TrainingImages/Squat.png") }));
+    }
+
+    /// <summary>
+    /// Verifies that a supported image signature determines the cloud type and the fallback label.
+    /// </summary>
+    /// <param name="signature">The hexadecimal image signature.</param>
+    /// <param name="extension">The extension expected on the stored object.</param>
+    /// <param name="mediaType">The content type expected on the stored object.</param>
+    /// <returns>A task that completes after the cloud upload is checked.</returns>
+    [TestCase("FFD8FF", ".jpg", "image/jpeg")]
+    [TestCase("524946460000000057454250", ".webp", "image/webp")]
+    public async Task SaveAsync_UsesImageSignatureAndFallbackLabel(string signature, string extension, string mediaType)
+    {
+        var bytes = Convert.FromHexString(signature);
+        var store = new MemoryImageStore();
+        var service = new TrainingImageService(Environment, store);
+
+        var saved = await service.SaveAsync("---.txt", bytes, default);
+
+        Assert.That(saved.Name, Is.EqualTo("exercise"));
+        Assert.That(saved.Url, Does.EndWith("_exercise" + extension));
+        Assert.That(store.Objects.Values.Single().Bytes, Is.EqualTo(bytes));
+        Assert.That(store.Objects.Values.Single().MediaType, Is.EqualTo(mediaType));
+    }
+
     private sealed class MemoryImageStore : ITrainingImageStore
     {
         public Dictionary<string, StoredTrainingImage> Objects { get; } = new();

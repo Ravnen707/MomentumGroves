@@ -87,6 +87,8 @@ logs/
 *.log
 TestResults/
 coverage/
+!/docs/Reports/Coverage/
+/docs/Reports/Coverage/Report/
 coverage.*
 *.trx
 *.coverage

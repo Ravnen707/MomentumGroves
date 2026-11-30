@@ -35,6 +35,15 @@ function setupFoodSearch(picker, food, refresh) {
     let recipeWeightFactor = 1;
     const number = key => parseDecimal(form.elements.namedItem(key).value);
 
+    function recipeWeight(recipe) {
+        if (recipe.finishedWeight > 0) {
+            return recipe.finishedWeight;
+        }
+        // Ingredient amounts can stand in for meal weight only when they are all measured in grams.
+        const items = recipe.ingredients;
+        return items?.every(item => item.unit === 'g') ? items.reduce((sum, item) => sum + item.amount, 0) : 0;
+    }
+
     function activeIngredient() {
         if (form.hidden) {
             return null;
@@ -493,24 +502,26 @@ function setupFoodSearch(picker, food, refresh) {
             search.value = '';
             results.replaceChildren();
             form.hidden = true;
-            status.textContent = searchSource === 'frida' ? 'Search DTU Frida.' : searchSource === 'recipes'
-                ? 'Search your recipes.' : 'Search your saved foods.';
             document.querySelectorAll('[data-food-source]').forEach(tab => tab.classList.toggle('active',
                 tab === button));
+            scheduleSearch(searchSource === 'frida' ? 'Search DTU Frida.' : 'Search your saved foods.');
             search.focus();
         });
     });
     searchSource = 'library';
     document.querySelector('[data-food-source="library"]')?.classList.add('active');
-    search.addEventListener('input', () => {
+    search.addEventListener('input', () => scheduleSearch());
+
+    function scheduleSearch(shortQueryMessage = 'Enter at least 2 characters.') {
         clearTimeout(debounce);
         abort?.abort();
         const current = ++searchNumber;
+        const source = searchSource;
         const q = search.value.trim();
         // Keep the current ingredient visible while the user searches again.
         results.replaceChildren();
-        if (q.length < 2) {
-            status.textContent = 'Enter at least 2 characters.';
+        if (!q || (source !== 'recipes' && q.length < 2)) {
+            status.textContent = source === 'recipes' ? 'Search your recipes.' : shortQueryMessage;
             return;
         }
         status.textContent = 'Searching…';
@@ -520,8 +531,8 @@ function setupFoodSearch(picker, food, refresh) {
             }
             abort = new AbortController();
             try {
-                const url = searchSource === 'frida' ? '/api/foods/search?q=' + encodeURIComponent(q)
-                    : searchSource === 'recipes' ? '/api/library/recipes'
+                const url = source === 'frida' ? '/api/foods/search?q=' + encodeURIComponent(q)
+                    : source === 'recipes' ? '/api/library/recipes'
                         : '/api/library/foods?q=' + encodeURIComponent(q);
                 const response = await fetch(url, {signal: abort.signal});
                 const payload = await response.json();
@@ -532,23 +543,27 @@ function setupFoodSearch(picker, food, refresh) {
                     throw Error(payload.message || 'Search is unavailable.');
                 }
                 const items = (Array.isArray(payload) ? payload : []).filter(item =>
-                    searchSource !== 'recipes' || (item.finishedWeight > 0
-                        && item.name.toLowerCase().includes(q.toLowerCase())));
+                    source !== 'recipes' || item.name.toLowerCase().includes(q.toLowerCase()));
                 for (const item of items) {
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = 'drink-result';
-                    button.textContent = item.name + ' · ' + (searchSource === 'recipes'
-                        ? 'Recipe' : searchSource === 'library' ? 'My Foods' : item.source);
+                    button.textContent = item.name + ' · ' + (source === 'recipes'
+                        ? 'Recipe' : source === 'library' ? 'My Foods' : item.source);
                     button.addEventListener('click', () => {
                         adjustingItem = null;
-                        if (searchSource === 'recipes') {
+                        if (source === 'recipes') {
+                            const weight = recipeWeight(item);
+                            if (weight <= 0) {
+                                status.textContent = 'Set a meal weight in My Recipes before adding this recipe.';
+                                return;
+                            }
                             choose({
                                 name: item.name,
-                                grams: item.finishedWeight,
+                                grams: weight,
                                 source: 'My Recipes',
                                 entryMode: 'recipe',
-                                recipeFinishedWeight: item.finishedWeight,
+                                recipeFinishedWeight: weight,
                                 recipeIngredients: item.ingredients,
                                 kcal: item.kcal,
                                 protein: item.protein,
@@ -556,7 +571,7 @@ function setupFoodSearch(picker, food, refresh) {
                                 fat: item.fat,
                                 fiber: item.fiber
                             });
-                        } else if (searchSource === 'library') {
+                        } else if (source === 'library') {
                             // The library API returns nutrition per 100 g/ml. Preserve it
                             // as the canonical source and display totals for the chosen amount.
                             const nutrition = Object.fromEntries(fields.map(key => [
@@ -576,16 +591,17 @@ function setupFoodSearch(picker, food, refresh) {
                     });
                     results.append(button);
                 }
-                status.textContent = items.length
-                    ? `${items.length} foods found.` : 'No foods found. You can create one manually.';
+                status.textContent = source === 'recipes'
+                    ? (items.length ? `${items.length} recipes found.` : 'No recipes found.')
+                    : (items.length ? `${items.length} foods found.` : 'No foods found. You can create one manually.');
             } catch (error) {
-                if (error.name === 'AbortError') {
+                if (current !== searchNumber || error.name === 'AbortError') {
                     return;
                 }
                 status.textContent = error.message || 'Search is unavailable. Use manual entry.';
             }
         }, 450);
-    });
+    }
     saveButton.addEventListener('click', () => {
         warning.textContent = '';
         if (!form.hidden) {

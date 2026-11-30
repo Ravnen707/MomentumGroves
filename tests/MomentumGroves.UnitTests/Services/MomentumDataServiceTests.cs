@@ -1,5 +1,7 @@
+using System.Reflection;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using MomentumGroves.Data;
 using MomentumGroves.Models;
 using MomentumGroves.Service;
 
@@ -82,6 +84,121 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     }
 
     /// <summary>
+    /// Verifies that legacy programmes get stable IDs and malformed entries do not prevent synchronization.
+    /// </summary>
+    /// <returns>A task that completes after the normalized document and edit outcomes are checked.</returns>
+    [Test]
+    public async Task SyncTraining_LegacyProgrammesNormalizeAndOnlyStrengthExercisesCanBeEdited()
+    {
+        const string strengthId = "legacy:full:strength:1";
+        var legacy = Json("""
+            {"full":[{"id":"strength","exercises":[null,{"kg":"invalid"},{"id":"run","type":"cardio"}]},{}]}
+            """);
+        await _service.SaveAsync("sunhed.training-programs.v2", legacy, default);
+        var strength = new TrainingWeightEdit(Guid.NewGuid(), strengthId, 0, 12);
+        var cardio = new TrainingWeightEdit(Guid.NewGuid(), "run", 0, 12);
+        var missing = new TrainingWeightEdit(Guid.NewGuid(), "unknown", 0, 12);
+
+        var result = await _service.SyncTrainingAsync([strength, cardio, missing], default);
+        var values = await _service.ReadAllAsync(default);
+        var training = values[MomentumDataService.TrainingKey];
+        var exercises = training.GetProperty("groups")[0].GetProperty("programmes")[0].GetProperty("exercises");
+
+        Assert.That(result.Results, Is.EqualTo(new[]
+        {
+            new TrainingWeightResult(strength.ChangeId, "saved"),
+            new TrainingWeightResult(cardio.ChangeId, "missing"),
+            new TrainingWeightResult(missing.ChangeId, "missing")
+        }));
+        Assert.That(training.GetProperty("dashboardGroupId").GetString(), Is.EqualTo("full"));
+        Assert.That(exercises[1].GetProperty("id").GetString(), Is.EqualTo(strengthId));
+        Assert.That(exercises[1].GetProperty("kg").GetDecimal(), Is.EqualTo(12m));
+    }
+
+    /// <summary>
+    /// Verifies that browser saves reject a training document without an array of groups.
+    /// </summary>
+    /// <param name="document">The invalid training document to submit.</param>
+    /// <returns>A task that completes after the validation failure is checked.</returns>
+    [TestCase("null")]
+    [TestCase("{\"groups\":{}}")]
+    public async Task SaveTraining_InvalidDocument_IsRejected(string document)
+    {
+        var save = new TrainingSave(Json(document), new());
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveTrainingAsync(save, default));
+
+        Assert.That(exception!.Message, Is.EqualTo("Invalid training programmes."));
+    }
+
+    /// <summary>
+    /// Verifies that a valid training document still requires an original-weights map.
+    /// </summary>
+    /// <returns>A task that completes after the validation failure is checked.</returns>
+    [Test]
+    public async Task SaveTraining_MissingOriginalWeights_IsRejected()
+    {
+        var save = new TrainingSave(Json("""{"groups":[]}"""), null!);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveTrainingAsync(save, default));
+    }
+
+    /// <summary>
+    /// Verifies that invalid edit fields reject the entire mobile batch.
+    /// </summary>
+    /// <param name="exerciseId">The submitted exercise identifier.</param>
+    /// <param name="baseKg">The weight the client previously read.</param>
+    /// <param name="kg">The weight the client requests.</param>
+    /// <param name="expected">Whether the batch should pass validation.</param>
+    [TestCase("squat", 0, 0, true)]
+    [TestCase(" ", 0, 0, false)]
+    [TestCase("squat", -1, 0, false)]
+    [TestCase("squat", 0, -1, false)]
+    public void IsValidTrainingEditBatch_ValidatesExerciseAndBothWeights(string exerciseId, int baseKg, int kg, bool expected)
+    {
+        var edit = new TrainingWeightEdit(Guid.NewGuid(), exerciseId, baseKg, kg);
+
+        Assert.That(_service.IsValidTrainingEditBatch([edit]), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// Verifies that a state file unreadable by SQLite causes initialization to log and propagate the failure.
+    /// </summary>
+    [Test]
+    public void Constructor_CorruptStateDatabase_LogsAndRethrows()
+    {
+        var directory = Path.Combine(DataPath(""), "corrupt");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "momentum.db"), "invalid SQLite database");
+        using var database = new PersonalDatabase(directory);
+
+        var exception = Assert.Throws<SqliteException>(() => new MomentumDataService(database, _logger));
+
+        _logger.AssertError(exception!, "initialize");
+    }
+
+    /// <summary>
+    /// Verifies that an unchanged browser weight preserves a more recent mobile edit.
+    /// </summary>
+    /// <returns>A task that completes after the stored weight is checked.</returns>
+    [Test]
+    public async Task SaveTraining_UnchangedBrowserWeight_PreservesMobileEdit()
+    {
+        const string exerciseId = "squat";
+        var programmes = Json("""
+            {"groups":[{},{"programmes":[{"exercises":[{"id":"squat","kg":10}]}]}]}
+            """);
+        await _service.SaveTrainingAsync(new TrainingSave(programmes, new()), default);
+        await _service.SyncTrainingAsync([new TrainingWeightEdit(Guid.NewGuid(), exerciseId, 10, 15)], default);
+
+        await _service.SaveTrainingAsync(new TrainingSave(programmes, new() { [exerciseId] = 10 }), default);
+
+        var values = await _service.ReadAllAsync(default);
+        var groups = values[MomentumDataService.TrainingKey].GetProperty("groups");
+        var exercises = groups[1].GetProperty("programmes")[0].GetProperty("exercises");
+        Assert.That(exercises[0].GetProperty("kg").GetDecimal(), Is.EqualTo(15m));
+    }
+
+    /// <summary>
     /// Checks that saving an existing key replaces its stored value.
     /// </summary>
     /// <returns>A task that completes after the assertions finish.</returns>
@@ -119,6 +236,28 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     {
         await _service.SaveAsync(key, Json("{}"), default);
         Assert.That((await _service.ReadAllAsync(default)).ContainsKey(key), Is.True);
+    }
+
+    /// <summary>
+    /// Verifies that cloud-backed training documents must use the dedicated training endpoint.
+    /// </summary>
+    /// <param name="key">The current or legacy training document key.</param>
+    /// <returns>A task that completes after the rejection is checked.</returns>
+    [TestCase(MomentumDataService.TrainingKey)]
+    [TestCase("sunhed.training-programs.v2")]
+    public async Task SaveAsync_CloudTrainingKey_RequiresTrainingEndpoint(string key)
+    {
+        using var database = new PersonalDatabase(DataPath(""), "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Timeout=1");
+        // Simulate completed schema initialization so this validation test requires no PostgreSQL connection.
+        var schema = typeof(PersonalDatabase).GetField("_postgresSchema", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(schema, Is.Not.Null);
+        schema!.SetValue(database, new Lazy<bool>(() => true));
+        var service = new MomentumDataService(database, _logger);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(key, Json("{}"), default));
+
+        Assert.That(exception!.Message, Is.EqualTo("Use the training endpoint to save programmes."));
+        Assert.That(_logger.Entries, Is.Empty);
     }
 
     /// <summary>

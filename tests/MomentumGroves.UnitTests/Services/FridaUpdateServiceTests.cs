@@ -291,6 +291,26 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
     }
 
     /// <summary>
+    /// Verifies that a release with incomplete provider metadata is unavailable.
+    /// </summary>
+    /// <param name="title">The title reported by the provider.</param>
+    /// <param name="name">The workbook filename reported by the provider.</param>
+    /// <param name="url">The workbook URL reported by the provider.</param>
+    /// <returns>A task that completes after the rejected release is checked.</returns>
+    [TestCase(null, "FCDB_7_0.xlsx", DownloadUrl)]
+    [TestCase("Frida", null, DownloadUrl)]
+    [TestCase("Frida", "FCDB_7_0.xlsx", null)]
+    public async Task Check_NullReleaseMetadata_RejectsRelease(string? title, string? name, string? url)
+    {
+        _article = new { title, files = new[] { new { name, download_url = url } } };
+
+        var result = await Create().CheckAsync(default);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Latest, Is.Null);
+    }
+
+    /// <summary>
     /// Checks that a malformed article is logged and does not prevent another release from being found.
     /// </summary>
     /// <param name="article">The malformed article payload to test.</param>
@@ -413,6 +433,29 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
         Assert.That(query.ExecuteScalar(), Is.EqualTo(100.5));
         query.CommandText = "SELECT Kcal FROM Foods ORDER BY Id LIMIT 1 OFFSET 1";
         Assert.That(query.ExecuteScalar(), Is.EqualTo(DBNull.Value));
+    }
+
+    /// <summary>
+    /// Verifies that an undeletable staging file logs a cleanup warning and preserves the installed database.
+    /// </summary>
+    /// <returns>A task that completes after the installation failure and warning are checked.</returns>
+    [Test]
+    [Platform("Win")]
+    public async Task Install_LockedStagingFile_LogsCleanupWarningAndPreservesDatabase()
+    {
+        var service = Create();
+        var installed = await service.GetInstalledAsync(default);
+        var stagingPath = DataPath("frida.db.staging");
+        File.WriteAllText(stagingPath, "stale staging file");
+        using var lockedFile = File.Open(stagingPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        var result = await service.InstallAsync(InstallRequest, default);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(await service.GetInstalledAsync(default), Is.EqualTo(installed));
+        Assert.That(_logger.Entries.Any(entry => entry.Level == LogLevel.Warning &&
+            entry.Message.Contains("Could not remove a temporary Frida file", StringComparison.Ordinal) &&
+            entry.Exception is IOException or UnauthorizedAccessException), Is.True);
     }
 
     /// <summary>

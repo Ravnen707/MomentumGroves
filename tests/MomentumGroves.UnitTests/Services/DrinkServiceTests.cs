@@ -336,6 +336,25 @@ public class DrinkServiceTests
     }
 
     /// <summary>
+    /// Verifies that malformed country tags do not cause a drink to be classified as Danish.
+    /// </summary>
+    /// <param name="tags">The provider's country tag value.</param>
+    /// <returns>A task that completes after the drink classification is checked.</returns>
+    [TestCase("\"en:denmark\"")]
+    [TestCase("[null,7,\"en:france\"]")]
+    public async Task Search_MalformedCountryTags_DoNotClassifyDrinkAsDanish(string tags)
+    {
+        var response = $$"""
+            [{"product_name":"Water","nutriments":{"energy-kcal_100ml":0},"countries_tags":{{tags}}}]
+            """;
+        _http = new(_ => TestHttp.Response(response));
+
+        var result = await Create().SearchAsync("water");
+
+        Assert.That(result.Drinks.Single().Danish, Is.False);
+    }
+
+    /// <summary>
     /// Checks that an already canceled token propagates even for a blank query.
     /// </summary>
     [Test]
