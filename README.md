@@ -79,7 +79,7 @@ Achievement design should encourage sustainable habits. Avoid rewarding extreme 
 
 - **Shared date picker** — Use **Selected date** at the top right to open a past day. The date follows you between Dashboard, Food Diary, Training, and Weight Progress in the same browser tab. Select **Today** to return to the current day.
 - **Dashboard** — View meals and nutrition for the selected date. The seven-day nutrition chart and balance end on that date.
-- **Food Diary** — Add, edit, or delete meals and drinks for the selected date, copy an earlier meal, and mark the day as a sick day or cheat day. Scale a recipe portion or customize its ingredients for a diary entry while keeping the saved recipe intact.
+- **Food Diary** — Add, edit, or delete meals and drinks for the selected date, copy an earlier meal, and mark the day as a sick day or cheat day. Log food in grams, millilitres, or pieces. One piece of a saved recipe is one whole recipe. Scale a portion or customize its ingredients for a diary entry while keeping the saved recipe intact.
 - **Custom food library** — Manage foods with nutrition values per 100 g or 100 ml. The library lists the newest entries first, loads 10 items at a time, and searches across the full library.
 - **Recipes** — Combine custom foods with ingredient quantities and a configurable meal weight, then select saved recipes in the Food Diary.
 - **Drinks** — Search Open Food Facts, enter a quantity in ml, and review or edit the nutritional values before saving.

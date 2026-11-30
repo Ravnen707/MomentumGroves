@@ -25,9 +25,18 @@
         <form id="food-form" class="food-inline-editor" hidden>
             <h3 id="food-editor-heading">Selected food</h3>
             <label>Name<input name="name" required maxlength="200" placeholder="e.g. mozzarella sticks"></label>
-            <label>Amount (g)
-                <input name="grams" type="text" inputmode="decimal" min="0.001" step="any" value="100" required>
-            </label>
+            <div class="form-grid">
+                <label>Amount
+                    <input name="grams" type="text" inputmode="decimal" min="0.001" step="any" value="100" required>
+                </label>
+                <label>Unit
+                    <select name="unit">
+                        <option value="g">g</option>
+                        <option value="ml">mL</option>
+                        <option value="pc">Pieces</option>
+                    </select>
+                </label>
+            </div>
             <button type="button" class="btn secondary" id="food-customize-recipe" hidden>Adjust ingredients</button>
             <div id="food-recipe-customization" class="food-recipe-customization" hidden>
                 <p class="muted tiny">Adjust ingredient amounts for this meal. The saved recipe is unaffected.</p>

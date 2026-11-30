@@ -14,6 +14,7 @@ import {
     setProgress
 } from "../tracking/nutrition-targets.js?v=personalised-nutrition-ranges";
 import {food, totals} from "../food/food-diary.js?v=selected-date";
+import {formatMealAmount} from "../food/food-amount.js";
 
 function drawChart() {
     const root = document.querySelector('#week-chart');
@@ -250,8 +251,8 @@ function renderHome() {
     setHTML('#home-meals',
         items.length
         ? items.map(x =>
-        `<div class="meal-row"><div><strong>${esc(x.name)}</strong><small>${fmt(x.grams)} ${x.type === 'drink'
-        ? 'ml' : 'g'} · ${fmt(x.protein)} g protein · ${fmt(x.carbs
+        `<div class="meal-row"><div><strong>${esc(x.name)}</strong><small>${formatMealAmount(x)}
+        · ${fmt(x.protein)} g protein · ${fmt(x.carbs
         || 0)} g carbohydrates</small></div><span class="tag">${fmt(x.kcal)} kcal</span></div>`)
         .join('') : '<div class="empty">No meals logged for this date.</div>');
     drawChart();

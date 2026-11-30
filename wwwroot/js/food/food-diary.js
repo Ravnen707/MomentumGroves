@@ -6,7 +6,8 @@ import {isSickDay, fiberActive, fiberKnown, fiberComplete, setSickDay} from "../
 import {updateZoneDisplay, getGoals, setProgress} from "../tracking/nutrition-targets.js?v=personalised-nutrition-ranges";
 import {setupDrinks} from "./drinks.js?v=nutrition-precision";
 import {setupMealCopy} from "./meal-copy.js?v=meal-edit";
-import {setupFoodSearch} from "./food-search.js?v=recipe-query";
+import {setupFoodSearch} from "./food-search.js?v=diary-units";
+import {formatMealAmount} from "./food-amount.js";
 import {openMealEditor} from "./meal-editor.js?v=nutrition-precision";
 
 const food = () => {
@@ -62,7 +63,7 @@ function renderFood() {
         <div class="meal-row">
             <div>
                 <strong>${esc(x.name)}</strong>
-                <small>${fmt(x.grams)} ${x.type === 'drink' ? 'ml' : 'g'} · ${fmt(x.kcal)} kcal · P: ${fmt(x.protein)} g
+                <small>${formatMealAmount(x)} · ${fmt(x.kcal)} kcal · P: ${fmt(x.protein)} g
                     · C: ${fmt(x.carbs || 0)} g · F: ${fmt(x.fat)} g
                     · Fibre: ${x.fiber == null ? 'not specified' : fmt(x.fiber) + ' g'}</small>
                 ${x.notes ? `<small>${esc(x.notes)}</small>` : ''}

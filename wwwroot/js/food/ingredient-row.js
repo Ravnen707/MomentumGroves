@@ -1,4 +1,5 @@
 import {fmt} from "../core/utils.js";
+import {foodUnit, unitLabel} from "./food-amount.js";
 
 export const roundFoodAmount = value => Number(Number(value).toFixed(2));
 
@@ -23,7 +24,8 @@ export function ingredientRow(item, onRemove) {
     amount.value = roundFoodAmount(item.grams);
     amount.className = 'food-row-amount';
     const unit = document.createElement('span');
-    unit.textContent = item.unit || 'g';
+    const itemUnit = foodUnit(item);
+    unit.textContent = unitLabel(itemUnit, item.grams);
     amount.setAttribute('aria-label', `Amount for ${item.name} (${unit.textContent})`);
     row.append(details, amount, unit);
     if (onRemove) {
@@ -34,5 +36,5 @@ export function ingredientRow(item, onRemove) {
         remove.addEventListener('click', onRemove);
         row.append(remove);
     }
-    return {row, amount, nutrition};
+    return {row, amount, unit, nutrition};
 }
