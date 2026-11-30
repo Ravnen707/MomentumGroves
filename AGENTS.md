@@ -702,6 +702,13 @@ Private cloud configuration MUST NOT be required for standalone operation.
 
 Only implement changes relevant to the requested task.
 
+### Strict Task Scope
+
+- Complete exactly what the project owner requests. Every explicitly requested part is required, and anything beyond that scope requires separate authorization.
+- Modify only the files and content explicitly authorized for the task. A file linked for context does not, by itself, authorize edits to that file.
+- If you discover an unrelated issue, leave it untouched. If an out-of-scope issue blocks the requested work or its verification, report the specific blocker and obtain explicit authorization before editing outside the requested scope.
+- If unrelated issue is seen, report it back to owner.
+
 Existing functionality MUST be preserved unless the project owner explicitly requests a behavioural change.
 
 Do not remove working functionality because it appears unnecessary.

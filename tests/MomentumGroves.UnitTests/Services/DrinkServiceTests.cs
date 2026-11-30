@@ -339,11 +339,11 @@ public class DrinkServiceTests
     /// Checks that an already canceled token propagates even for a blank query.
     /// </summary>
     [Test]
-    public void Search_PreCancelledToken_PropagatesEvenForBlankQuery()
+    public async Task Search_PreCancelledToken_PropagatesEvenForBlankQuery()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("", cts.Token));
+        await Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("", cts.Token));
         Assert.That(_logger.Entries, Is.Empty);
     }
 
@@ -351,11 +351,11 @@ public class DrinkServiceTests
     /// Checks that canceling while throttled avoids the provider request and error log.
     /// </summary>
     [Test]
-    public void Search_CancelDuringThrottle_DoesNotCallProviderOrLogError()
+    public async Task Search_CancelDuringThrottle_DoesNotCallProviderOrLogError()
     {
         LastSearch.SetValue(null, DateTimeOffset.UtcNow);
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-        Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("drink", cts.Token));
+        await Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("drink", cts.Token));
         Assert.That(_http.Requests, Is.Empty);
         Assert.That(_logger.Entries, Is.Empty);
     }
@@ -364,7 +364,7 @@ public class DrinkServiceTests
     /// Checks that canceling a provider request releases the search gate without error logging.
     /// </summary>
     [Test]
-    public void Search_CancelDuringHttp_ReleasesGateAndDoesNotLogError()
+    public async Task Search_CancelDuringHttp_ReleasesGateAndDoesNotLogError()
     {
         _http = new(async (_, token) =>
         {
@@ -372,7 +372,7 @@ public class DrinkServiceTests
             return TestHttp.Response("[]");
         });
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-        Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("drink", cts.Token));
+        await Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("drink", cts.Token));
         Assert.That(_logger.Entries, Is.Empty);
     }
 

@@ -60,9 +60,9 @@ public class TrainingImageServiceTests : DatabaseServiceTests
     /// Checks that the service rejects data without a supported image signature.
     /// </summary>
     [Test]
-    public void Upload_RejectsNonImageBytes()
+    public async Task Upload_RejectsNonImageBytes()
     {
-        Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync("picture.png", "text"u8.ToArray(), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync("picture.png", "text"u8.ToArray(), default));
         Assert.That(Directory.Exists(_directory), Is.False);
     }
 
@@ -70,12 +70,12 @@ public class TrainingImageServiceTests : DatabaseServiceTests
     /// Checks that an upload over the size limit is rejected.
     /// </summary>
     [Test]
-    public void Upload_RejectsFilesOverTheLimit()
+    public async Task Upload_RejectsFilesOverTheLimit()
     {
         var data = new byte[TrainingImageService.MaxUploadBytes + 1];
         _png.CopyTo(data, 0);
 
-        Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync("picture.png", data, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync("picture.png", data, default));
         Assert.That(Directory.Exists(_directory), Is.False);
     }
 
@@ -83,12 +83,12 @@ public class TrainingImageServiceTests : DatabaseServiceTests
     /// Checks that a canceled upload leaves no picture in the gallery.
     /// </summary>
     [Test]
-    public void Upload_CancellationLeavesNoPicture()
+    public async Task Upload_CancellationLeavesNoPicture()
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        Assert.CatchAsync<OperationCanceledException>(() => _service.SaveAsync("picture.png", _png,
+        await Assert.CatchAsync<OperationCanceledException>(() => _service.SaveAsync("picture.png", _png,
             cancellation.Token));
         Assert.That(_service.List(), Is.Empty);
     }

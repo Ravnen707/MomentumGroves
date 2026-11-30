@@ -128,9 +128,9 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     [TestCase("")]
     [TestCase("unknown")]
     [TestCase("SUNHED.PROFILE.V1")]
-    public void Save_UnknownKey_ThrowsValidationError(string key)
+    public async System.Threading.Tasks.Task Save_UnknownKey_ThrowsValidationError(string key)
     {
-        Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync(key, Json("{}"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync(key, Json("{}"), default));
         Assert.That(_logger.Entries.Single().Level, Is.EqualTo(LogLevel.Warning));
     }
 
@@ -153,7 +153,7 @@ public class MomentumDataServiceTests : DatabaseServiceTests
         }
         else
         {
-            Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync("sunhed.profile.v1", value, default));
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync("sunhed.profile.v1", value, default));
         }
     }
 
@@ -191,7 +191,7 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     [Test]
     public async Task ImportMissing_InvalidLastKey_DoesNotWriteFirstKey()
     {
-        Assert.ThrowsAsync<ArgumentException>(() => _service.ImportMissingAsync(new()
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.ImportMissingAsync(new()
         {
             ["sunhed.profile.v1"] = Json("1"), ["invalid"] = Json("2")
         }, default));
@@ -206,10 +206,10 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     [TestCase("read")]
     [TestCase("save")]
     [TestCase("import")]
-    public void DatabaseFailure_LogsAndRethrows(string operation)
+    public async Task DatabaseFailure_LogsAndRethrows(string operation)
     {
         Sql("momentum.db", "DROP TABLE AppState");
-        var exception = Assert.ThrowsAsync<SqliteException>(() => Execute(operation, default));
+        var exception = await Assert.ThrowsAsync<SqliteException>(() => Execute(operation, default));
         _logger.AssertError(exception!,
             operation == "read" ? "ReadAllAsync" : operation == "save" ? "SaveAsync" : "ImportMissingAsync");
     }
@@ -221,11 +221,11 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     [TestCase("read")]
     [TestCase("save")]
     [TestCase("import")]
-    public void CallerCancellation_PropagatesWithoutErrorLog(string operation)
+    public async Task CallerCancellation_PropagatesWithoutErrorLog(string operation)
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        Assert.CatchAsync<OperationCanceledException>(() => Execute(operation, cts.Token));
+        await Assert.CatchAsync<OperationCanceledException>(() => Execute(operation, cts.Token));
         Assert.That(_logger.Entries, Is.Empty);
     }
 
@@ -233,10 +233,10 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     /// Checks that reading corrupt stored JSON logs and rethrows the error.
     /// </summary>
     [Test]
-    public void ReadAll_CorruptStoredJson_IsLoggedAndRethrown()
+    public async Task ReadAll_CorruptStoredJson_IsLoggedAndRethrown()
     {
         Sql("momentum.db", "INSERT INTO AppState(Key,JsonValue) VALUES ('sunhed.profile.v1','broken')");
-        var exception = Assert.ThrowsAsync<System.Text.Json.JsonException>(() => _service.ReadAllAsync(default));
+        var exception = await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => _service.ReadAllAsync(default));
         _logger.AssertError(exception!, "ReadAllAsync");
     }
 

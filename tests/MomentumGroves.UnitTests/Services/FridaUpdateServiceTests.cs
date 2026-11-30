@@ -550,14 +550,14 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
     [TestCase("check")]
     [TestCase("install")]
     [TestCase("installed")]
-    public void CallerCancellation_PropagatesWithoutErrorLogging(string operation)
+    public async Task CallerCancellation_PropagatesWithoutErrorLogging(string operation)
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         var service = Create();
-        Assert.CatchAsync<OperationCanceledException>(() => operation switch
+        await Assert.CatchAsync<OperationCanceledException>(() => operation switch
         {
-            "check" => (Task)service.CheckAsync(cts.Token),
+            "check" => service.CheckAsync(cts.Token),
             "install" => service.InstallAsync(InstallRequest, cts.Token),
             _ => service.GetInstalledAsync(cts.Token)
         });

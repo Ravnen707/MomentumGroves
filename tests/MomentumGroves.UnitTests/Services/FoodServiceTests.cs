@@ -180,11 +180,11 @@ public class FoodServiceTests : DatabaseServiceTests
     /// Checks that caller cancellation propagates without a storage failure log.
     /// </summary>
     [Test]
-    public void Search_CallerCancellation_PropagatesWithoutFailureLogging()
+    public async Task Search_CallerCancellation_PropagatesWithoutFailureLogging()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("Apple", cts.Token));
+        await Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("Apple", cts.Token));
         Assert.That(_logger.Entries, Is.Empty);
     }
 

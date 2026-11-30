@@ -441,7 +441,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
     {
         SqliteConnection.ClearAllPools();
         File.WriteAllText(DataPath("food_and_recipes.db"), "not a sqlite database");
-        TestDelegate action = operation switch
+        Action action = operation switch
         {
             "Foods" => () => _service.Foods(), "PagedFoods" => () => _service.PagedFoods(null, 1, 10),
             "SaveFood" => () => _service.SaveFood(null, Food()), "DeleteFood" => () => _service.DeleteFood(1),
