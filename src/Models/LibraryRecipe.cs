@@ -13,4 +13,20 @@ public sealed record LibraryRecipe(
     double? Carbs,
     double? Fat,
     double? Fiber,
-    DateTimeOffset CreatedUtc);
+    DateTimeOffset CreatedUtc)
+{
+    public double? MealWeightInGrams
+    {
+        get
+        {
+            if (FinishedWeight > 0)
+            {
+                return FinishedWeight;
+            }
+
+            return Ingredients.Count > 0 && Ingredients.All(ingredient => ingredient.Unit == "g")
+                ? Ingredients.Sum(ingredient => ingredient.Amount)
+                : null;
+        }
+    }
+}

@@ -1,0 +1,26 @@
+<dialog id="serving-editor-dialog" class="drink-dialog" aria-labelledby="serving-editor-heading">
+    <div class="dialog-inner">
+        <h2 id="serving-editor-heading">Create serving</h2>
+        <form id="serving-editor-form" class="library-form">
+            <label>Source
+                <select name="source">
+                    <option value="foods">My Ingredients</option>
+                    <option value="recipes">My Recipes</option>
+                </select>
+            </label>
+            <label>Search library
+                <input type="search" name="search" autocomplete="off">
+            </label>
+            <div class="drink-results" id="serving-source-results"></div>
+            <p class="muted tiny" id="serving-source-selection"></p>
+            <label>Serving name<input name="name" maxlength="200" required></label>
+            <label>Weight of one serving (g)<input name="weight" inputmode="decimal" required></label>
+            <output class="muted" id="serving-editor-preview" aria-live="polite"></output>
+            <p class="muted tiny" id="serving-editor-message" role="status"></p>
+            <div class="modal-actions">
+                <button type="button" class="btn secondary" id="cancel-serving-editor">Cancel</button>
+                <button type="submit" class="btn">Save serving</button>
+            </div>
+        </form>
+    </div>
+</dialog>

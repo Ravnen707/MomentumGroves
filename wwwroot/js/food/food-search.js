@@ -3,6 +3,8 @@ import {amountByUnit, foodUnit, unitLabel} from "./food-amount.js";
 import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
 import {FOOD_KEY, write} from "../core/storage.js";
 import {parseDecimal, fmt, setText} from "../core/utils.js";
+import {setupServingMeal} from "./serving-meal.js?v=my-servings";
+import {scaleNutrition} from "./serving-data.js?v=my-servings";
 
 function setupFoodSearch(picker, food, refresh) {
     const dialog = document.querySelector('#food-dialog');
@@ -19,6 +21,18 @@ function setupFoodSearch(picker, food, refresh) {
         return;
     }
 
+    const servingMeal = setupServingMeal(dialog, picker, food, refresh);
+    const standardPanel = dialog.querySelector('#standard-meal-panel');
+    const tabs = dialog.querySelector('.food-source-tabs');
+    const sourceButtons = [...tabs.querySelectorAll('[data-food-source]')];
+    const setActiveTab = source => sourceButtons.forEach(button => {
+        const active = button.dataset.foodSource === source;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    });
+    dialog.addEventListener('close', () => {
+        if (!dialog.open) servingMeal.hide();
+    });
     limitNutritionInputPrecision(form);
     const amountInput = form.elements.namedItem('grams');
     const unitInput = form.elements.namedItem('unit');
@@ -42,8 +56,8 @@ function setupFoodSearch(picker, food, refresh) {
     const number = key => parseDecimal(form.elements.namedItem(key).value);
 
     function recipeMeasurement(recipe) {
-        if (recipe.finishedWeight > 0) {
-            return {grams: recipe.finishedWeight, unit: 'g'};
+        if (recipe.mealWeightInGrams > 0) {
+            return {grams: recipe.mealWeightInGrams, unit: 'g'};
         }
         const amounts = amountByUnit((recipe.ingredients ?? []).map(item => ({...item, grams: item.amount})));
         if (amounts.size === 1) {
@@ -239,9 +253,9 @@ function setupFoodSearch(picker, food, refresh) {
             if (!(grams > 0)) {
                 return;
             }
+            const totals = scaleNutrition(selectedFoodPer100, grams / 100);
             for (const key of fields) {
-                const value = selectedFoodPer100[key];
-                form.elements.namedItem(key).value = formatNutritionInput(value == null ? null : value * grams / 100);
+                form.elements.namedItem(key).value = formatNutritionInput(totals[key]);
             }
             return;
         }
@@ -253,10 +267,9 @@ function setupFoodSearch(picker, food, refresh) {
             return;
         }
         const ratio = recipePortions(grams, selectedUnit) / recipePortions(selectedRecipe.grams, foodUnit(selectedRecipe));
+        const totals = scaleNutrition(selectedRecipe, ratio);
         for (const key of fields) {
-            const total = selectedRecipe[key];
-            form.elements.namedItem(key).value = formatNutritionInput
-            (total == null ? null : total * ratio);
+            form.elements.namedItem(key).value = formatNutritionInput(totals[key]);
         }
     }
 
@@ -383,6 +396,15 @@ function setupFoodSearch(picker, food, refresh) {
         editingEntry = edit ? item : null;
         adjustingItem = null;
         document.querySelector('#food-dialog-heading').textContent = edit ? 'Edit entry' : 'Create meal';
+        tabs.hidden = Boolean(item?.servingBasis);
+        standardPanel.hidden = Boolean(item?.servingBasis);
+        setActiveTab(searchSource);
+        if (item?.servingBasis) {
+            servingMeal.open(item, edit);
+            dialog.showModal();
+            return;
+        }
+        servingMeal.hide();
         saveButton.textContent = edit ? 'Save changes' : 'Save meal';
         currentSource = '';
         currentMode = 'search';
@@ -576,21 +598,31 @@ function setupFoodSearch(picker, food, refresh) {
         renderSummary();
         search.focus();
     });
-    document.querySelectorAll('[data-food-source]').forEach(button => {
+    sourceButtons.forEach(button => {
         button.addEventListener('click', () => {
+            const source = button.dataset.foodSource;
+            setActiveTab(source);
+            standardPanel.hidden = source === 'servings';
+            if (source === 'servings') {
+                clearTimeout(debounce);
+                abort?.abort();
+                searchNumber++;
+                servingMeal.open();
+                document.querySelector('#serving-meal-search').focus();
+                return;
+            }
+            servingMeal.hide();
             adjustingItem = null;
-            searchSource = button.dataset.foodSource;
+            searchSource = source;
             search.value = '';
             results.replaceChildren();
             form.hidden = true;
-            document.querySelectorAll('[data-food-source]').forEach(tab => tab.classList.toggle('active',
-                tab === button));
             scheduleSearch(searchSource === 'frida' ? 'Search DTU Frida.' : 'Search your saved foods.');
             search.focus();
         });
     });
     searchSource = 'library';
-    document.querySelector('[data-food-source="library"]')?.classList.add('active');
+    setActiveTab(searchSource);
     search.addEventListener('input', () => scheduleSearch());
 
     function scheduleSearch(shortQueryMessage = 'Enter at least 2 characters.') {

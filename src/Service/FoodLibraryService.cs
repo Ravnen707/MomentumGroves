@@ -44,10 +44,11 @@ public sealed class FoodLibraryService
     /// Finds saved foods by name.
     /// </summary>
     /// <param name="query">The optional food name fragment.</param>
+    /// <param name="gramsOnly">Whether to include only foods measured in grams.</param>
     /// <returns>The matching foods in name order.</returns>
-    public List<LibraryFood> Foods(string? query = null)
+    public List<LibraryFood> Foods(string? query = null, bool gramsOnly = false)
     {
-        return _repository.Foods(query);
+        return _repository.Foods(query, gramsOnly: gramsOnly);
     }
 
     /// <summary>
@@ -75,8 +76,11 @@ public sealed class FoodLibraryService
     public long SaveFood(long? id, SaveLibraryFood food, string? version = null)
     {
         if (string.IsNullOrWhiteSpace(food.Name) || food.Name.Length > 200 || food.Unit is not ("g" or "ml") ||
-            new[] { food.Kcal, food.Protein, food.Carbs, food.Fat,
-                food.Fiber ?? 0 }.Any(x => !double.IsFinite(x) || x < 0))
+            new[]
+            {
+                food.Kcal, food.Protein, food.Carbs, food.Fat,
+                food.Fiber ?? 0
+            }.Any(x => !double.IsFinite(x) || x < 0))
         {
             throw new ArgumentException("Invalid food details.");
         }
@@ -100,7 +104,17 @@ public sealed class FoodLibraryService
     /// <returns>The recipes in name order with nutrition totals.</returns>
     public List<LibraryRecipe> Recipes()
     {
-        var recipes = _repository.Recipes();
+        return Recipes(null);
+    }
+
+    /// <summary>
+    /// Calculates recipe nutrition from stored ingredient amounts.
+    /// </summary>
+    /// <param name="recipeId">The optional exact recipe identifier.</param>
+    /// <returns>The matching recipes and nutrition totals.</returns>
+    private List<LibraryRecipe> Recipes(long? recipeId)
+    {
+        var recipes = _repository.Recipes(recipeId);
         return recipes.Select(recipe =>
         {
             var (id, name, weight, createdUtc, items) = recipe;
@@ -112,7 +126,8 @@ public sealed class FoodLibraryService
             /// <returns>The sum of known amounts for the nutrient, or null when all amounts are unknown.</returns>
             double? Total(Func<RecipeIngredientDetail, double?> selector)
             {
-                return items.Any(x => selector(x).HasValue) ? items.Sum(x => (selector(x) ?? 0) * x.Amount / 100)
+                return items.Any(x => selector(x).HasValue)
+                    ? items.Sum(x => (selector(x) ?? 0) * x.Amount / 100)
                     : null;
             }
 
@@ -148,5 +163,111 @@ public sealed class FoodLibraryService
     public void DeleteRecipe(long id)
     {
         _repository.DeleteRecipe(id);
+    }
+
+    /// <summary>
+    /// Searches saved serving definitions by name.
+    /// </summary>
+    /// <param name="query">The optional name fragment.</param>
+    /// <returns>The matching definitions.</returns>
+    public List<LibraryServing> Servings(string? query)
+    {
+        return _repository.Servings(query);
+    }
+
+    /// <summary>
+    /// Calculates one serving using the current library source.
+    /// </summary>
+    /// <param name="id">The serving identifier.</param>
+    /// <returns>Current nutrition for one serving.</returns>
+    /// <exception cref="KeyNotFoundException">The serving definition no longer exists.</exception>
+    /// <exception cref="ArgumentException">The source is unavailable or cannot be measured in grams.</exception>
+    public ServingNutrition GetServingNutrition(long id)
+    {
+        var serving = _repository.Servings(id: id).SingleOrDefault() ??
+                      throw new KeyNotFoundException("The serving was not found.");
+        return CalculateServing(new SaveServing(serving.Name, serving.Weight, serving.FoodId, serving.RecipeId));
+    }
+
+    /// <summary>
+    /// Validates a serving and calculates its nutrition from the selected source.
+    /// </summary>
+    /// <param name="serving">The name, weight, and source to validate.</param>
+    /// <returns>Current nutrition for one serving.</returns>
+    /// <exception cref="ArgumentException">The definition or its source cannot represent a fixed weight in grams.</exception>
+    private ServingNutrition CalculateServing(SaveServing serving)
+    {
+        if (string.IsNullOrWhiteSpace(serving.Name) || serving.Name.Length > 200 ||
+            !double.IsFinite(serving.Weight) || serving.Weight <= 0 ||
+            serving.FoodId.HasValue == serving.RecipeId.HasValue)
+        {
+            throw new ArgumentException("Enter a serving name, a positive weight in grams, and one available source.");
+        }
+
+        if (serving.FoodId is long foodId && _repository.Foods(id: foodId).SingleOrDefault() is { Unit: "g" } food)
+        {
+            return Scale(serving, 100, food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber);
+        }
+
+        if (serving.RecipeId is long recipeId && Recipes(recipeId).SingleOrDefault() is
+                { MealWeightInGrams: > 0, Ingredients.Count: > 0 } recipe)
+        {
+            return Scale(serving, recipe.MealWeightInGrams.Value, recipe.Kcal ?? 0, recipe.Protein ?? 0,
+                recipe.Carbs ?? 0, recipe.Fat ?? 0, recipe.Fiber);
+        }
+
+        throw new ArgumentException("Choose an available ingredient or recipe with a weight in grams.");
+    }
+
+    /// <summary>
+    /// Scales the source's nutrition from its reference weight to one serving.
+    /// </summary>
+    /// <param name="serving">The requested serving definition.</param>
+    /// <param name="referenceWeight">The weight represented by the source nutrition.</param>
+    /// <param name="kcal">The source calories.</param>
+    /// <param name="protein">The source protein.</param>
+    /// <param name="carbs">The source carbohydrates.</param>
+    /// <param name="fat">The source fat.</param>
+    /// <param name="fiber">The source fibre, if known.</param>
+    /// <returns>The scaled nutrition.</returns>
+    private static ServingNutrition Scale(SaveServing serving, double referenceWeight, double kcal, double protein,
+        double carbs, double fat, double? fiber)
+    {
+        if (!double.IsFinite(referenceWeight) || referenceWeight <= 0)
+        {
+            throw new ArgumentException("The selected source must have a valid weight in grams.");
+        }
+
+        var ratio = serving.Weight / referenceWeight;
+        var result = new ServingNutrition(serving.Name.Trim(), serving.Weight, kcal * ratio, protein * ratio,
+            carbs * ratio, fat * ratio, fiber * ratio);
+        if (!double.IsFinite(result.Kcal) || !double.IsFinite(result.Protein) || !double.IsFinite(result.Carbs) ||
+            !double.IsFinite(result.Fat) || result.Fiber is double fibre && !double.IsFinite(fibre))
+        {
+            throw new ArgumentException("The weight produces nutrition values outside the supported range.");
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Validates and stores a serving while retaining only its definition.
+    /// </summary>
+    /// <param name="id">The existing identifier, or null for a new serving.</param>
+    /// <param name="serving">The submitted definition.</param>
+    /// <returns>The saved serving identifier.</returns>
+    public long SaveServing(long? id, SaveServing serving)
+    {
+        CalculateServing(serving);
+        return _repository.SaveServing(id, serving);
+    }
+
+    /// <summary>
+    /// Deletes the saved serving definition.
+    /// </summary>
+    /// <param name="id">The serving identifier.</param>
+    public void DeleteServing(long id)
+    {
+        _repository.DeleteServing(id);
     }
 }

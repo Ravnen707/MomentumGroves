@@ -43,8 +43,10 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// Finds saved foods by name.
     /// </summary>
     /// <param name="query">The name fragment to search for.</param>
+    /// <param name="id">The optional exact food identifier.</param>
+    /// <param name="gramsOnly">Whether to include only foods measured in grams.</param>
     /// <returns>The matching saved foods in name order.</returns>
-    internal List<LibraryFood> Foods(string? query = null)
+    internal List<LibraryFood> Foods(string? query = null, long? id = null, bool gramsOnly = false)
     {
         try
         {
@@ -52,7 +54,10 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
             using var command = connection.CreateCommand();
             command.CommandText =
                 $"SELECT Id, Name, Unit, Kcal, Protein, Carbs, Fat, Fiber, {FoodVersionExpression} " +
-                $"FROM CustomFoods AS f WHERE @query = '' OR {database.FoodNameMatch} ORDER BY Name LIMIT 250";
+                $"FROM CustomFoods AS f WHERE (@id IS NULL OR Id = @id) AND (@query = '' OR {database.FoodNameMatch}) " +
+                "AND (NOT @gramsOnly OR Unit = 'g') ORDER BY Name LIMIT 250";
+            command.AddParameter("@id", id, DbType.Int64);
+            command.AddParameter("@gramsOnly", gramsOnly);
             command.AddParameter("@query", query?.Trim() ?? "");
             using var reader = command.ExecuteReader();
             var result = new List<LibraryFood>();
@@ -259,8 +264,9 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// <summary>
     /// Loads recipe metadata and ingredient nutrition from storage.
     /// </summary>
+    /// <param name="id">The optional exact recipe identifier.</param>
     /// <returns>The stored recipes and their ingredient amounts.</returns>
-    internal List<StoredRecipe> Recipes()
+    internal List<StoredRecipe> Recipes(long? id = null)
     {
         try
         {
@@ -270,26 +276,27 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
                                   SELECT r.Id, r.Name, r.FinishedWeight, i.FoodId, f.Name, f.Unit, i.Amount,
                                          f.Kcal, f.Protein, f.Carbs, f.Fat, f.Fiber, r.CreatedUtc
                                   FROM Recipes r LEFT JOIN RecipeIngredients i ON i.RecipeId=r.Id
-                                  LEFT JOIN CustomFoods f ON f.Id=i.FoodId ORDER BY r.Name, f.Name
+                                  LEFT JOIN CustomFoods f ON f.Id=i.FoodId WHERE (@id IS NULL OR r.Id=@id) ORDER BY r.Name, f.Name
                                   """;
+            command.AddParameter("@id", id, DbType.Int64);
             using var reader = command.ExecuteReader();
             var recipes = new Dictionary<long, (string Name, double? Weight, DateTimeOffset CreatedUtc,
                 List<RecipeIngredientDetail> Items)>();
             while (reader.Read())
             {
-                var id = reader.GetInt64(0);
-                if (!recipes.ContainsKey(id))
+                var recipeId = reader.GetInt64(0);
+                if (!recipes.ContainsKey(recipeId))
                 {
                     var weight = reader.IsDBNull(2) ? (double?)null : reader.GetDouble(2);
                     var createdUtc = DateTimeOffset.Parse(reader.GetString(12),
                         CultureInfo.InvariantCulture);
-                    recipes[id] = (reader.GetString(1), weight, createdUtc, new());
+                    recipes[recipeId] = (reader.GetString(1), weight, createdUtc, new());
                 }
 
                 if (!reader.IsDBNull(3))
                 {
                     var fiber = reader.IsDBNull(11) ? (double?)null : reader.GetDouble(11);
-                    recipes[id].Items.Add(new RecipeIngredientDetail(
+                    recipes[recipeId].Items.Add(new RecipeIngredientDetail(
                         FoodId: reader.GetInt64(3), Name: reader.GetString(4),
                         Unit: reader.GetString(5), Amount: reader.GetDouble(6),
                         Kcal: reader.GetDouble(7), Protein: reader.GetDouble(8),
@@ -391,5 +398,86 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
             logger.LogError(exception, "Food library operation {Operation} failed", nameof(DeleteRecipe));
             throw;
         }
+    }
+
+    /// <summary>
+    /// Finds serving definitions and resolves their current source names.
+    /// </summary>
+    /// <param name="query">The optional name fragment.</param>
+    /// <param name="id">The optional exact serving identifier.</param>
+    /// <returns>Matching definitions ordered by name.</returns>
+    internal List<LibraryServing> Servings(string? query = null, long? id = null)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+                              SELECT s.Id, s.Name, s.Weight, s.FoodId, s.RecipeId, COALESCE(f.Name, r.Name)
+                              FROM Servings s LEFT JOIN CustomFoods f ON s.FoodId = f.Id AND f.Unit = 'g'
+                              LEFT JOIN Recipes r ON s.RecipeId = r.Id
+                              WHERE (@id IS NULL OR s.Id = @id) AND strpos(lower(s.Name), lower(@query)) > 0
+                              ORDER BY s.Name, s.Id
+                              """;
+        if (!database.UsesPostgres)
+        {
+            command.CommandText = command.CommandText.Replace("strpos(", "instr(");
+        }
+
+        command.AddParameter("@query", query?.Trim() ?? "");
+        command.AddParameter("@id", id, DbType.Int64);
+        using var reader = command.ExecuteReader();
+        var result = new List<LibraryServing>();
+        while (reader.Read())
+        {
+            result.Add(new LibraryServing(reader.GetInt64(0), reader.GetString(1), reader.GetDouble(2),
+                reader.IsDBNull(3) ? null : reader.GetInt64(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5)));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Persists a new or existing serving definition.
+    /// </summary>
+    /// <param name="id">The existing identifier, or null for a new serving.</param>
+    /// <param name="serving">The validated definition to store.</param>
+    /// <returns>The saved serving identifier.</returns>
+    internal long SaveServing(long? id, SaveServing serving)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = id.HasValue
+            ? "UPDATE Servings SET Name=@name, Weight=@weight, FoodId=@food, RecipeId=@recipe WHERE Id=@id RETURNING Id"
+            : "INSERT INTO Servings(Name, Weight, FoodId, RecipeId) VALUES(@name, @weight, @food, @recipe) RETURNING Id";
+        if (id.HasValue)
+        {
+            command.AddParameter("@id", id.Value);
+        }
+
+        command.AddParameter("@name", serving.Name.Trim());
+        command.AddParameter("@weight", serving.Weight);
+        command.AddParameter("@food", serving.FoodId, DbType.Int64);
+        command.AddParameter("@recipe", serving.RecipeId, DbType.Int64);
+        try
+        {
+            return (long?)command.ExecuteScalar() ?? throw new KeyNotFoundException("The serving was not found.");
+        }
+        catch (System.Data.Common.DbException exception) when (PersonalDatabase.IsConstraintViolation(exception))
+        {
+            throw new ArgumentException("The selected source is no longer available.", exception);
+        }
+    }
+
+    /// <summary>
+    /// Removes a serving definition from the library.
+    /// </summary>
+    /// <param name="id">The serving identifier.</param>
+    internal void DeleteServing(long id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Servings WHERE Id=@id";
+        command.AddParameter("@id", id);
+        command.ExecuteNonQuery();
     }
 }

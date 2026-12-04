@@ -1,0 +1,21 @@
+<section id="serving-meal-panel" hidden>
+    <div id="serving-meal-picker">
+        <label>Search saved servings
+            <input id="serving-meal-search" type="search" autocomplete="off">
+        </label>
+        <div id="serving-meal-results" class="drink-results"></div>
+    </div>
+    <form id="serving-meal-form" class="library-form">
+        <strong id="serving-meal-name"></strong>
+        <label>Number of servings
+            <input name="quantity" type="number" min="1" step="1" value="1" required>
+        </label>
+        <output id="serving-meal-preview" class="muted" aria-live="polite"></output>
+        <label>Note (optional)<textarea name="notes" rows="2"></textarea></label>
+        <p id="serving-meal-message" class="muted tiny" role="status"></p>
+        <div class="modal-actions">
+            <button type="button" id="cancel-serving-meal" class="btn secondary">Cancel</button>
+            <button type="submit" class="btn" disabled>Save meal</button>
+        </div>
+    </form>
+</section>

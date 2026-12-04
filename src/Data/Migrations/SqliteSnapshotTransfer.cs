@@ -26,6 +26,8 @@ internal sealed class SqliteSnapshotTransfer
             DbType.String
         ]),
         new("RecipeIngredients", "RecipeId, FoodId, Amount", [DbType.Int64, DbType.Int64, DbType.Double]),
+        new("Servings", "Id, Name, Weight, FoodId, RecipeId",
+            [DbType.Int64, DbType.String, DbType.Double, DbType.Int64, DbType.Int64], Optional: true),
         new("MobileFoodImports", "MobileId, FoodId", [DbType.String, DbType.Int64], Optional: true)
     ];
 
@@ -76,8 +78,8 @@ internal sealed class SqliteSnapshotTransfer
     {
         PersonalDatabase.InitializePostgres(destination, transaction);
         PersonalDatabase.Execute(destination, transaction, """
-                                                           LOCK TABLE AppState, CustomFoods, MobileFoodImports, Recipes, RecipeIngredients
-                                                               IN ACCESS EXCLUSIVE MODE;
+                                                           LOCK TABLE AppState, CustomFoods, MobileFoodImports, Recipes,
+                                                               RecipeIngredients, Servings IN ACCESS EXCLUSIVE MODE;
                                                            """);
 
         foreach (var table in Library.Prepend(State))
@@ -130,6 +132,11 @@ internal sealed class SqliteSnapshotTransfer
         RestartIdentity(snapshot, transaction, "CustomFoods");
         SourceContext = $"{PersonalDatabase.LibraryFile}, identity for Recipes";
         RestartIdentity(snapshot, transaction, "Recipes");
+        if (HasTable(snapshot, "Servings"))
+        {
+            SourceContext = $"{PersonalDatabase.LibraryFile}, identity for Servings";
+            RestartIdentity(snapshot, transaction, "Servings");
+        }
     }
 
     /// <summary>

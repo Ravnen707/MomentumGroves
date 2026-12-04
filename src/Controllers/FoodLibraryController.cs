@@ -44,11 +44,12 @@ public sealed class FoodLibraryController : Controller
     /// Returns saved foods matching the search query.
     /// </summary>
     /// <param name="q">The optional name fragment provided by the caller.</param>
+    /// <param name="gramsOnly">Whether to include only foods measured in grams.</param>
     /// <returns>The matching foods in name order.</returns>
     [HttpGet("api/library/foods")]
-    public IActionResult ListFoods([FromQuery] string? q)
+    public IActionResult ListFoods([FromQuery] string? q, [FromQuery] bool gramsOnly = false)
     {
-        return Ok(_library.Foods(q));
+        return Ok(_library.Foods(q, gramsOnly));
     }
 
     /// <summary>
@@ -214,6 +215,112 @@ public sealed class FoodLibraryController : Controller
     public IActionResult RemoveRecipe(long id)
     {
         _library.DeleteRecipe(id);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Displays the saved servings page.
+    /// </summary>
+    /// <returns>The My Servings page.</returns>
+    [HttpGet]
+    public IActionResult Servings()
+    {
+        return View();
+    }
+
+    /// <summary>
+    /// Searches saved servings.
+    /// </summary>
+    /// <param name="q">The optional serving name fragment.</param>
+    /// <returns>The matching serving definitions.</returns>
+    [HttpGet("api/library/servings")]
+    public IActionResult ListServings([FromQuery] string? q)
+    {
+        return Ok(_library.Servings(q));
+    }
+
+    /// <summary>
+    /// Returns current nutrition for a saved serving.
+    /// </summary>
+    /// <param name="id">The saved serving identifier.</param>
+    /// <returns>The calculated nutrition or a source availability error.</returns>
+    [HttpGet("api/library/servings/{id:long}/nutrition")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult ServingNutrition(long id)
+    {
+        try
+        {
+            return Ok(_library.GetServingNutrition(id));
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(new { message = exception.Message });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
+    }
+
+    /// <summary>
+    /// Creates a serving from an existing library source.
+    /// </summary>
+    /// <param name="serving">The submitted serving details.</param>
+    /// <returns>The saved identifier or a request error.</returns>
+    [HttpPost("api/library/servings")]
+    public IActionResult CreateServing([FromBody] SaveServing? serving)
+    {
+        return StoreServing(null, serving);
+    }
+
+    /// <summary>
+    /// Updates an existing serving definition.
+    /// </summary>
+    /// <param name="id">The serving identifier.</param>
+    /// <param name="serving">The submitted serving details.</param>
+    /// <returns>The saved identifier or a request error.</returns>
+    [HttpPut("api/library/servings/{id:long}")]
+    public IActionResult UpdateServing(long id, [FromBody] SaveServing? serving)
+    {
+        return StoreServing(id, serving);
+    }
+
+    /// <summary>
+    /// Validates the request body and translates serving service errors to HTTP responses.
+    /// </summary>
+    /// <param name="id">The existing identifier, or null for a new definition.</param>
+    /// <param name="serving">The submitted serving details.</param>
+    /// <returns>The saved identifier or a request error.</returns>
+    private IActionResult StoreServing(long? id, SaveServing? serving)
+    {
+        if (!ModelState.IsValid || serving is null)
+        {
+            return BadRequest(new { message = "Invalid serving details." });
+        }
+
+        try
+        {
+            return Ok(new { id = _library.SaveServing(id, serving) });
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(new { message = exception.Message });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
+    }
+
+    /// <summary>
+    /// Removes a serving definition from the library.
+    /// </summary>
+    /// <param name="id">The serving identifier.</param>
+    /// <returns>No content after the delete operation completes.</returns>
+    [HttpDelete("api/library/servings/{id:long}")]
+    public IActionResult RemoveServing(long id)
+    {
+        _library.DeleteServing(id);
         return NoContent();
     }
 }

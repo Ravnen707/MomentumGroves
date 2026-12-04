@@ -31,6 +31,11 @@
     margin: 12px 0;
 }
 
+#standard-meal-panel:not([hidden]) {
+    display: grid;
+    gap: 12px;
+}
+
 .library-item {
     display: flex;
     align-items: center;
@@ -90,7 +95,12 @@
     margin: 0;
 }
 
-.library-page .library-item {
+.library-page #standard-meal-panel:not([hidden]) {
+    display: grid;
+    gap: 12px;
+}
+
+.library-item {
     padding: 9px 12px;
 }
 
