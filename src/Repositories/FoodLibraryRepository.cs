@@ -265,20 +265,42 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// Loads recipe metadata and ingredient nutrition from storage.
     /// </summary>
     /// <param name="id">The optional exact recipe identifier.</param>
+    /// <param name="offset">The number of newest recipes to skip, or null to retain name order.</param>
+    /// <param name="limit">The maximum number of recipes to load.</param>
     /// <returns>The stored recipes and their ingredient amounts.</returns>
-    internal List<StoredRecipe> Recipes(long? id = null)
+    internal List<StoredRecipe> Recipes(long? id = null, long? offset = null, int limit = int.MaxValue)
     {
         try
         {
             using var connection = Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
-                                  SELECT r.Id, r.Name, r.FinishedWeight, i.FoodId, f.Name, f.Unit, i.Amount,
-                                         f.Kcal, f.Protein, f.Carbs, f.Fat, f.Fiber, r.CreatedUtc
-                                  FROM Recipes r LEFT JOIN RecipeIngredients i ON i.RecipeId=r.Id
-                                  LEFT JOIN CustomFoods f ON f.Id=i.FoodId WHERE (@id IS NULL OR r.Id=@id) ORDER BY r.Name, f.Name
+                                  WITH SelectedRecipes AS (
+                                      SELECT Id, Name, FinishedWeight, CreatedUtc FROM Recipes
+                                      WHERE (@id IS NULL OR Id = @id)
+                                      ORDER BY CASE WHEN @newest THEN CreatedUtc END DESC,
+                                               CASE WHEN NOT @newest THEN Name END, Id DESC
+                                      LIMIT @limit OFFSET @offset
+                                  ), Ingredients AS (
+                                      SELECT i.RecipeId, i.FoodId, f.Name, f.Unit, i.Amount,
+                                             f.Kcal, f.Protein, f.Carbs, f.Fat, f.Fiber, 0 AS Position
+                                      FROM SelectedRecipes r JOIN RecipeIngredients i ON i.RecipeId = r.Id
+                                      JOIN CustomFoods f ON f.Id = i.FoodId
+                                      UNION ALL
+                                      SELECT i.RecipeId, NULL, i.Name, i.Unit, i.Amount,
+                                             i.Kcal, i.Protein, i.Carbs, i.Fat, i.Fiber, i.Position
+                                      FROM SelectedRecipes r JOIN ManualRecipeIngredients i ON i.RecipeId = r.Id
+                                  )
+                                  SELECT r.Id, r.Name, r.FinishedWeight, i.FoodId, i.Name, i.Unit, i.Amount,
+                                         i.Kcal, i.Protein, i.Carbs, i.Fat, i.Fiber, r.CreatedUtc
+                                  FROM SelectedRecipes r LEFT JOIN Ingredients i ON i.RecipeId = r.Id
+                                  ORDER BY CASE WHEN @newest THEN r.CreatedUtc END DESC,
+                                           CASE WHEN NOT @newest THEN r.Name END, r.Id DESC, i.Name, i.Position
                                   """;
             command.AddParameter("@id", id, DbType.Int64);
+            command.AddParameter("@newest", offset.HasValue);
+            command.AddParameter("@offset", offset ?? 0);
+            command.AddParameter("@limit", limit);
             using var reader = command.ExecuteReader();
             var recipes = new Dictionary<long, (string Name, double? Weight, DateTimeOffset CreatedUtc,
                 List<RecipeIngredientDetail> Items)>();
@@ -293,11 +315,11 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
                     recipes[recipeId] = (reader.GetString(1), weight, createdUtc, new());
                 }
 
-                if (!reader.IsDBNull(3))
+                if (!reader.IsDBNull(4))
                 {
                     var fiber = reader.IsDBNull(11) ? (double?)null : reader.GetDouble(11);
                     recipes[recipeId].Items.Add(new RecipeIngredientDetail(
-                        FoodId: reader.GetInt64(3), Name: reader.GetString(4),
+                        FoodId: reader.IsDBNull(3) ? null : reader.GetInt64(3), Name: reader.GetString(4),
                         Unit: reader.GetString(5), Amount: reader.GetDouble(6),
                         Kcal: reader.GetDouble(7), Protein: reader.GetDouble(8),
                         Carbs: reader.GetDouble(9), Fat: reader.GetDouble(10), Fiber: fiber));
@@ -355,14 +377,11 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
             command.CommandText = "DELETE FROM RecipeIngredients WHERE RecipeId=@id";
             command.AddParameter("@id", id.Value);
             command.ExecuteNonQuery();
-            foreach (var ingredient in recipe.Ingredients)
+            command.CommandText = "DELETE FROM ManualRecipeIngredients WHERE RecipeId=@id";
+            command.ExecuteNonQuery();
+            for (var position = 0; position < recipe.Ingredients.Count; position++)
             {
-                command.Parameters.Clear();
-                command.CommandText = "INSERT INTO RecipeIngredients(RecipeId,FoodId,Amount) VALUES(@id,@food,@amount)";
-                command.AddParameter("@id", id.Value);
-                command.AddParameter("@food", ingredient.FoodId);
-                command.AddParameter("@amount", ingredient.Amount);
-                command.ExecuteNonQuery();
+                InsertRecipeIngredient(command, id.Value, recipe.Ingredients[position], position);
             }
 
             transaction.Commit();
@@ -377,6 +396,42 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
             logger.LogError(exception, "Food library operation {Operation} failed", nameof(SaveRecipe));
             throw;
         }
+    }
+
+    /// <summary>
+    /// Persists a recipe ingredient using its saved food reference or its manual nutrition values.
+    /// </summary>
+    /// <param name="command">The command associated with the recipe transaction.</param>
+    /// <param name="recipeId">The recipe that owns the ingredient.</param>
+    /// <param name="ingredient">The validated ingredient and its amount.</param>
+    /// <param name="position">The ingredient's position in the submitted recipe.</param>
+    private static void InsertRecipeIngredient(DbCommand command, long recipeId, RecipeIngredientInput ingredient, int position)
+    {
+        command.Parameters.Clear();
+        command.AddParameter("@id", recipeId);
+        command.AddParameter("@amount", ingredient.Amount);
+        if (ingredient.ManualFood is { } food)
+        {
+            command.CommandText = """
+                                  INSERT INTO ManualRecipeIngredients(RecipeId, Position, Name, Unit, Amount, Kcal, Protein, Carbs, Fat, Fiber)
+                                  VALUES(@id, @position, @name, @unit, @amount, @kcal, @protein, @carbs, @fat, @fiber)
+                                  """;
+            command.AddParameter("@position", position);
+            command.AddParameter("@name", food.Name.Trim());
+            command.AddParameter("@unit", food.Unit);
+            command.AddParameter("@kcal", food.Kcal);
+            command.AddParameter("@protein", food.Protein);
+            command.AddParameter("@carbs", food.Carbs);
+            command.AddParameter("@fat", food.Fat);
+            command.AddParameter("@fiber", food.Fiber, DbType.Double);
+        }
+        else
+        {
+            command.CommandText = "INSERT INTO RecipeIngredients(RecipeId,FoodId,Amount) VALUES(@id,@food,@amount)";
+            command.AddParameter("@food", ingredient.FoodId, DbType.Int64);
+        }
+
+        command.ExecuteNonQuery();
     }
 
     /// <summary>

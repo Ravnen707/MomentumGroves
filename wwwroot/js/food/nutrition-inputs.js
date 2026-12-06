@@ -1,3 +1,5 @@
+import {parseDecimal} from "../core/utils.js";
+
 const nutritionFields = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
 const nutritionFormat = new Intl.NumberFormat('en-GB', {useGrouping: false, maximumFractionDigits: 2});
 
@@ -18,4 +20,24 @@ function limitNutritionInputPrecision(form) {
     }
 }
 
-export {formatNutritionInput, limitNutritionInputPrecision};
+function readManualIngredient(form) {
+    const name = form.elements.namedItem('name').value.trim();
+    const grams = parseDecimal(form.elements.namedItem('grams').value);
+    const unit = form.elements.namedItem('unit').value;
+    if (!name || !Number.isFinite(grams) || grams <= 0 || !['g', 'ml', 'pc'].includes(unit)) {
+        return null;
+    }
+
+    const ingredient = {name, grams, unit};
+    for (const key of nutritionFields) {
+        const raw = form.elements.namedItem(key).value;
+        const value = key === 'fiber' && raw === '' ? null : parseDecimal(raw);
+        if (value !== null && (!Number.isFinite(value) || value < 0)) {
+            return null;
+        }
+        ingredient[key] = value;
+    }
+    return ingredient;
+}
+
+export {formatNutritionInput, limitNutritionInputPrecision, nutritionFields, readManualIngredient};

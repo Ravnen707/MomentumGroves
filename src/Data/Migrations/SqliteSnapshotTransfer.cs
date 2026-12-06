@@ -26,6 +26,11 @@ internal sealed class SqliteSnapshotTransfer
             DbType.String
         ]),
         new("RecipeIngredients", "RecipeId, FoodId, Amount", [DbType.Int64, DbType.Int64, DbType.Double]),
+        new("ManualRecipeIngredients", "RecipeId, Position, Name, Unit, Amount, Kcal, Protein, Carbs, Fat, Fiber",
+        [
+            DbType.Int64, DbType.Int32, DbType.String, DbType.String, DbType.Double, DbType.Double, DbType.Double,
+            DbType.Double, DbType.Double, DbType.Double
+        ], Optional: true),
         new("Servings", "Id, Name, Weight, FoodId, RecipeId",
             [DbType.Int64, DbType.String, DbType.Double, DbType.Int64, DbType.Int64], Optional: true),
         new("MobileFoodImports", "MobileId, FoodId", [DbType.String, DbType.Int64], Optional: true)
@@ -79,7 +84,7 @@ internal sealed class SqliteSnapshotTransfer
         PersonalDatabase.InitializePostgres(destination, transaction);
         PersonalDatabase.Execute(destination, transaction, """
                                                            LOCK TABLE AppState, CustomFoods, MobileFoodImports, Recipes,
-                                                               RecipeIngredients, Servings IN ACCESS EXCLUSIVE MODE;
+                                                               RecipeIngredients, ManualRecipeIngredients, Servings IN ACCESS EXCLUSIVE MODE;
                                                            """);
 
         foreach (var table in Library.Prepend(State))
@@ -290,6 +295,7 @@ internal sealed class SqliteSnapshotTransfer
             ? DBNull.Value
             : type switch
             {
+                DbType.Int32 => row.GetInt32(index),
                 DbType.Int64 => row.GetInt64(index),
                 DbType.Double => row.GetDouble(index),
                 _ => row.GetString(index)

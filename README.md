@@ -895,7 +895,7 @@ Date selection, nutrition ranges, nutrient filters and recent meals.
 
 ### Food Diary
 
-Daily nutrition, drinks, meals and previous entries.
+Daily nutrition, drinks, meals and previous entries. Use **Selected date** to choose which day to view or log.
 
 <p>
 <img width="1887" alt="Food diary daily nutrition drinks and meals" src="https://github.com/user-attachments/assets/8d271d85-a376-42f9-b1b2-485d93bed110" /><br>
@@ -953,7 +953,11 @@ Training programmes, exercise picture selection and training progress.
 
 ### Health & Nutrition Calculator
 
-Calculate daily nutrition targets.
+Calculate daily nutrition targets. Enter a daily calorie deficit in kcal, or enter **0** for maintenance. Use **Selected date** to choose when new targets take effect, then save the calculation. The Food Diary, dashboard and seven-day balance use the target saved for each date. Saving twice for the same date replaces that day's target. An already scheduled later change still starts on its saved date.
+
+Enter an optional body-fat percentage to estimate the initial rate of weight loss in kg/week. The estimate uses the starting fat mass to calculate the energy density of weight change. [Hall's body-composition model](https://pmc.ncbi.nlm.nih.gov/articles/PMC2376744/)
+
+If you already had saved targets, the app keeps them as the baseline for dates before your first dated change. Targets overwritten before this feature cannot be recovered automatically.
 
 <p>
 <img width="1660" alt="Health nutrition calculator calculate daily targets" src="https://github.com/user-attachments/assets/0dc5b2ad-1328-482a-a9c4-26a5837f0a6d" />
@@ -969,7 +973,7 @@ Weight logging, goals, trend chart and weigh-in history.
 <img width="1865" alt="Weight progress weight history" src="https://github.com/user-attachments/assets/d46fcfa0-6cee-4699-b45d-34932009342e" />
 </p>
 
-### Food Library — My Ingredients
+### Food Library — My Foods
 
 Manage custom foods and their nutritional values.
 
@@ -979,7 +983,11 @@ Manage custom foods and their nutritional values.
 
 ### Food Library — My Recipes
 
-Create reusable recipes for the Food Diary.
+Create reusable recipes for the Food Diary. Add ingredients from My Foods or select **+ Manual** to enter the recipe name, amount and total nutrition. For a burger with published nutrition, enter one piece and its nutrition. Select **Apply nutrition** to fill in the recipe name, then save the recipe.
+
+Saved recipes show the 10 most recently created first. Select **Load more** to see the next 10.
+
+Database initialization creates the `ManualRecipeIngredients` table in SQLite and PostgreSQL for recipe-specific nutrition. Existing recipe and ingredient rows require no data migration.
 
 <p>
 <img width="1656" alt="Food library my recipes create reusable recipes for the food diary" src="https://github.com/user-attachments/assets/5dd727b4-3875-43ef-84d8-91bbd5f5f77e" />
@@ -989,7 +997,7 @@ Create reusable recipes for the Food Diary.
 
 Create a reusable serving by selecting a saved ingredient measured in grams or a saved recipe with a known meal weight. If every recipe ingredient is measured in grams, the diary also uses their combined weight when no finished weight is set. Give the serving a name, enter its fixed weight in grams, and review the nutrition for one serving before saving.
 
-In Food Diary, open **Add food or meal**, select **Servings**, and choose the quantity consumed. Edit a diary entry to change its count. The entry uses its original name, weight, and nutrition per serving when edited or copied. New registrations use the current source values. If an ingredient or recipe is deleted, choose a replacement source in My Servings or delete the unavailable definition.
+In Food Diary, open **Add food or meal**, select **Servings**, choose a quantity and select **Add to meal**. You can add other servings, foods or recipes before saving the meal as one diary entry. Edit the meal to change the number of servings. Each serving keeps its original name, weight and nutrition per serving when edited or copied. New selections use the current source values. If a food or recipe is deleted, choose a replacement source in My Servings or delete the unavailable definition.
 
 SQLite and PostgreSQL create the `Servings` table automatically through the existing library initialization. The table stores the name, weight, and source reference. The SQLite-to-PostgreSQL migration copies serving definitions and diary history when present, and accepts older snapshots without the table.
 

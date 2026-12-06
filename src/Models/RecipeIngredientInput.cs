@@ -1,8 +1,9 @@
 namespace MomentumGroves.Models;
 
 /// <summary>
-/// Specifies a food and its amount in a recipe.
+/// Specifies the amount and source of a recipe ingredient. Source nutrition is expressed per 100 units.
 /// </summary>
 public sealed record RecipeIngredientInput(
-    long FoodId,
-    double Amount);
+    long? FoodId,
+    double Amount,
+    SaveLibraryFood? ManualFood = null);

@@ -4,7 +4,7 @@ namespace MomentumGroves.Models;
 /// Represents a recipe ingredient with nutrition values.
 /// </summary>
 public sealed record RecipeIngredientDetail(
-    long FoodId,
+    long? FoodId,
     string Name,
     string Unit,
     double Amount,

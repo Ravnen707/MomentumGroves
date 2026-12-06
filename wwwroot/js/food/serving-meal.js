@@ -1,24 +1,25 @@
-import {FOOD_KEY, write} from '../core/storage.js';
 import {nutritionSummary} from './ingredient-row.js?v=diary-units';
 import {debounceSearch, resultButton, scaleNutrition, searchServings, servingNutrition} from './serving-data.js?v=my-servings';
 
-export function setupServingMeal(dialog, picker, food, refresh) {
+export function servingMealItem(basis, count) {
+    if (!basis || !Number.isSafeInteger(count) || count < 1) return null;
+    const values = {grams: basis.weight * count, ...scaleNutrition(basis, count)};
+    if (!(values.grams > 0) || !Object.values(values).every(value => value === null || Number.isFinite(value))) return null;
+    return {name: basis.name, unit: 'g', servingBasis: basis, servingQuantity: count, ...values};
+}
+
+export function setupServingMeal(dialog, addToMeal) {
     const panel = dialog.querySelector('#serving-meal-panel');
-    const sourcePicker = panel.querySelector('#serving-meal-picker');
-    const search = panel.querySelector('#serving-meal-search');
-    const results = panel.querySelector('#serving-meal-results');
+    const picker = dialog.querySelector('#serving-meal-picker');
+    const search = picker.querySelector('#serving-meal-search');
+    const results = picker.querySelector('#serving-meal-results');
     const form = panel.querySelector('form');
     const name = panel.querySelector('#serving-meal-name');
     const quantity = form.elements.namedItem('quantity');
-    const notes = form.elements.namedItem('notes');
     const preview = panel.querySelector('#serving-meal-preview');
-    const message = panel.querySelector('#serving-meal-message');
+    const message = picker.querySelector('#serving-meal-message');
     const saveButton = form.querySelector('[type="submit"]');
-    let servingId;
     let basis;
-    let historical;
-    let editing;
-    let busy;
     let generation = 0;
 
     const load = debounceSearch(async current => {
@@ -27,30 +28,22 @@ export function setupServingMeal(dialog, picker, food, refresh) {
             if (!current()) return;
             results.replaceChildren(...servings.filter(serving => serving.sourceName != null)
                 .map(serving => resultButton(`${serving.name} · ${serving.weight} g`, () => select(serving.id))));
-            if (!results.childElementCount) results.textContent = 'No available servings found.';
+            message.textContent = results.childElementCount ? '' : 'No available servings found.';
         } catch (error) {
-            if (current()) results.textContent = error.message;
+            if (current()) message.textContent = error.message;
         }
     });
 
-    function totals() {
-        const count = quantity.valueAsNumber;
-        if (!basis || !Number.isSafeInteger(count) || count < 1) return null;
-        const values = {grams: basis.weight * count, ...scaleNutrition(basis, count)};
-        return values.grams > 0 && Object.values(values).every(value => value === null || Number.isFinite(value)) ? values : null;
-    }
-
     function update() {
-        const values = totals();
+        const values = servingMealItem(basis, quantity.valueAsNumber);
+        panel.hidden = !basis;
         name.textContent = basis?.name ?? '';
         preview.textContent = values ? `${values.grams.toLocaleString('en-GB', {maximumSignificantDigits: 12})} g · ${nutritionSummary(values)}` : '';
-        saveButton.disabled = busy || !values;
+        saveButton.disabled = !values;
     }
 
     async function select(id) {
-        if (busy) return;
         const current = ++generation;
-        servingId = id;
         basis = null;
         message.textContent = 'Loading serving…';
         update();
@@ -67,74 +60,58 @@ export function setupServingMeal(dialog, picker, food, refresh) {
     }
 
     function hide() {
-        generation++;
         load(null);
-        panel.hidden = true;
+        picker.hidden = true;
+        clearSelection();
     }
 
-    function open(item = null, edit = false) {
-        hide();
-        panel.hidden = false;
-        historical = item;
-        editing = edit;
-        busy = false;
-        servingId = null;
-        basis = item?.servingBasis ?? null;
-        sourcePicker.hidden = Boolean(item);
+    function clearSelection() {
+        generation++;
+        basis = null;
         form.reset();
-        quantity.value = item?.servingQuantity ?? 1;
-        notes.value = item?.notes ?? '';
-        saveButton.textContent = edit ? 'Save changes' : 'Save meal';
-        search.value = '';
-        results.replaceChildren();
         message.textContent = '';
         update();
-        if (!item) load(0);
+    }
+
+    function open() {
+        hide();
+        picker.hidden = false;
+        search.value = '';
+        results.replaceChildren();
+        search.focus();
     }
 
     search.addEventListener('input', () => {
         results.replaceChildren();
+        const query = search.value.trim();
+        if (query.length < 2) {
+            load(null);
+            message.textContent = query ? 'Enter at least 2 characters.' : '';
+            return;
+        }
+        message.textContent = 'Searching…';
         load();
     });
     quantity.addEventListener('input', update);
-    panel.querySelector('#cancel-serving-meal').addEventListener('click', () => dialog.close());
-    form.addEventListener('submit', async event => {
+    panel.querySelector('#cancel-serving-meal').addEventListener('click', () => {
+        clearSelection();
+        search.focus();
+    });
+    form.addEventListener('submit', event => {
         event.preventDefault();
-        if (busy || !totals()) return;
-        const current = generation;
-        const date = editing ? historical.date : picker.value;
-        const entryId = editing ? historical.id : crypto.randomUUID();
-        busy = true;
-        message.textContent = '';
-        update();
-        try {
-            if (!historical) {
-                const value = await servingNutrition(servingId);
-                if (current !== generation || !dialog.open) return;
-                basis = value;
-            }
-            const values = totals();
-            if (!values) throw new Error('Enter a valid number of servings.');
-            const entries = food();
-            if (editing && !entries.some(entry => entry.id === entryId)) {
-                throw new Error('This entry is no longer in the diary.');
-            }
-            const item = {
-                id: entryId, date, name: basis.name, type: 'food', unit: 'g', notes: notes.value.trim(),
-                servingBasis: basis, servingQuantity: quantity.valueAsNumber, ...values
-            };
-            write(FOOD_KEY, editing ? entries.map(entry => entry.id === entryId ? item : entry) : [...entries, item]);
-            dialog.close();
-            refresh();
-        } catch (error) {
-            if (current === generation && dialog.open) message.textContent = error.message;
-        } finally {
-            if (current === generation) {
-                busy = false;
-                update();
-            }
+        const item = servingMealItem(basis, quantity.valueAsNumber);
+        if (!item) {
+            message.textContent = 'Enter a valid number of servings.';
+            return;
         }
+        addToMeal(item);
+        clearSelection();
+        load(null);
+        search.value = '';
+        results.replaceChildren();
+        message.textContent = `${item.name} added. Search for another serving or choose a different source.`;
+        search.focus();
     });
 
-    return {open, hide};
+    return {open, hide, hasSelection: () => Boolean(basis)};
 }

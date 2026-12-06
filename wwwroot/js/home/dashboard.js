@@ -12,7 +12,7 @@ import {
     updateZoneDisplay,
     getGoals,
     setProgress
-} from "../tracking/nutrition-targets.js?v=personalised-nutrition-ranges";
+} from "../tracking/nutrition-targets.js?v=body-fat-estimate";
 import {food, totals} from "../food/food-diary.js?v=selected-date";
 import {formatMealAmount} from "../food/food-amount.js";
 
@@ -33,25 +33,28 @@ function drawChart() {
     const definition = definitions[metric];
     const day = selectedDate();
     const dates = Array.from({length: 7}, (_, index) => shift(day, index - 6));
-    const goal = Math.max(0, Number(getGoals()[metric]) || 0);
+    const goals = dates.map(date => getGoals(date));
+    const chartTargets = goals.map(goal => goal.kcal > 0 ? goal[metric] : null);
     const values = dates.map(date => metric === 'fiber' && (!fiberActive(date) || !fiberComplete(date))
         ? null : totals(date)[metric]);
-    const max = Math.max(goal, ...values.filter(v => v !== null), 1) * 1.12;
+    const max = Math.max(...chartTargets, ...values, 1) * 1.12;
     const signed = value => `${value > 0 ? '+' : value < 0 ? '−' : ''}${fmt(Math.abs(value))}`;
     root.innerHTML = dates.map((date, index) => {
         const value = values[index];
+        const goal = chartTargets[index];
         const difference = (value ?? 0) - goal;
         const label = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'short'});
         const sick = isSickDay(date);
         const cheat = isCheatDay(date);
-        const excluded = sick;
+        const excluded = sick || goal === null;
         const inactive = metric === 'fiber' && value === null;
         const title = sick
             ? `${date}: Sick day. Logged ${fmt(
-            value)} ${definition.unit}; the day is not assessed against the target.` : cheat
+            value)} ${definition.unit}; the day is not assessed against the target.` : cheat && goal !== null
             ? `${date}: Cheat day. Logged ${fmt(
             value)} ${definition.unit}; the day counts towards the 7-day balance.` : inactive
-            ? `${date}: Fibre not logged or not yet enabled.` : `${date}: ${fmt(
+            ? `${date}: Fibre not logged or not yet enabled.` : goal === null
+            ? `${date}: ${fmt(value)} ${definition.unit}. No target set.` : `${date}: ${fmt(
             value)} ${definition.unit}. Target: ${fmt(goal)} ${definition.unit}. ${difference > 0
             ? 'Over' : difference < 0 ? 'Under' : 'At'} target by ${fmt(Math.abs(difference))} ${definition.unit}.`;
         return `<div class="bar-col${sick ? ' sick-chart-day' : cheat
@@ -64,12 +67,14 @@ function drawChart() {
             ? ' ★' : ''}<small class="bar-date">${date.slice(8, 10)}/${date.slice(5,
             7)}</small></div><div class="bar-difference" title="${sick ? 'Sick day – excluded from balance' : cheat
             ? 'Cheat day – included in balance' : 'Difference from daily target'}">${sick ? 'Sick' : cheat
-            ? `★ ${signed(difference)} ${definition.unit}` : inactive
+            && goal !== null ? `★ ${signed(difference)} ${definition.unit}` : inactive || goal === null
             ? '–' : `${signed(difference)} ${definition.unit}`}</div></div>`;
     }).join('');
-    setText('#week-chart-goal', `Daily target for ${definition.name}: ${fmt(goal)} ${definition.unit}. ` +
-        'Sick days are shown without target assessment. Cheat days are highlighted in orange and count ' +
-        'towards the balance.');
+    const selectedTarget = chartTargets.at(-1);
+    const targetLabel = selectedTarget === null ? `No ${definition.name} target for the selected date.`
+        : `Target for ${definition.name} on the selected date: ${fmt(selectedTarget)} ${definition.unit}.`;
+    setText('#week-chart-goal', targetLabel + ' Each bar uses the target for its date. ' +
+        'Sick days are shown without target assessment. Logged cheat days with a target count towards the balance.');
 }
 
 function renderCalorieBalance() {
@@ -87,16 +92,16 @@ function renderCalorieBalance() {
     };
     const key = metrics[select.value] ? select.value : 'kcal';
     const metric = metrics[key];
-    const goal = Number(getGoals()[key]);
     const day = selectedDate();
     const dates = Array.from({length: 7}, (_, i) => shift(day, i - 6));
+    const targets = new Map(dates.map(date => [date, getGoals(date)]));
     const entries = food();
     const sickCount = dates.filter(isSickDay).length;
     const cheatCount = dates.filter(date => isCheatDay(date) && !isSickDay(date)).length;
-    const recorded = dates.filter(date => !isSickDay(date) && (key !== 'fiber' || (fiberActive(date)
+    const recorded = dates.filter(date => targets.get(date).kcal > 0 && !isSickDay(date) && (key !== 'fiber' || (fiberActive(date)
         && fiberComplete(date))) && entries.some(item => item.date === date));
     const daysCount = recorded.length;
-    const expected = goal * daysCount;
+    const expected = recorded.reduce((sum, date) => sum + targets.get(date)[key], 0);
     const actual = recorded.reduce((sum, date) => sum + totals(date)[key], 0);
     const balance = actual - expected;
     const statusElement = document.querySelector('#balance-status');
@@ -113,7 +118,7 @@ function renderCalorieBalance() {
         ? `${sickCount} sick day${sickCount === 1 ? '' : 's'} excluded from both actual intake and targets. ` : '';
     const cheatNote = cheatCount
         ? `${cheatCount} cheat day${cheatCount === 1 ? '' : 's'} included in both actual intake and targets. ` : '';
-    setText('#balance-note', 'All logged days except sick days count towards the balance. ' +
+    setText('#balance-note', 'Logged days with targets count towards the balance, except sick days. ' +
         `${sickNote}${cheatNote}Fixed ranges for the total difference; no averaging.`);
 
     const zoneElements = document.querySelectorAll('#balance-zones .balance-zone');
@@ -156,9 +161,9 @@ function renderCalorieBalance() {
         element.querySelector('.balance-zone-bar').style.backgroundColor = colors[index];
         element.classList.remove('balance-zone-active');
     });
-    if (!daysCount || !Number.isFinite(expected) || expected <= 0) {
+    if (!daysCount || !Number.isFinite(expected)) {
         totalElement.textContent = '–';
-        statusElement.textContent = goal > 0
+        statusElement.textContent = [...targets.values()].some(goal => goal.kcal > 0)
             ? 'No eligible logged days yet' : 'Save a calculation to set your daily targets';
         totalElement.style.color = 'var(--muted)';
         statusElement.style.color = 'var(--muted)';
@@ -219,7 +224,7 @@ if (nutritionValues.length) {
 function renderHome() {
     if (!document.querySelector('#kcal-stat')) return;
     const date = selectedDate();
-    const t = totals(date), g = getGoals();
+    const t = totals(date), g = getGoals(date);
     const hasTargets = g.kcal > 0;
     const needsFibre = hasTargets && !fiberComplete(date);
     for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {

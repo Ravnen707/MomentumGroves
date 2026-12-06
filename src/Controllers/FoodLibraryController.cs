@@ -152,7 +152,18 @@ public sealed class FoodLibraryController : Controller
     }
 
     /// <summary>
-    /// Creates a recipe from saved foods.
+    /// Returns a page of the newest saved recipes.
+    /// </summary>
+    /// <param name="page">The one-based page number.</param>
+    /// <returns>The page of recipes and whether more are available.</returns>
+    [HttpGet("api/library/recipes/paged")]
+    public IActionResult ListPagedRecipes([FromQuery] int page = 1)
+    {
+        return Ok(_library.PagedRecipes(page));
+    }
+
+    /// <summary>
+    /// Creates a recipe from saved foods and manual ingredients.
     /// </summary>
     /// <param name="recipe">The submitted recipe details and ingredients.</param>
     /// <returns>The new recipe ID or a request error.</returns>

@@ -819,7 +819,7 @@ Verify the following where applicable:
 - No credentials or sensitive information have been introduced.
 - No unrelated files have been modified.
 
-Run relevant build and test commands when the environment permits.
+Run relevant build commands when the environment permits. Obtain explicit owner permission before performing any testing under Section 25.
 
 If verification cannot be performed, explicitly state what could not be verified and why.
 
@@ -851,33 +851,22 @@ The project owner retains control over architectural decisions, functionality, d
 
 ---
 
-## 25. Playwright Tests — Strict Owner-Only Restriction
+## 25. All Testing Requires Explicit Owner Permission
 
-Playwright testing is exclusively reserved for the project owner to learn, practice and independently develop automated browser tests.
+This rule applies to every form of testing, including NUnit, Playwright, unit, service, integration, end-to-end, manual, smoke and exploratory testing.
 
-Coding agents MUST NOT:
+Without explicit permission from the project owner for the specific testing work, coding agents MUST NOT:
 
-- Create new Playwright tests.
-- Modify or refactor existing Playwright tests.
-- Delete, rename or move Playwright test files.
-- Execute or attempt to execute Playwright tests.
-- Modify Playwright test helpers, fixtures, page objects or configuration.
-- Automatically fix failing Playwright tests.
-- Generate additional Playwright test coverage.
-- Modify Playwright assertions, selectors or test scenarios.
-- Run combined test commands that include Playwright tests.
+- Create, modify, refactor, delete, rename or move tests and their supporting files, including helpers, fixtures, page objects and configuration.
+- Execute or attempt to execute tests, manually exercise application flows for testing, or delegate testing.
+- Run commands or workflows that execute tests, including combined build and test commands.
+- Debug failing tests or add test coverage.
 
-If an application change potentially affects existing Playwright tests, the coding agent MUST report the affected functionality to the project owner without modifying or executing the tests.
+Authorization to implement a change, write tests or build the project does not itself authorize running tests. A build command may be run only if it does not execute tests, unless the owner explicitly authorizes that execution.
 
-The project owner is solely responsible for maintaining, implementing, debugging and executing Playwright tests.
+If a change potentially affects existing tests, report the affected functionality and any relevant coverage gaps. When testing has not been authorized, state that it was not performed. Educational guidance is permitted when explicitly requested.
 
-Coding agents MAY explain Playwright concepts and provide educational guidance when explicitly requested, but MUST NOT apply changes to the Playwright test project.
-
-This restriction takes precedence over all previous testing, refactoring, verification and task completion requirements in this document, including Sections 14, 16, 17 and 23.
-
-NUnit unit tests and service-level tests that do not involve Playwright remain unaffected by this restriction.
-
-This is a mandatory restriction, not a recommendation. The coding agent MUST NOT bypass it, even when doing so would resolve a failing test or complete a verification process.
+This restriction takes precedence over all testing, refactoring, verification and task completion requirements in this document, including Sections 14 through 17 and Section 23.
 
 
 ---

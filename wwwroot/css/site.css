@@ -1116,7 +1116,7 @@ button:focus-visible, a:focus-visible {
     flex-shrink: 0;
 }
 
-body:has(#food-date) .two-col {
+body:has(#food-list) .two-col {
     margin-top: 24px;
 }
 

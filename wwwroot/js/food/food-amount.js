@@ -21,9 +21,10 @@ export function amountByUnit(ingredients) {
 }
 
 export function formatMealAmount(item) {
-    if (item.servingBasis) {
-        const quantity = Number(item.servingQuantity);
-        const grams = Number(item.grams).toLocaleString('en-GB', {maximumSignificantDigits: 12});
+    const singleItem = item.ingredientItems?.length === 1 ? item.ingredientItems[0] : item;
+    if (singleItem.servingBasis) {
+        const quantity = Number(singleItem.servingQuantity);
+        const grams = Number(singleItem.grams).toLocaleString('en-GB', {maximumSignificantDigits: 12});
         return `${quantity} ${quantity === 1 ? 'serving' : 'servings'} · ${grams} g`;
     }
     const amounts = item.ingredientItems?.length

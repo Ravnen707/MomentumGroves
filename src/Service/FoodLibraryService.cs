@@ -75,12 +75,7 @@ public sealed class FoodLibraryService
     /// <returns>The ID of the saved food.</returns>
     public long SaveFood(long? id, SaveLibraryFood food, string? version = null)
     {
-        if (string.IsNullOrWhiteSpace(food.Name) || food.Name.Length > 200 || food.Unit is not ("g" or "ml") ||
-            new[]
-            {
-                food.Kcal, food.Protein, food.Carbs, food.Fat,
-                food.Fiber ?? 0
-            }.Any(x => !double.IsFinite(x) || x < 0))
+        if (food.Unit is not ("g" or "ml") || !HasValidFoodNutrition(food))
         {
             throw new ArgumentException("Invalid food details.");
         }
@@ -108,13 +103,28 @@ public sealed class FoodLibraryService
     }
 
     /// <summary>
+    /// Loads a page of recipes starting with the most recently created.
+    /// </summary>
+    /// <param name="page">The requested one-based page number.</param>
+    /// <returns>Up to ten recipes and whether another page exists.</returns>
+    public object PagedRecipes(int page)
+    {
+        const int pageSize = 10;
+        var offset = (Math.Max(1L, page) - 1) * pageSize;
+        var recipes = Recipes(null, offset, pageSize + 1);
+        return new { items = recipes.Take(pageSize), hasMore = recipes.Count > pageSize };
+    }
+
+    /// <summary>
     /// Calculates recipe nutrition from stored ingredient amounts.
     /// </summary>
     /// <param name="recipeId">The optional exact recipe identifier.</param>
+    /// <param name="offset">The number of newest recipes to skip, or null to retain name order.</param>
+    /// <param name="limit">The maximum number of recipes to load.</param>
     /// <returns>The matching recipes and nutrition totals.</returns>
-    private List<LibraryRecipe> Recipes(long? recipeId)
+    private List<LibraryRecipe> Recipes(long? recipeId, long? offset = null, int limit = int.MaxValue)
     {
-        var recipes = _repository.Recipes(recipeId);
+        var recipes = _repository.Recipes(recipeId, offset, limit);
         return recipes.Select(recipe =>
         {
             var (id, name, weight, createdUtc, items) = recipe;
@@ -147,13 +157,50 @@ public sealed class FoodLibraryService
         if (string.IsNullOrWhiteSpace(recipe.Name) || recipe.Name.Length > 200 ||
             recipe.FinishedWeight is double w && (!double.IsFinite(w) || w <= 0) ||
             recipe.Ingredients is null || recipe.Ingredients.Count == 0 ||
-            recipe.Ingredients.Any(x => x is null || x.FoodId <= 0 || !double.IsFinite(x.Amount) || x.Amount <= 0) ||
-            recipe.Ingredients.Select(x => x.FoodId).Distinct().Count() != recipe.Ingredients.Count)
+            recipe.Ingredients.Any(ingredient => !IsValidRecipeIngredient(ingredient)))
+        {
+            throw new ArgumentException("The recipe does not contain valid details.");
+        }
+
+        var savedFoodIds = recipe.Ingredients.Where(ingredient => ingredient.FoodId.HasValue)
+            .Select(ingredient => ingredient.FoodId).ToArray();
+        if (savedFoodIds.Distinct().Count() != savedFoodIds.Length)
         {
             throw new ArgumentException("The recipe does not contain valid details.");
         }
 
         return _repository.SaveRecipe(id, recipe);
+    }
+
+    /// <summary>
+    /// Checks that an ingredient supplies a positive amount and exactly one valid nutrition source.
+    /// </summary>
+    /// <param name="ingredient">The submitted ingredient to validate.</param>
+    /// <returns>True when the ingredient can be saved.</returns>
+    private static bool IsValidRecipeIngredient(RecipeIngredientInput? ingredient)
+    {
+        if (ingredient is null || !double.IsFinite(ingredient.Amount) || ingredient.Amount <= 0)
+        {
+            return false;
+        }
+
+        if (ingredient.ManualFood is not { } food)
+        {
+            return ingredient.FoodId is > 0;
+        }
+
+        return ingredient.FoodId is null && food.Unit is ("g" or "ml" or "pc") && HasValidFoodNutrition(food);
+    }
+
+    /// <summary>
+    /// Validates a food name and its numeric nutrition values.
+    /// </summary>
+    /// <param name="food">The food details to validate.</param>
+    /// <returns>True when the name and nutrition values are valid.</returns>
+    private static bool HasValidFoodNutrition(SaveLibraryFood food)
+    {
+        return !string.IsNullOrWhiteSpace(food.Name) && food.Name.Length <= 200 &&
+            new[] { food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber ?? 0 }.All(x => double.IsFinite(x) && x >= 0);
     }
 
     /// <summary>

@@ -4,6 +4,9 @@
     <h2 id="library-recipe-heading">Create recipe</h2>
     <form id="library-recipe-form" class="library-form">
         <label>Recipe name *<input name="name" maxlength="200" required></label>
+        <div class="library-actions">
+            <button type="button" class="btn secondary" id="food-manual" aria-haspopup="dialog" aria-controls="food-dialog">+ Manual</button>
+        </div>
         <h3>Ingredients</h3>
         <div id="library-recipe-ingredients" class="library-results library-recipe-rows"></div>
         <label>Find an ingredient in My Foods
@@ -40,7 +43,10 @@
     <p id="library-recipe-message" role="status" class="muted"></p>
     <h2>Saved recipes</h2>
     <div id="library-recipe-list" class="library-results"></div>
+    <button class="btn secondary" type="button" id="library-recipe-more" aria-controls="library-recipe-list" hidden>Load more</button>
 </section>
+
+<partial name="~/Views/FoodLibrary/Modal/_ManualRecipeIngredientModal.cshtml" />
 
 @section Scripts {
     <script type="module" src="~/js/food/food-library.js" asp-append-version="true"></script> }

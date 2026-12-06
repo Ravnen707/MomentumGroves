@@ -1,9 +1,9 @@
 import {ingredientRow, nutritionSummary, roundFoodAmount as round2} from "./ingredient-row.js?v=diary-units";
 import {amountByUnit, foodUnit, unitLabel} from "./food-amount.js";
-import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
+import {formatNutritionInput, limitNutritionInputPrecision, readManualIngredient} from "./nutrition-inputs.js?v=manual-ingredients";
 import {FOOD_KEY, write} from "../core/storage.js";
 import {parseDecimal, fmt, setText} from "../core/utils.js";
-import {setupServingMeal} from "./serving-meal.js?v=my-servings";
+import {servingMealItem, setupServingMeal} from "./serving-meal.js?v=typed-search";
 import {scaleNutrition} from "./serving-data.js?v=my-servings";
 
 function setupFoodSearch(picker, food, refresh) {
@@ -21,8 +21,7 @@ function setupFoodSearch(picker, food, refresh) {
         return;
     }
 
-    const servingMeal = setupServingMeal(dialog, picker, food, refresh);
-    const standardPanel = dialog.querySelector('#standard-meal-panel');
+    const foodPicker = dialog.querySelector('#food-source-picker');
     const tabs = dialog.querySelector('.food-source-tabs');
     const sourceButtons = [...tabs.querySelectorAll('[data-food-source]')];
     const setActiveTab = source => sourceButtons.forEach(button => {
@@ -54,6 +53,11 @@ function setupFoodSearch(picker, food, refresh) {
     let recipeAmountBeforeCustomization = null;
     let recipeWeightFactor = 1;
     const number = key => parseDecimal(form.elements.namedItem(key).value);
+    const mealName = dialog.querySelector('#food-meal-name');
+    const servingMeal = setupServingMeal(dialog, item => {ingredients.push(item);
+        if (!mealName.value.trim()) mealName.value = item.name;
+        renderSummary();
+    });
 
     function recipeMeasurement(recipe) {
         if (recipe.mealWeightInGrams > 0) {
@@ -86,6 +90,10 @@ function setupFoodSearch(picker, food, refresh) {
     function activeIngredient() {
         if (form.hidden) {
             return null;
+        }
+        if (currentMode === 'manual' && !adjustingItem) {
+            const item = readManualIngredient(form);
+            return item && {...item, source: 'Manual entry', entryMode: 'manual'};
         }
         const name = form.elements.namedItem('name').value.trim();
         const grams = number('grams');
@@ -281,6 +289,26 @@ function setupFoodSearch(picker, food, refresh) {
                 ingredients.splice(index, 1);
                 renderSummary();
             });
+            if (item.servingBasis) {
+                amount.type = 'number';
+                amount.min = '1';
+                amount.step = '1';
+                amount.required = true;
+                amount.value = item.servingQuantity;
+                amount.setAttribute('aria-label', `Number of servings for ${item.name}`);
+                unit.textContent = item.servingQuantity === 1 ? 'serving' : 'servings';
+                amount.addEventListener('input', () => {
+                    const updated = servingMealItem(item.servingBasis, amount.valueAsNumber);
+                    amount.setCustomValidity(updated ? '' : 'Enter a valid number of servings.');
+                    if (!updated) return;
+                    Object.assign(item, updated);
+                    unit.textContent = item.servingQuantity === 1 ? 'serving' : 'servings';
+                    nutrition.textContent = `${fmt(item.grams)} g · ${nutritionSummary(item)}`;
+                });
+                nutrition.textContent = `${fmt(item.grams)} g · ${nutritionSummary(item)}`;
+                list.append(row);
+                continue;
+            }
             amount.addEventListener('input', () => {
                 const grams = parseDecimal(amount.value);
                 const valid = Number.isFinite(grams) && grams > 0;
@@ -319,7 +347,7 @@ function setupFoodSearch(picker, food, refresh) {
 
 
     function choose(item) {
-        addButton.textContent = adjustingItem ? 'Update ingredient' : 'Add to meal';
+        addButton.textContent = adjustingItem ? 'Update item' : 'Add to meal';
         selectedUnit = foodUnit(item);
         measurementUnit = item.recipeMeasurementUnit ?? item.measurementUnit ?? selectedUnit;
         pieceAmount = item.pieceAmount ?? null;
@@ -396,14 +424,8 @@ function setupFoodSearch(picker, food, refresh) {
         editingEntry = edit ? item : null;
         adjustingItem = null;
         document.querySelector('#food-dialog-heading').textContent = edit ? 'Edit entry' : 'Create meal';
-        tabs.hidden = Boolean(item?.servingBasis);
-        standardPanel.hidden = Boolean(item?.servingBasis);
+        foodPicker.hidden = false;
         setActiveTab(searchSource);
-        if (item?.servingBasis) {
-            servingMeal.open(item, edit);
-            dialog.showModal();
-            return;
-        }
         servingMeal.hide();
         saveButton.textContent = edit ? 'Save changes' : 'Save meal';
         currentSource = '';
@@ -426,7 +448,11 @@ function setupFoodSearch(picker, food, refresh) {
         if (item) {
             document.querySelector('#food-meal-name').value = item.name ?? '';
             document.querySelector('#food-meal-notes').value = item.notes ?? '';
-            if (item.entryMode === 'recipe' || item.entryMode === 'recipe-custom') {
+            if (item.servingBasis) {
+                const {name, grams, kcal, protein, carbs, fat, fiber, servingBasis, servingQuantity} = item;
+                ingredients = [{name, grams, unit: 'g', kcal, protein, carbs, fat, fiber, servingBasis, servingQuantity}];
+                renderSummary();
+            } else if (item.entryMode === 'recipe' || item.entryMode === 'recipe-custom') {
                 const {id, date, type, notes, ingredients: description, ...recipe} = item;
                 ingredients = [recipe];
                 renderSummary();
@@ -594,38 +620,37 @@ function setupFoodSearch(picker, food, refresh) {
         setRecipeCustomizationVisible(false);
         search.value = '';
         results.replaceChildren();
-        status.textContent = updatingIngredient ? `${item.name} updated.` : `${item.name} added. Search for the next ingredient.`;
+        status.textContent = updatingIngredient ? `${item.name} updated.` : `${item.name} added. Search for another item.`;
         renderSummary();
         search.focus();
     });
     sourceButtons.forEach(button => {
         button.addEventListener('click', () => {
             const source = button.dataset.foodSource;
+            clearTimeout(debounce);
+            abort?.abort();
+            searchNumber++;
+            adjustingItem = null;
+            form.hidden = true;
             setActiveTab(source);
-            standardPanel.hidden = source === 'servings';
+            foodPicker.hidden = source === 'servings';
             if (source === 'servings') {
-                clearTimeout(debounce);
-                abort?.abort();
-                searchNumber++;
                 servingMeal.open();
-                document.querySelector('#serving-meal-search').focus();
                 return;
             }
             servingMeal.hide();
-            adjustingItem = null;
             searchSource = source;
             search.value = '';
             results.replaceChildren();
-            form.hidden = true;
-            scheduleSearch(searchSource === 'frida' ? 'Search DTU Frida.' : 'Search your saved foods.');
+            status.textContent = '';
             search.focus();
         });
     });
     searchSource = 'library';
     setActiveTab(searchSource);
-    search.addEventListener('input', () => scheduleSearch());
+    search.addEventListener('input', scheduleSearch);
 
-    function scheduleSearch(shortQueryMessage = 'Enter at least 2 characters.') {
+    function scheduleSearch() {
         clearTimeout(debounce);
         abort?.abort();
         const current = ++searchNumber;
@@ -633,8 +658,12 @@ function setupFoodSearch(picker, food, refresh) {
         const q = search.value.trim();
         // Keep the current ingredient visible while the user searches again.
         results.replaceChildren();
-        if (!q || (source !== 'recipes' && q.length < 2)) {
-            status.textContent = source === 'recipes' ? 'Search your recipes.' : shortQueryMessage;
+        if (!q) {
+            status.textContent = '';
+            return;
+        }
+        if (source !== 'recipes' && q.length < 2) {
+            status.textContent = 'Enter at least 2 characters.';
             return;
         }
         status.textContent = 'Searching…';
@@ -714,14 +743,14 @@ function setupFoodSearch(picker, food, refresh) {
     }
     saveButton.addEventListener('click', () => {
         warning.textContent = '';
-        if (!form.hidden) {
-            warning.textContent = 'Add the selected food to the list before saving.';
+        if (!form.hidden || servingMeal.hasSelection()) {
+            warning.textContent = 'Add the selected item to the list before saving.';
             return;
         }
         if ([...list.querySelectorAll('input')].some(input => !input.reportValidity())) return;
         const all = [...ingredients];
         if (!all.length) {
-            warning.textContent = 'Add at least one ingredient before saving the meal.';
+            warning.textContent = 'Add at least one item before saving the meal.';
             return;
         }
         const sum = key => key === 'fiber' && !all.some(item => item.fiber != null) ? null : all.reduce((total,
@@ -758,7 +787,9 @@ function setupFoodSearch(picker, food, refresh) {
                 warning.textContent = 'This entry is no longer in the diary.';
                 return;
             }
-            const {entryMode, recipeFinishedWeight, recipeMeasurementUnit, recipeIngredients, ...existing} = entries[index];
+            const {
+                entryMode, recipeFinishedWeight, recipeMeasurementUnit, recipeIngredients, servingBasis, servingQuantity, ...existing
+            } = entries[index];
             write(FOOD_KEY, entries.map((entry, position) => position === index ? {...existing, ...item} : entry));
         } else {
             write(FOOD_KEY, [...entries, item]);

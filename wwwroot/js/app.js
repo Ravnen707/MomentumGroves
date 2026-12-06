@@ -1,10 +1,10 @@
 import {initializeData, pendingSave, showDataError} from './core/storage.js';
 import {setupDatePicker} from './core/selected-date.js';
-import {drawChart, renderCalorieBalance, renderHome} from './home/dashboard.js?v=diary-units';
-import {renderFood} from './food/food-diary.js?v=my-servings';
+import {drawChart, renderCalorieBalance, renderHome} from './home/dashboard.js?v=body-fat-estimate';
+import {renderFood} from './food/food-diary.js?v=selected-diary-date';
 import {renderTraining} from './tracking/training-programs.js?v=selected-date';
-import {renderCalculator} from './tracking/nutrition-targets.js?v=personalised-nutrition-ranges';
-import {renderNutritionRanges} from './tracking/nutrition-ranges.js?v=personalised-nutrition-ranges';
+import {renderCalculator} from './tracking/nutrition-targets.js?v=body-fat-estimate';
+import {renderNutritionRanges} from './tracking/nutrition-ranges.js?v=body-fat-estimate';
 
 function setupNavigation() {
     document.querySelectorAll('nav a').forEach(link => {
@@ -42,7 +42,7 @@ async function start() {
             button.disabled = false;
         }
     });
-    if (document.querySelector('#home-workouts, #food-date, #training-days, #weight-form')) {
+    if (document.querySelector('#home-workouts, #food-list, #training-days, #weight-form')) {
         window.addEventListener('pageshow', event => {
             if (event.persisted) {
                 location.reload();
