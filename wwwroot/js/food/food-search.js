@@ -741,7 +741,7 @@ function setupFoodSearch(picker, food, refresh) {
             }
         }, 450);
     }
-    saveButton.addEventListener('click', () => {
+    saveButton.addEventListener('click', async () => {
         warning.textContent = '';
         if (!form.hidden || servingMeal.hasSelection()) {
             warning.textContent = 'Add the selected item to the list before saving.';
@@ -780,7 +780,7 @@ function setupFoodSearch(picker, food, refresh) {
                 key, sum(key) === null ? null : sum(key) * 100 / grams])) : undefined,
             ...Object.fromEntries(fields.map(key => [key, sum(key) === null ? null : Number(sum(key).toFixed(3))]))
         };
-        const entries = food();
+        let entries = food();
         if (editingEntry) {
             const index = entries.findIndex(entry => String(entry.id) === String(editingEntry.id));
             if (index < 0) {
@@ -790,12 +790,21 @@ function setupFoodSearch(picker, food, refresh) {
             const {
                 entryMode, recipeFinishedWeight, recipeMeasurementUnit, recipeIngredients, servingBasis, servingQuantity, ...existing
             } = entries[index];
-            write(FOOD_KEY, entries.map((entry, position) => position === index ? {...existing, ...item} : entry));
+            entries = entries.map((entry, position) => position === index ? {...existing, ...item} : entry);
         } else {
-            write(FOOD_KEY, [...entries, item]);
+            entries = [...entries, item];
         }
-        dialog.close();
-        refresh();
+        saveButton.disabled = true;
+        try {
+            if (!await write(FOOD_KEY, entries)) {
+                warning.textContent = 'Save not confirmed. Close this dialog and check the page message before trying again.';
+                return;
+            }
+            dialog.close();
+            refresh();
+        } finally {
+            saveButton.disabled = false;
+        }
     });
     renderSummary();
     return open;

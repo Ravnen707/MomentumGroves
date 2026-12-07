@@ -13,5 +13,5 @@
 <partial name="Modal/_ServingEditorModal" />
 
 @section Scripts {
-    <script type="module" src="~/js/food/serving-library.js" asp-append-version="true"></script>
+    <script type="module" src="@Url.Content(ModuleAssets.EntryUrl("food/serving-library.js"))"></script>
 }

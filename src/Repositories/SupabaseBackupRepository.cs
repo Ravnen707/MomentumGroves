@@ -1,0 +1,151 @@
+using System.Data;
+using Microsoft.Data.Sqlite;
+using Npgsql;
+
+namespace MomentumGroves.Repositories;
+
+/// <summary>
+/// Copies the personal PostgreSQL tables into an independent SQLite backup.
+/// </summary>
+internal sealed class SupabaseBackupRepository
+{
+    private static readonly string[] Tables =
+        ["appstate", "customfoods", "recipes", "recipeingredients", "manualrecipeingredients", "mobilefoodimports", "servings"];
+
+    private const string BackupSchema = """
+        CREATE TABLE appstate (
+            key TEXT PRIMARY KEY NOT NULL, jsonvalue TEXT NOT NULL, updatedutc TEXT NOT NULL
+        );
+        CREATE TABLE customfoods (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL, unit TEXT NOT NULL CHECK (unit IN ('g', 'ml')),
+            kcal REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL, fiber REAL
+        );
+        CREATE TABLE recipes (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL, finishedweight REAL, createdutc TEXT NOT NULL
+        );
+        CREATE TABLE recipeingredients (
+            recipeid INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+            foodid INTEGER NOT NULL REFERENCES customfoods(id) ON DELETE RESTRICT,
+            amount REAL NOT NULL CHECK (amount > 0),
+            PRIMARY KEY (recipeid, foodid)
+        );
+        CREATE TABLE manualrecipeingredients (
+            recipeid INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL CHECK (unit IN ('g', 'ml', 'pc')),
+            amount REAL NOT NULL CHECK (amount > 0),
+            kcal REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL, fiber REAL,
+            PRIMARY KEY (recipeid, position)
+        );
+        CREATE TABLE mobilefoodimports (
+            mobileid TEXT PRIMARY KEY NOT NULL, foodid INTEGER NOT NULL REFERENCES customfoods(id)
+        );
+        CREATE TABLE servings (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL, weight REAL NOT NULL CHECK (weight > 0),
+            foodid INTEGER REFERENCES customfoods(id) ON DELETE SET NULL,
+            recipeid INTEGER REFERENCES recipes(id) ON DELETE SET NULL,
+            CHECK (foodid IS NULL OR recipeid IS NULL)
+        );
+        """;
+
+    /// <summary>
+    /// Builds and verifies a new SQLite file from a single read-only PostgreSQL snapshot.
+    /// </summary>
+    /// <param name="source">The unopened PostgreSQL connection from the existing connection pool.</param>
+    /// <param name="path">The path of the new temporary SQLite database.</param>
+    /// <param name="token">The token used to cancel the copy and verification.</param>
+    /// <returns>A task that completes after the verified database has been closed.</returns>
+    internal static async Task WriteSnapshotAsync(NpgsqlConnection source, string path, CancellationToken token)
+    {
+        await source.OpenAsync(token);
+        await using var snapshot = await source.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        await using var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY; SET LOCAL row_security = off", source, snapshot);
+        await readOnly.ExecuteNonQueryAsync(token);
+
+        var options = new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            ForeignKeys = true,
+            Pooling = false
+        };
+        await using var destination = new SqliteConnection(options.ToString());
+        await destination.OpenAsync(token);
+        await using (var transaction = destination.BeginTransaction())
+        {
+            await using var create = destination.CreateCommand();
+            create.Transaction = transaction;
+            create.CommandText = BackupSchema;
+            await create.ExecuteNonQueryAsync(token);
+
+            foreach (var table in Tables)
+            {
+                await CopyTableAsync(snapshot, transaction, table, token);
+            }
+
+            await snapshot.CommitAsync(token);
+            await transaction.CommitAsync(token);
+        }
+
+        await using var verify = destination.CreateCommand();
+        verify.CommandText = "PRAGMA integrity_check";
+        if (!string.Equals(await verify.ExecuteScalarAsync(token) as string, "ok", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("SQLite backup integrity check failed.");
+        }
+
+        verify.CommandText = "PRAGMA foreign_key_check";
+        if (await verify.ExecuteScalarAsync(token) is not null)
+        {
+            throw new InvalidDataException("SQLite backup foreign key check failed.");
+        }
+    }
+
+    /// <summary>
+    /// Streams one table into SQLite and checks that every row read was written.
+    /// </summary>
+    /// <param name="snapshot">The active read-only PostgreSQL snapshot.</param>
+    /// <param name="transaction">The transaction writing the new SQLite database.</param>
+    /// <param name="table">A table from the backup's fixed table list.</param>
+    /// <param name="token">The token used to cancel the transfer.</param>
+    /// <returns>A task that completes when the table's row count has been verified.</returns>
+    private static async Task CopyTableAsync(NpgsqlTransaction snapshot, SqliteTransaction transaction, string table,
+        CancellationToken token)
+    {
+        await using var select = new NpgsqlCommand($"SELECT * FROM momentum_groves.{table}", snapshot.Connection, snapshot);
+        await using var rows = await select.ExecuteReaderAsync(token);
+        await using var insert = transaction.Connection!.CreateCommand();
+        insert.Transaction = transaction;
+        var columns = Enumerable.Range(0, rows.FieldCount).Select(index => "\"" + rows.GetName(index).Replace("\"", "\"\"") + "\"");
+        var values = Enumerable.Range(0, rows.FieldCount).Select(index => "$value" + index).ToArray();
+        insert.CommandText = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)})";
+        var parameters = values.Select(name => insert.Parameters.AddWithValue(name, DBNull.Value)).ToArray();
+        insert.Prepare();
+
+        long rowCount = 0;
+        while (await rows.ReadAsync(token))
+        {
+            token.ThrowIfCancellationRequested();
+            for (var index = 0; index < parameters.Length; index++)
+            {
+                var value = rows.GetValue(index);
+                if (value is double number && double.IsNaN(number))
+                {
+                    throw new InvalidDataException($"SQLite cannot preserve a NaN value in {table}.");
+                }
+
+                parameters[index].Value = value;
+            }
+
+            await insert.ExecuteNonQueryAsync(token);
+            rowCount++;
+        }
+
+        await using var count = transaction.Connection.CreateCommand();
+        count.Transaction = transaction;
+        count.CommandText = $"SELECT COUNT(*) FROM {table}";
+        if (!Equals(await count.ExecuteScalarAsync(token), rowCount))
+        {
+            throw new InvalidDataException($"SQLite backup row count did not match the snapshot for {table}.");
+        }
+    }
+}

@@ -133,7 +133,7 @@ function setupDrinks(picker, refresh) {
         fat: null, fiber: null
     }));
     results.after(manual);
-    form.addEventListener('submit', e => {
+    form.addEventListener('submit', async e => {
         e.preventDefault();
         warning.textContent = '';
         if (!form.reportValidity()) return;
@@ -165,11 +165,20 @@ function setupDrinks(picker, refresh) {
             per100ml: values
         };
         const entries = read(FOOD_KEY, []);
-        write(FOOD_KEY, [...(Array.isArray(entries) ? entries : []), item]);
-        const old = saved().filter(x => x.name.toLowerCase() !== name.toLowerCase());
-        write('momentum.drinks.recent.v1', [{name, source: 'Tidligere anvendt', ...values}, ...old].slice(0, 30));
-        close();
-        refresh();
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        try {
+            if (!await write(FOOD_KEY, [...(Array.isArray(entries) ? entries : []), item])) {
+                warning.textContent = 'Save not confirmed. Close this dialog and check the page message before trying again.';
+                return;
+            }
+            const old = saved().filter(x => x.name.toLowerCase() !== name.toLowerCase());
+            write('momentum.drinks.recent.v1', [{name, source: 'Tidligere anvendt', ...values}, ...old].slice(0, 30));
+            close();
+            refresh();
+        } finally {
+            submit.disabled = false;
+        }
     });
 }
 

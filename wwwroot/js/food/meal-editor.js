@@ -7,12 +7,13 @@ export function openMealEditor(item, openFoodModal, food, refresh) {
         return;
     }
 
-    openEntryEditor?.(item, updated => {
+    openEntryEditor?.(item, async updated => {
         const entries = [...food()];
         const index = entries.findIndex(entry => String(entry.id) === String(item.id));
-        if (index < 0) return;
+        if (index < 0) return false;
         entries[index] = {...entries[index], ...updated};
-        write(FOOD_KEY, entries);
+        if (!await write(FOOD_KEY, entries)) return false;
         refresh();
+        return true;
     });
 }

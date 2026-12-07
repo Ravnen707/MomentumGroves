@@ -1,5 +1,5 @@
 import {renderBmi} from "./bmi.js";
-import {read, write, PROFILE_KEY, GOAL_KEY} from "../core/storage.js";
+import {read, saveNutrition, PROFILE_KEY, GOAL_KEY} from "../core/storage.js";
 import {parseDecimal, fmt, setText, localDate} from "../core/utils.js";
 import {selectedDate} from "../core/selected-date.js";
 import {isCheatDay} from "./cheat-days.js";
@@ -280,18 +280,14 @@ function setupCalculator(test = false) {
             return;
         }
         const date = selectedDate();
-        const {baseline, byDate} = targetHistory();
-        const entries = {...byDate, [date]: targetSnapshot(p, result)};
+        const history = targetHistory();
+        const entries = {...history.byDate, [date]: targetSnapshot(p, result)};
         saveButton.disabled = true;
         dirty = false;
         try {
-            if (!await write(GOAL_KEY, {baseline, byDate: entries})) {
+            if (!await saveNutrition({[GOAL_KEY]: {...history, byDate: entries}, [PROFILE_KEY]: p})) {
                 dirty = true;
                 text('calculator-message', 'Could not save your nutrition targets.');
-                return;
-            }
-            if (!await write(PROFILE_KEY, p)) {
-                text('calculator-message', `Targets saved from ${date}. Could not update your shared profile.`);
                 return;
             }
             if (!dirty && selectedDate() !== date) {

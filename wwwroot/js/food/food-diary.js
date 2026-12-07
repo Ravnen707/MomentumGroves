@@ -73,10 +73,14 @@ function renderFood() {
                 <button type="button" class="btn danger" data-remove="${esc(x.id)}">Delete</button>
             </div>
         </div>`).join('') : '<div class="empty">No entries for this date.</div>');
-        document.querySelectorAll('[data-remove]').forEach(btn => btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-remove]').forEach(btn => btn.addEventListener('click', async () => {
             if (!confirm('Delete this entry?')) return;
-            write(FOOD_KEY, food().filter(x => String(x.id) !== btn.dataset.remove));
-            update();
+            btn.disabled = true;
+            try {
+                if (await write(FOOD_KEY, food().filter(x => String(x.id) !== btn.dataset.remove))) update();
+            } finally {
+                btn.disabled = false;
+            }
         }));
         document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
             const item = food().find(x => String(x.id) === btn.dataset.edit);

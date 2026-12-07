@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MomentumGroves.Data;
+using MomentumGroves.Models;
 
 namespace MomentumGroves.Repositories;
 
@@ -48,7 +49,62 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
     {
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
         await connection.OpenAsync(cancellationToken);
+        await StoreAsync(connection, null, key, value, cancellationToken);
+    }
+
+    /// <summary>
+    /// Replaces the submitted documents together if every observed value still matches.
+    /// </summary>
+    /// <param name="changes">The original and replacement documents keyed by state key.</param>
+    /// <param name="token">The token used to cancel the transaction.</param>
+    /// <returns>True when the changes commit, or false if a document changed.</returns>
+    internal async Task<bool> CompareAndSaveAsync(Dictionary<string, NutritionStateChange> changes, CancellationToken token)
+    {
+        await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
+        await connection.OpenAsync(token);
+        await using var transaction = await PersonalDatabase.BeginStateAsync(connection, true, token);
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT JsonValue FROM AppState WHERE Key = @key";
+        var keyParameter = command.CreateParameter();
+        keyParameter.ParameterName = "@key";
+        command.Parameters.Add(keyParameter);
+        foreach (var (key, change) in changes)
+        {
+            keyParameter.Value = key;
+            var stored = await command.ExecuteScalarAsync(token) as string;
+            var matches = stored is null
+                ? change.Original.ValueKind == JsonValueKind.Null
+                : JsonElement.DeepEquals(JsonSerializer.Deserialize<JsonElement>(stored), change.Original);
+            if (!matches)
+            {
+                return false;
+            }
+        }
+
+        foreach (var (key, change) in changes)
+        {
+            await StoreAsync(connection, transaction, key, change.Value, token);
+        }
+
+        await transaction.CommitAsync(token);
+        return true;
+    }
+
+    /// <summary>
+    /// Upserts one application state document on the supplied connection.
+    /// </summary>
+    /// <param name="connection">The open application state connection.</param>
+    /// <param name="transaction">The enclosing transaction, if any.</param>
+    /// <param name="key">The application state key.</param>
+    /// <param name="value">The document to persist.</param>
+    /// <param name="cancellationToken">The token used to cancel the write.</param>
+    /// <returns>A task that completes after the document is written.</returns>
+    private static async Task StoreAsync(DbConnection connection, DbTransaction? transaction, string key, JsonElement value,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
         INSERT INTO AppState (Key, JsonValue, UpdatedUtc)
         VALUES (@key, @json, @updated)

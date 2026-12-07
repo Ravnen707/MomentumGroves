@@ -148,7 +148,7 @@ export const openEntryEditor = (() => {
         input('name').focus();
     }
 
-    form.addEventListener('submit', event => {
+    form.addEventListener('submit', async event => {
         event.preventDefault();
         if (!original || !save || !form.reportValidity()) {
             return;
@@ -201,8 +201,17 @@ export const openEntryEditor = (() => {
                 }));
             }
         }
-        save(updated);
-        close();
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        try {
+            if (!await save(updated)) {
+                message.textContent = 'Save not confirmed. Close this dialog and check the page message before trying again.';
+                return;
+            }
+            close();
+        } finally {
+            submit.disabled = false;
+        }
     });
     return open;
 })();

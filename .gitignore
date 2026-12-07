@@ -43,6 +43,7 @@ local.properties
 *.ldf
 *.sdf
 *.sql
+!/docs/sql/momentum-groves-mobile-nutrition.sql
 
 # Secrets and local configuration; only sanitized examples may be committed
 .env
@@ -64,6 +65,7 @@ Properties/launchSettings.json
 
 # Personal exports, uploads, backups, archives, and downloaded datasets
 backups/
+/Backups/
 exports/
 uploads/
 private/

@@ -1,4 +1,5 @@
 using MomentumGroves.Data;
+using MomentumGroves.Models;
 using MomentumGroves.Repositories;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -7,15 +8,19 @@ namespace MomentumGroves.Service;
 
 public sealed partial class MomentumDataService
 {
+    private const string FoodKey = "sunhed.food.v1";
+    private const string ProfileKey = "sunhed.profile.v1";
+    private const string GoalKey = "sunhed.goal.v1";
+
     private readonly ILogger<MomentumDataService> _logger;
     private readonly MomentumDataRepository _repository;
 
     private static readonly HashSet<string> AllowedKeys = new(StringComparer.Ordinal)
     {
-        "sunhed.food.v1", "sunhed.workouts.v1", "sunhed.done.v1",
+        FoodKey, "sunhed.workouts.v1", "sunhed.done.v1",
         "sunhed.training-programs.v1", "sunhed.training-programs.v2", "sunhed.training-programs.v3",
         "sunhed.training-history.v1",
-        "sunhed.profile.v1", "sunhed.goal.v1", "sunhed.cheat-days.v1",
+        ProfileKey, GoalKey, "sunhed.cheat-days.v1",
         "sunhed.sick-days.v1", "sunhed.weight-history.v1",
         "sunhed.weight-goals.v1", "sunhed.fiber-start.v1",
         "momentum.drinks.recent.v1"
@@ -76,7 +81,7 @@ public sealed partial class MomentumDataService
     }
 
     /// <summary>
-    /// Validates and saves one application state document.
+    /// Validates and saves a state document that accepts unconditional updates.
     /// </summary>
     /// <param name="key">The application data key to validate or update.</param>
     /// <param name="value">The supplied value to process.</param>
@@ -89,6 +94,10 @@ public sealed partial class MomentumDataService
         {
             throw new ArgumentException("Use the training endpoint to save programmes.");
         }
+        if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey))
+        {
+            throw new ArgumentException("Reload the page to use the current nutrition save endpoint.");
+        }
         try
         {
             await _repository.SaveAsync(key, value, cancellationToken);
@@ -99,6 +108,37 @@ public sealed partial class MomentumDataService
             _logger.LogError(exception, "Application data operation {Operation} failed", nameof(SaveAsync));
             throw;
         }
+    }
+
+    /// <summary>
+    /// Validates a diary change or a paired calculator save and rejects stale snapshots.
+    /// </summary>
+    /// <param name="changes">The original and proposed values submitted by the browser.</param>
+    /// <param name="token">The token used to cancel the save.</param>
+    /// <returns>True if the save commits, or false if a stored value changed.</returns>
+    public async Task<bool> SaveNutritionAsync(Dictionary<string, NutritionStateChange> changes, CancellationToken token)
+    {
+        var diary = changes.Count == 1 && changes.ContainsKey(FoodKey);
+        var calculator = changes.Count == 2 && changes.ContainsKey(ProfileKey) && changes.ContainsKey(GoalKey);
+        if (!diary && !calculator)
+        {
+            throw new ArgumentException("Submit either the diary or the calculator profile and targets together.");
+        }
+
+        foreach (var (key, change) in changes)
+        {
+            var expectedKind = key == FoodKey ? JsonValueKind.Array : JsonValueKind.Object;
+            if (change is null || change.Original.ValueKind == JsonValueKind.Undefined ||
+                change.Value.ValueKind != expectedKind)
+            {
+                throw new ArgumentException("The original and replacement nutrition documents are required.");
+            }
+
+            Validate(key, change.Original);
+            Validate(key, change.Value);
+        }
+
+        return await _repository.CompareAndSaveAsync(changes, token);
     }
 
     /// <summary>

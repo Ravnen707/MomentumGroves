@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using MomentumGroves.Models;
 using MomentumGroves.Service;
 using System.Text.Json;
 
@@ -35,7 +36,7 @@ public sealed class MomentumDataController : ControllerBase
     /// <param name="key">The application data key to validate or update.</param>
     /// <param name="value">The supplied value to process.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>No content after saving or a validation error.</returns>
+    /// <returns>No content after saving or a validation error, including cloud keys requiring a snapshot.</returns>
     [HttpPut("{key}")]
     public async Task<IActionResult> Put(string key, [FromBody] JsonElement value, CancellationToken cancellationToken)
     {
@@ -43,6 +44,31 @@ public sealed class MomentumDataController : ControllerBase
         {
             await _service.SaveAsync(key, value, cancellationToken);
             return NoContent();
+        }
+        catch (ArgumentException error)
+        {
+            return BadRequest(new { message = error.Message });
+        }
+    }
+
+    /// <summary>
+    /// Saves nutrition state conditionally on the browser's observed snapshot.
+    /// </summary>
+    /// <param name="changes">The original and replacement documents from the browser.</param>
+    /// <param name="cancellationToken">The token used to cancel the save.</param>
+    /// <returns>No content after saving, a conflict for a stale snapshot, or a validation error.</returns>
+    [HttpPut("nutrition")]
+    public async Task<IActionResult> PutNutrition([FromBody] Dictionary<string, NutritionStateChange> changes,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await _service.SaveNutritionAsync(changes, cancellationToken))
+            {
+                return NoContent();
+            }
+
+            return Conflict(new { message = "Nutrition data changed in another session. Reload before editing again." });
         }
         catch (ArgumentException error)
         {

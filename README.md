@@ -198,6 +198,8 @@ Optional command-line alternative from the repository root:
 dotnet run --project .\MomentumGroves.csproj
 ```
 
+Restart the web process after editing JavaScript modules. The app snapshots `wwwroot/js` at startup so the browser receives one version of the module tree. Keep that folder alongside the application in published deployments.
+
 ### Step 5 — Check your installation
 
 1. Confirm the home page opens and complete the automatic database initialization modal if prompted.
@@ -263,6 +265,8 @@ By default, keep `momentum_groves` out of the Data API's exposed schemas. Postgr
 
 To enable the optional mobile Data API, set `MobileDataApi__Enabled=true` on the **web host** and restart it before applying the reviewed SQL from the mobile repository's `docs/supabase-setup.md` guide. The setting allows web startup to coexist with the mobile grants. The SQL installation and dashboard exposure are manual. Keep the existing verified TLS settings. The mobile app uses its project URL, publishable key and user sign-in.
 
+For recipe, serving, Food Diary and calculator synchronization, follow the web rollout and Supabase SQL Editor steps in the [mobile nutrition integration specification](docs/mobile-nutrition-integration.md).
+
 #### Exercise pictures in Supabase mode
 
 Create the private bucket and owner read policy described in the mobile repository's `docs/training-image-storage.md`. Set `TrainingImages__SupabaseUrl` and `TrainingImages__ServerKey` on the web host and restart it. The training editor on localhost uploads images to the private bucket in PostgreSQL mode. Keep the secret key on the web host. If Supabase Storage is unavailable, the picture picker reports that it could not load pictures and lets you retry.
@@ -292,6 +296,12 @@ The dry run verifies the copy and rolls back schema and data changes. Review the
 ### Protecting local data
 
 `.gitignore` excludes `.db` files, SQLite journal/sidecar files, and backups. Keep local databases private, and back up your own data before making schema changes. Never commit your personal database files.
+
+### Automatic Supabase data backup
+
+When the web app uses Supabase, it creates `Backups/momentum-backup.db` under the application's content root in the background if the file is missing or at least 24 hours old. While the app is running it refreshes the backup every 24 hours. If a refresh fails, the app logs the failure, keeps the previous backup and retries after 24 hours or on the next startup if the backup is overdue. The `Backups` directory is excluded from Git.
+
+Each backup copies the seven personal tables from one read-only PostgreSQL snapshot. The app builds a separate temporary SQLite file, checks row counts, database integrity and foreign keys, then replaces the previous file. The SQLite copy contains personal data and is independent of the application's active databases. It holds a single snapshot and does not include PostgreSQL functions, access grants, RLS policies, Supabase Auth or Storage. Standalone mode does not create these backups.
 
 </details>
 

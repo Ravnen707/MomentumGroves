@@ -1,7 +1,7 @@
 @{ ViewData["Title"] = "Health & Nutrition Calculator"; }
 
 @section Scripts {
-    <script type="module" src="~/js/tracking/calculation-test.js" asp-append-version="true"></script>
+    <script type="module" src="@Url.Content(ModuleAssets.EntryUrl("tracking/calculation-test.js"))"></script>
 }
 
 <link rel="stylesheet" href="~/css/bmi.css" asp-append-version="true"/>

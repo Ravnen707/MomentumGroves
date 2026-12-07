@@ -45,7 +45,7 @@
         @RenderBody()
     </main>
 </div>
-<script type="module" src="~/js/app.js" asp-append-version="true"></script>
+<script type="module" src="@Url.Content(ModuleAssets.EntryUrl("app.js"))"></script>
 @await RenderSectionAsync("Scripts", required: false)
 <script src="~/js/core/food-library-navigation.js" asp-append-version="true"></script>
 </body>

@@ -1,7 +1,7 @@
 @{ ViewData["Title"] = "Weight Progress"; }
 
 @section Scripts {
-  <script type="module" src="~/js/tracking/weight-tracking.js" asp-append-version="true"></script>
+  <script type="module" src="@Url.Content(ModuleAssets.EntryUrl("tracking/weight-tracking.js"))"></script>
 }
 
 <link rel="stylesheet" href="~/css/weight-tracking.css" asp-append-version="true"/>

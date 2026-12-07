@@ -16,24 +16,56 @@ function trainingWeights(programmes) {
 let pendingSave = Promise.resolve();
 let dataReady = false;
 const read = (key, fallback) => Object.prototype.hasOwnProperty.call(state, key) ? state[key] : fallback;
-const write = (key, value) => {
+const failedNutritionKeys = new Set();
+const pendingNutritionKeys = new Set();
+const write = (key, value) => key === FOOD_KEY ? saveNutrition({[key]: value}) : queueSave({[key]: value});
+
+function saveNutrition(values) {
+    const keys = Object.keys(values);
+    if (keys.some(key => failedNutritionKeys.has(key))) {
+        showDataError('Reload the page to check stored nutrition data before saving again.', true);
+        return Promise.resolve(false);
+    }
+    if (keys.some(key => pendingNutritionKeys.has(key))) {
+        showDataError('A nutrition save is still in progress. Wait for it before saving again.');
+        return Promise.resolve(false);
+    }
+    const saved = queueSave(values, true);
+    keys.forEach(key => pendingNutritionKeys.add(key));
+    return saved.finally(() => keys.forEach(key => pendingNutritionKeys.delete(key)));
+}
+
+function queueSave(values, nutrition = false) {
     if (!dataReady) {
         throw new Error('The database is not ready.');
     }
-    state[key] = structuredClone(value);
-    const body = JSON.stringify(state[key]);
+    const keys = Object.keys(values);
+    if (nutrition && keys.some(key => failedNutritionKeys.has(key))) {
+        return Promise.resolve(false);
+    }
+    const [key] = keys;
+    const snapshot = structuredClone(values);
+    const body = JSON.stringify(nutrition ? Object.fromEntries(keys.map(key =>
+        [key, {original: read(key, null), value: snapshot[key]}])) : snapshot[key]);
+    if (!nutrition) {
+        Object.assign(state, snapshot);
+    }
     pendingSave = pendingSave.catch(() => {
     }).then(async () => {
         const training = key === trainingKey;
-        const response = await fetch(training
-            ? '/api/training/programmes' : '/api/momentum-data/' + encodeURIComponent(key), {
+        const url = nutrition ? '/api/momentum-data/nutrition' : training
+            ? '/api/training/programmes' : '/api/momentum-data/' + encodeURIComponent(key);
+        const response = await fetch(url, {
             method: 'PUT', headers: {'Content-Type': 'application/json'},
             body: training ? JSON.stringify({programmes: JSON.parse(body),
                 originalWeights: savedTrainingWeights}) : body
         });
-        if (training && response.status === 409) {
+        if ((training || nutrition) && response.status === 409) {
             const details = await response.json();
-            showDataError(details.message);
+            if (nutrition) {
+                keys.forEach(key => failedNutritionKeys.add(key));
+            }
+            showDataError(nutrition ? details.message + ' Your change was not saved.' : details.message, nutrition);
             return false;
         }
         if (!response.ok) {
@@ -41,18 +73,24 @@ const write = (key, value) => {
             throw new Error('The database could not save the change (' + response.status + ').' +
                 (details.message ? ' ' + details.message : ''));
         }
+        if (nutrition) Object.assign(state, snapshot);
         if (training) savedTrainingWeights = trainingWeights(JSON.parse(body));
         return true;
     }).catch(error => {
         console.error('Database save failed:', error);
+        if (nutrition) {
+            keys.forEach(key => failedNutritionKeys.add(key));
+            showDataError('Could not confirm the nutrition save. Reload to check the stored data before editing again.', true);
+            return false;
+        }
         showDataError('Could not save changes to the database. Check the Rider log and resolve the error ' +
             'before reloading the page.');
         return false;
     });
     return pendingSave;
-};
+}
 
-function showDataError(message) {
+function showDataError(message, reload = false) {
     let box = document.querySelector('#momentum-data-error');
     if (!box) {
         box = document.createElement('div');
@@ -62,6 +100,14 @@ function showDataError(message) {
         document.body.prepend(box);
     }
     box.textContent = message;
+    if (reload) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn secondary';
+        button.textContent = 'Reload page';
+        button.addEventListener('click', () => location.reload());
+        box.append(' ', button);
+    }
 }
 
 async function initializeData() {
@@ -90,6 +136,7 @@ export {
     dataReady,
     read,
     write,
+    saveNutrition,
     showDataError,
     initializeData,
     WORKOUT_KEY,

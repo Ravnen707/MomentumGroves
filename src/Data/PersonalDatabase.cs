@@ -168,6 +168,16 @@ public sealed class PersonalDatabase : IDisposable
     }
 
     /// <summary>
+    /// Creates an unopened connection from the configured PostgreSQL pool without initializing the schema.
+    /// </summary>
+    /// <returns>An unopened PostgreSQL connection.</returns>
+    internal NpgsqlConnection CreatePostgresConnection()
+    {
+        return (_postgres ?? throw new InvalidOperationException("Configure ConnectionStrings:Supabase first."))
+            .CreateConnection();
+    }
+
+    /// <summary>
     /// Ensures the private PostgreSQL schema is ready when Supabase is configured.
     /// </summary>
     public void InitializePostgres()
