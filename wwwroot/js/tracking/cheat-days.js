@@ -14,7 +14,7 @@ import { food } from "../food/food-diary.js";
         } else {
             delete flags[date];
         }
-        write(CHEAT_KEY, flags);
+        return write(CHEAT_KEY, flags);
     }
 
     // Sick-day flags are stored separately; food registrations remain unchanged.

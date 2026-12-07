@@ -18,7 +18,7 @@ let dataReady = false;
 const read = (key, fallback) => Object.prototype.hasOwnProperty.call(state, key) ? state[key] : fallback;
 const failedNutritionKeys = new Set();
 const pendingNutritionKeys = new Set();
-const write = (key, value) => key === FOOD_KEY ? saveNutrition({[key]: value}) : queueSave({[key]: value});
+const write = (key, value) => [FOOD_KEY, SICK_KEY, CHEAT_KEY].includes(key) ? saveNutrition({[key]: value}) : queueSave({[key]: value});
 
 function saveNutrition(values) {
     const keys = Object.keys(values);

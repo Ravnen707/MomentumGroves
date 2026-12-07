@@ -22,7 +22,7 @@ import { food } from "../food/food-diary.js";
         } else {
             delete flags[date];
         }
-        write(SICK_KEY, flags);
+        return write(SICK_KEY, flags);
     }
 
     // Fixed daily nutrition zones. Personal goals still control the goal line and remaining amounts.

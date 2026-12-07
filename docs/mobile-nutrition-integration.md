@@ -1,4 +1,4 @@
-﻿# MomentumGroves Mobile nutrition integration
+# MomentumGroves Mobile nutrition integration
 
 This specification is for Codex working in the separate MomentumGroves Mobile repository. Implement these endpoints through the existing Supabase session and configured schema `momentum_groves`. Keep the existing food and training integrations. Database installation is a separate manual step.
 
@@ -170,3 +170,15 @@ Zones are low below `low`, good through `good`, high through `high`, and above t
 - Treat values returned after settings saves as authoritative, including rounding at the bounds. Diary entries are stored from the client's supplied portion totals. Calculate them from the original basis when applicable and preserve unknown fibre.
 - The web endpoint uses conditional whole-document writes against the browser's original snapshot. A stale web diary can receive a conflict even if the mobile edit was to a different date. The browser applies a nutrition change only after confirmation and provides a reload action on failure. Mobile entries on unrelated IDs can merge, because the server locks and re-reads the current document before changing the requested entry. The same lock is used by existing web AppState transactions. Version checks and writes use PostgreSQL's normal Read Committed transaction behavior.
 - Keep the calculator's example mode local and free of save calls, consistent with the existing Playwright calculator coverage. Relevant additional coverage includes web/mobile conflicts, dated settings before and after the effective date, legacy diary records, recipe/manual ingredient joins, orphaned servings and unknown fibre. No tests or SQL execution were performed as part of this preparation.
+
+## Supplemental mobile synchronization contracts
+
+Deploy the web version with conditional Sick Day and Cheat Day writes to every instance sharing the database before installing the [supplemental migration](sql/momentum-groves-mobile-nutrition-sync.sql). Reload open web tabs before enabling these mobile writes. Old web instances use unconditional flag map replacement and can overwrite an intervening mobile change. The supplemental migration extends the existing internal role only to the two flag keys and grants authenticated users execute access to three account-checked RPCs. It changes no stored rows during installation.
+
+| RPC | Arguments | Successful result |
+| --- | --- | --- |
+| mobile_search_nutrition_library | library of foods, recipes or servings, nonempty search_text, nonnegative after_id, page_size from 1 to 100 | Status ok, items with id, name and source, and nextAfterId. Search is case-insensitive, uses literal text and returns only matching rows. Use the existing exact recipe and serving reads for details. |
+| mobile_move_food_diary_entry | source_date, destination_date, entry_id as text, expected_version | Status moved, entry and version. Only the date changes, with the original ID, snapshot and array position preserved. An identical retry is recognized by reconstructing the original entry version. |
+| mobile_save_nutrition_day_flags | selected_date, sick_day, cheat_day, expected_sick_day, expected_cheat_day | Status saved, sickDay and cheatDay. Only the selected date's flag keys change. A repeated request for the already stored values succeeds without a write. |
+
+Mobile replay keeps original entry versions and observed flag values, and does not replay a conflicted operation with a newer version automatically. Queue files and cached dates are device-local and account-scoped. A registration with a lost response is checked by its original ID. If that ID is absent, the user must explicitly allow a retry.

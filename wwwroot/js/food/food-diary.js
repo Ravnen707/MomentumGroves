@@ -89,14 +89,24 @@ function renderFood() {
     }
 
     const sickToggle = document.querySelector('#sick-day');
-    if (sickToggle) sickToggle.addEventListener('change', () => {
-        setSickDay(picker.value, sickToggle.checked);
-        update();
+    if (sickToggle) sickToggle.addEventListener('change', async () => {
+        sickToggle.disabled = true;
+        try {
+            await setSickDay(picker.value, sickToggle.checked);
+            update();
+        } finally {
+            sickToggle.disabled = false;
+        }
     });
     const cheatToggle = document.querySelector('#cheat-day');
-    if (cheatToggle) cheatToggle.addEventListener('change', () => {
-        setCheatDay(picker.value, cheatToggle.checked);
-        update();
+    if (cheatToggle) cheatToggle.addEventListener('change', async () => {
+        cheatToggle.disabled = true;
+        try {
+            await setCheatDay(picker.value, cheatToggle.checked);
+            update();
+        } finally {
+            cheatToggle.disabled = false;
+        }
     });
     window.momentumRefreshFood = update;
     document.addEventListener('momentum-date-change', update);

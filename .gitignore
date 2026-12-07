@@ -1,4 +1,4 @@
-﻿# .NET build, publish, and package outputs at any project depth
+# .NET build, publish, and package outputs at any project depth
 [Bb]in/
 [Oo]bj/
 .codex-build/
@@ -44,6 +44,7 @@ local.properties
 *.sdf
 *.sql
 !/docs/sql/momentum-groves-mobile-nutrition.sql
+!/docs/sql/momentum-groves-mobile-nutrition-sync.sql
 
 # Secrets and local configuration; only sanitized examples may be committed
 .env

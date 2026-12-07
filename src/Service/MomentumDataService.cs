@@ -10,6 +10,8 @@ public sealed partial class MomentumDataService
 {
     private const string FoodKey = "sunhed.food.v1";
     private const string ProfileKey = "sunhed.profile.v1";
+    private const string SickDayKey = "sunhed.sick-days.v1";
+    private const string CheatDayKey = "sunhed.cheat-days.v1";
     private const string GoalKey = "sunhed.goal.v1";
 
     private readonly ILogger<MomentumDataService> _logger;
@@ -20,8 +22,8 @@ public sealed partial class MomentumDataService
         FoodKey, "sunhed.workouts.v1", "sunhed.done.v1",
         "sunhed.training-programs.v1", "sunhed.training-programs.v2", "sunhed.training-programs.v3",
         "sunhed.training-history.v1",
-        ProfileKey, GoalKey, "sunhed.cheat-days.v1",
-        "sunhed.sick-days.v1", "sunhed.weight-history.v1",
+        ProfileKey, GoalKey, CheatDayKey,
+        SickDayKey, "sunhed.weight-history.v1",
         "sunhed.weight-goals.v1", "sunhed.fiber-start.v1",
         "momentum.drinks.recent.v1"
     };
@@ -94,7 +96,7 @@ public sealed partial class MomentumDataService
         {
             throw new ArgumentException("Use the training endpoint to save programmes.");
         }
-        if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey))
+        if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey or SickDayKey or CheatDayKey))
         {
             throw new ArgumentException("Reload the page to use the current nutrition save endpoint.");
         }
@@ -111,7 +113,7 @@ public sealed partial class MomentumDataService
     }
 
     /// <summary>
-    /// Validates a diary change or a paired calculator save and rejects stale snapshots.
+    /// Validates diary, day-flag and calculator changes and rejects stale snapshots.
     /// </summary>
     /// <param name="changes">The original and proposed values submitted by the browser.</param>
     /// <param name="token">The token used to cancel the save.</param>
@@ -120,9 +122,10 @@ public sealed partial class MomentumDataService
     {
         var diary = changes.Count == 1 && changes.ContainsKey(FoodKey);
         var calculator = changes.Count == 2 && changes.ContainsKey(ProfileKey) && changes.ContainsKey(GoalKey);
-        if (!diary && !calculator)
+        var dayFlags = changes.Count == 1 && (changes.ContainsKey(SickDayKey) || changes.ContainsKey(CheatDayKey));
+        if (!diary && !calculator && !dayFlags)
         {
-            throw new ArgumentException("Submit either the diary or the calculator profile and targets together.");
+            throw new ArgumentException("Submit a diary change, one day flag map, or the calculator profile and targets together.");
         }
 
         foreach (var (key, change) in changes)
