@@ -41,6 +41,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Helper", "Helper", "{D004C6
 		tests\MomentumGroves.PlaywrightTypescriptTests\Helper\playwrightMethodsHelper.ts = tests\MomentumGroves.PlaywrightTypescriptTests\Helper\playwrightMethodsHelper.ts
 	EndProjectSection
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MomentumGroves.Infrastructure", "..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj", "{D09FE93B-3F17-448E-9CEA-9493B5A5D497}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -87,6 +89,18 @@ Global
 		{F30C1144-89DD-4FF1-ABD7-4F023C609D62}.Release|x64.Build.0 = Release|Any CPU
 		{F30C1144-89DD-4FF1-ABD7-4F023C609D62}.Release|x86.ActiveCfg = Release|Any CPU
 		{F30C1144-89DD-4FF1-ABD7-4F023C609D62}.Release|x86.Build.0 = Release|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Debug|x64.Build.0 = Debug|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Debug|x86.Build.0 = Debug|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Release|x64.ActiveCfg = Release|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Release|x64.Build.0 = Release|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Release|x86.ActiveCfg = Release|Any CPU
+		{D09FE93B-3F17-448E-9CEA-9493B5A5D497}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
