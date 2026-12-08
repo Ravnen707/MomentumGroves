@@ -1,0 +1,244 @@
+# Momentum Groves Mobile
+
+The two sections below describe the same app and setup. English comes first, followed by Danish.
+
+De to afsnit nedenfor beskriver den samme app og opsætning. Engelsk kommer først, derefter dansk.
+
+[English](#english) · [Dansk](#dansk)
+
+---
+
+## English
+
+- [Overview](#overview)
+- [Requirements and installation](#requirements-and-installation)
+- [PC setup and sync](#pc-setup-and-sync)
+- [Optional Supabase](#optional-supabase)
+- [Using the app](#using-the-app)
+- [Data and privacy](#data-and-privacy)
+- [Project structure](#project-structure)
+- [Testing and publishing](#testing-and-publishing)
+- [Troubleshooting](#troubleshooting)
+
+### Overview
+
+Momentum Groves Mobile is the Android companion to the Momentum Groves web app. Use it to save foods away from your PC and take your training programmes to the gym. You can read downloaded programmes and change exercise weights while the PC is off. When you’re back at the PC, one tap syncs both sections.
+
+| Home screen | What it does |
+| --- | --- |
+| **Training** | View downloaded programmes, exercise details, and cached pictures. Edit weights in kilograms and save them on the phone. |
+| **Food** | Add, edit, and delete pending foods. Scan a barcode to fill in nutrition from Open Food Facts. |
+| **Nutrition** | In Supabase mode, calculate dated nutrition targets and log foods, recipes, servings and drinks in the shared diary. |
+| **Settings** | Configure the active database and account, or open **PC Settings** for the PC connection and standalone sync. |
+
+### Requirements and installation
+
+- .NET 10 SDK with the `maui-android` workload.
+- Android SDK Platform 36 for compiling, plus a compatible JDK. Use the Android and Java SDK paths configured in your IDE or local build settings.
+- An Android device or emulator running Android 7.0 (API 24) or later. Barcode scanning needs a usable camera.
+- The separate Momentum Groves web project for sync and the full training editor. You can start entering foods before pairing.
+
+Clone or download this repository, open its root directory, and run:
+
+```powershell
+dotnet --version
+dotnet workload restore MomentumGroves.Mobile.csproj
+dotnet build MomentumGroves.Mobile.csproj -c Debug
+```
+
+If no Android workload is installed, run `dotnet workload install maui-android` with the .NET 10 SDK. If the build reports `XA5207`, install Android SDK Platform 36 in your Android SDK manager.
+
+To run from Rider, select an Android device or emulator and run the mobile project. For manual installation, the Debug build produces `bin/Debug/net10.0-android/dk.momentumgroves.privatefood-Signed.apk`. Install the APK on your own device. Android may ask you to allow installation from the app opening the file.
+
+### PC setup and sync
+
+1. Start the updated Momentum Groves web app. Set `MobileSync__Key` in its local environment or ignored `.env` file. Use a private key of at least 16 characters.
+2. Configure the web app to serve HTTPS at an address the phone can reach on your private network. Use a certificate Android trusts, with a name that matches the address you enter. For example, `https://pc.example.com:5443` illustrates the format. Use your actual PC address.
+3. From the mobile home screen, open **Settings → PC Settings** and enter the PC’s HTTPS address and the same key.
+4. Tap **Sync now** to save the connection settings and start the transfer. The first successful training sync downloads your existing programmes.
+
+For a private, self-signed PC certificate, enter its **SHA-256 fingerprint** on the sync page. Copy the fingerprint directly from the PC that generated the certificate. Leave it blank for a certificate Android already trusts. A dedicated sync listener supports downloads and uploads. Open the full training editor on the PC.
+
+Sync runs once per tap and stops when finished. Opening a screen, saving an item, and changing networks do not start sync. If the PC is unreachable, pending changes stay on the phone for your next tap.
+
+The phone’s `localhost` points to the phone itself. If the PC web app listens only on its own loopback address, the phone cannot connect. Both devices can still use their locally saved data. See the web project’s README for desktop setup and database initialization.
+
+### Optional Supabase
+
+The default **Standalone (local JSON)** provider works without a Supabase account. It keeps pending foods and downloaded programmes on the phone and uses manual PC sync when paired. Open **Settings** to see the active provider.
+
+Choose Supabase to read and update the shared food library and training weights while the PC is off. The full training editor and standalone PC sync still require the PC. [Optional exercise image Storage](docs/training-image-storage.md) makes training images available in cloud mode while the PC is off. The web app keeps its local Frida database. Switching providers preserves the standalone files and pending changes. Follow the [Supabase setup guide](docs/supabase-setup.md) for the web, dashboard and mobile steps.
+
+### Using the app
+
+**Training.** Open a programme group, enter a weight in kilograms, and tap **Save weight**. Saving works offline after the first programme download. If both devices change the same exercise weight before sync, review the PC value in **Training**. Save the phone value again to use it, or discard unresolved phone edits to keep the PC values. Programme creation, exercise management, and workout history are available in **Open full editor (online)**. If the PC training page is already open after a sync, click **Reload programmes** to see the latest weights.
+
+**Food.** Open **Add food**, set the unit to grams or millilitres, and enter nutrition per 100 g or 100 ml. Calories, protein, carbs, and fat are required. Fiber is optional. You can scan an EAN or UPC barcode to prefill the form when Open Food Facts has the product. Review the values and save. The PC adds the item to its food library and skips an existing item with the same name. The phone removes entries only after the PC acknowledges their batch.
+
+**Nutrition.** With Supabase enabled and the authorized account signed in, open **Nutrition**. Select a date to view the shared diary, daily intake and the targets effective on that date. Open **Nutrition calculator** to preview or save a profile. Saving creates or updates the target for the selected date without rewriting earlier targets. Example mode runs locally and disables saving.
+
+Register manual food or drink, or choose from the food library, recipes or saved servings. Search finds matches across the selected library on Supabase and returns a page at a time. Drinks use nutrition per 100 ml. Recipe and serving entries store portion nutrition so later changes to the library do not change past intake. Use **Move** beside an entry to change its date in one server transaction and keep its ID, notes and nutrition. Use **Edit day flags** to change Sick Day or Cheat Day.
+
+Previously opened dates and library results can be read offline. Manual registration can be queued for a new date. Edits to existing entries, targets and flags use the last observed version or flag values. The queue is encrypted, scoped to the signed-in project and account, and survives app restarts. Replay runs on launch, on sign-in, and when connectivity returns. A network-constrained Android job also replays pending work when the app is in the background. After a force stop, reopen the app to resume synchronization.
+
+Open **Pending changes** to see drafts separately from synchronized data. Conflicting changes stay queued for review, and a registration with an uncertain result is checked using its original ID before retry. A resource with a pending change is reserved until that change is synchronized or resolved. An uncached library page or source needs a connection, and editing an existing date's targets or flags offline requires that date's last confirmed snapshot.
+
+The matching web release and the supplemental nutrition synchronization migration in the web repository must be deployed before using server search, date moves or day-flag editing. The mobile app does not run that migration.
+
+### Data and privacy
+
+| Data | Where it lives |
+| --- | --- |
+| Pending foods | `foods.json` in Android app data. |
+| Downloaded programmes and pending weights | A local JSON file in Android app data, scoped to the configured PC address. |
+| Downloaded exercise pictures | Android app cache. Android can clear cached pictures. |
+| PC address and sync key | The address is stored in app preferences. The key is stored in MAUI secure storage. |
+
+Clearing app storage or uninstalling can remove unsynced changes. The PC stores synced personal data in SQLite by default, or in PostgreSQL when configured. In cloud mode, personal data is read and written through Supabase and the sign-in session is stored in MAUI Secure Storage. Phone-to-PC sync sends the key in the `X-Momentum-Sync-Key` header over HTTPS. Barcode lookup sends the scanned product code to Open Food Facts over HTTPS. Manual food entry and downloaded training programmes work without that service.
+
+### Project structure
+
+| Path | Purpose |
+| --- | --- |
+| [`MomentumGroves.Mobile.csproj`](MomentumGroves.Mobile.csproj) | Android target, MAUI and ZXing dependencies, and asset registration. |
+| [`Views/`](Views/) | Home menu, food entry, barcode scanner, and online and offline training screens. |
+| [`src/Service/`](src/Service/) | Barcode lookup, manual food and training sync, and Supabase authentication. |
+| [`src/Configuration/`](src/Configuration/) | Data provider selection and Supabase settings. |
+| [`src/Data/`](src/Data/) | Store contracts and their local and Supabase implementations. |
+| [`src/Infrastructure/`](src/Infrastructure/) | Supabase session persistence in MAUI Secure Storage. |
+| [`DTO/`](DTO/) | Food data and transfer models. |
+| [`Platforms/Android/`](Platforms/Android/) | Android entry points, permissions, and launcher icon settings. |
+| [`Resources/`](Resources/) | Logo, launcher assets, and splash screen. |
+
+### Testing and publishing
+
+Run the portable NUnit examples from the mobile repository with `dotnet test .\tests\MomentumGroves.Mobile.Tests`. See the [testing notes](tests/README.md) for the test structure and ideas to extend it. The steps below exercise standalone mode.
+
+1. Save a food and change a downloaded exercise weight with the PC offline. Reopen the app and confirm both changes are still saved.
+2. Start the PC web app, choose **Settings → PC Settings → Sync now**, and check that the food appears in the food library and the exercise weight updates in Training.
+3. Change a programme on the PC, choose **Settings → PC Settings → Sync now** on Android, and confirm the update appears on the phone.
+4. Try a sync while the PC is off. Confirm that the phone reports the failure and keeps pending changes for the next tap.
+
+Keep real sync keys, `.env` files, signing keys, private databases, exports, and local SDK paths out of Git. The [.gitignore](.gitignore) covers common local files and build output. Use your own release signing credentials when distributing an APK or app bundle. Include only images you have permission to redistribute.
+
+### Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The build reports `NETSDK1139` or a missing workload. | Check that your terminal or IDE is using .NET 10 and has the MAUI Android workload. |
+| The build reports a missing `android.jar`. | Install Android SDK Platform 36 in the SDK used by the build. |
+| The phone cannot connect. | Check that the PC web app is running, the address is reachable from the phone, and the certificate matches that address and is trusted by Android. Check the PC’s private-network firewall rules if needed. |
+| The PC rejects the key or reports a missing endpoint. | Check that both apps use the same key and that the PC is running the updated web app. |
+| Training is empty on the phone. | Confirm the PC has saved programmes and complete the first **Settings → PC Settings**. |
+| The scanner cannot find a food. | Check camera permission and internet access. Enter the food manually if the barcode or nutrition data is missing. |
+
+---
+
+## Dansk
+
+- [Overblik](#overblik)
+- [Krav og installation](#krav-og-installation)
+- [Pc-opsætning og synkronisering](#pc-opsætning-og-synkronisering)
+- [Brug af appen](#brug-af-appen)
+- [Data og privatliv](#data-og-privatliv)
+- [Projektstruktur](#projektstruktur)
+- [Test og publicering](#test-og-publicering)
+- [Fejlfinding](#fejlfinding)
+
+### Overblik
+
+Momentum Groves Mobile er Android-appen til Momentum Groves-webappen. Brug den til at gemme madvarer væk fra din pc og tage dine træningsprogrammer med i træningscenteret. Du kan se downloadede programmer og ændre træningsvægte, mens pc’en er slukket. Når du er tilbage ved pc’en, kan du synkronisere begge områder med ét tryk.
+
+| Startmenu | Funktion |
+| --- | --- |
+| **Training** | Se downloadede programmer, øvelsesoplysninger og gemte billeder. Redigér vægte i kilogram, og gem dem på telefonen. |
+| **Food** | Tilføj, redigér og slet madvarer, der afventer synkronisering. Scan en stregkode for at udfylde næringsværdier fra Open Food Facts. |
+| **Settings → PC Settings** | Send ventende madvarer og vægtændringer, hent programopdateringer, og se resultatet for hvert område. |
+
+### Krav og installation
+
+- .NET 10 SDK med `maui-android`-workloaden.
+- Android SDK Platform 36 til kompilering samt en kompatibel JDK. Brug stierne til Android SDK og Java SDK fra dit udviklingsmiljø eller dine lokale buildindstillinger.
+- En Android-enhed eller emulator med Android 7.0 (API 24) eller nyere. Stregkodescanning kræver et fungerende kamera.
+- Det separate Momentum Groves-webprojekt til synkronisering og den fulde programeditor. Du kan begynde at registrere madvarer, før du forbinder de to apps.
+
+Klon eller download dette repository, åbn rodmappen, og kør:
+
+```powershell
+dotnet --version
+dotnet workload restore MomentumGroves.Mobile.csproj
+dotnet build MomentumGroves.Mobile.csproj -c Debug
+```
+
+Hvis Android-workloaden mangler, skal du køre `dotnet workload install maui-android` med .NET 10 SDK. Hvis buildet melder `XA5207`, skal du installere Android SDK Platform 36 i din Android SDK Manager.
+
+For at starte appen fra Rider skal du vælge en Android-enhed eller emulator og køre mobilprojektet. Til manuel installation opretter Debug-buildet `bin/Debug/net10.0-android/dk.momentumgroves.privatefood-Signed.apk`. Installér APK-filen på din egen enhed. Android kan bede om tilladelse til at installere fra den app, der åbner filen.
+
+### Pc-opsætning og synkronisering
+
+1. Start den opdaterede Momentum Groves-webapp. Angiv `MobileSync__Key` i dens lokale miljø eller i den ignorerede `.env`-fil. Brug en privat nøgle på mindst 16 tegn.
+2. Konfigurér webappen til at lytte på en HTTPS-adresse, som telefonen kan nå på dit private netværk. Brug et certifikat, som Android har tillid til, og hvis navn matcher den adresse, du indtaster. Eksemplet `https://pc.example.com:5443` viser formatet. Brug din pc’s faktiske adresse.
+3. Åbn **Settings → PC Settings** fra mobilappens startside, og indtast pc’ens HTTPS-adresse og den samme nøgle.
+4. Tryk på **Sync now** for at gemme forbindelsesindstillingerne og starte overførslen. Den første vellykkede træningssynkronisering henter dine eksisterende programmer.
+
+Hvis pc’en bruger et privat, selvsigneret certifikat, skal du indtaste dets **SHA-256-fingeraftryk** på synkroniseringssiden. Kopiér fingeraftrykket direkte fra den pc, der oprettede certifikatet. Lad feltet være tomt, hvis Android allerede har tillid til certifikatet. Den særskilte synkroniseringsadresse bruges til at hente og sende data. Åbn den fulde træningseditor på pc’en.
+
+Synkroniseringen kører én gang pr. tryk og stopper, når den er færdig. Åbning af en skærm, lagring af en post og skift af netværk starter ingen synkronisering. Hvis telefonen ikke kan nå pc’en, bliver ventende ændringer på telefonen indtil næste tryk.
+
+Telefonens `localhost` peger på selve telefonen. Hvis webappen kun lytter på pc’ens egen loopback-adresse, kan telefonen ikke forbinde. Begge enheder kan stadig bruge deres lokalt gemte data. Se webprojektets README for pc-opsætning og initialisering af databaser.
+
+### Valgfri Supabase
+
+Standardtilstanden gemmer dine data som lokale JSON-filer og kr?ver ingen Supabase-konto. Under **Settings** kan du se den aktive datakilde. Med Supabase kan du l?se og ?ndre f?lles madvarer og tr?ningsv?gte, mens pc?en er slukket. Programeditoren og manuel pc-synkronisering kr?ver stadig pc?en. [Valgfri billedlagring i Supabase](docs/training-image-storage.md) g?r ?velsesbilleder tilg?ngelige i cloud-tilstand, mens pc?en er slukket. Frida ligger fortsat lokalt p? pc?en. Dine lokale filer og ventende ?ndringer bevares, n?r du skifter tilstand. Se [ops?tningsvejledningen](docs/supabase-setup.md).
+
+### Brug af appen
+
+**Træning.** Åbn en programgruppe, indtast en vægt i kilogram, og tryk på **Save weight**. Du kan gemme offline efter den første download af programmerne. Hvis begge enheder ændrer vægten for den samme øvelse før synkronisering, kan du se pc’ens vægt under **Training**. Gem telefonens vægt igen for at bruge den, eller kassér de uløste ændringer på telefonen for at beholde pc’ens værdier. Oprettelse af programmer, redigering af øvelser og træningshistorik findes under **Open full editor (online)**. Hvis træningssiden allerede er åben på pc’en efter synkronisering, skal du klikke på **Reload programmes** for at se de seneste vægte.
+
+**Madvarer.** Åbn **Add food**, vælg gram eller milliliter, og indtast næringsindhold pr. 100 g eller 100 ml. Kalorier, protein, kulhydrat og fedt er obligatoriske. Kostfibre er valgfrie. Du kan scanne en EAN- eller UPC-stregkode for at udfylde formularen, når Open Food Facts har produktet. Kontrollér værdierne, og gem. Pc’en tilføjer varen til sit madbibliotek og springer en eksisterende vare med samme navn over. Telefonen fjerner først poster, når pc’en har kvitteret for den pågældende gruppe af poster.
+
+**Ernæring.** Under **Nutrition** kan du søge i hele madbiblioteket, flytte en dagbogspost til en anden dato og redigere sygedage og spisedage. Tidligere åbnede datoer kan vises uden forbindelse. Ændringer gemmes krypteret på telefonen og synkroniseres, når appen kører igen med forbindelse. Se **Pending changes** for ikke-synkroniserede ændringer og konflikter.
+
+### Data og privatliv
+
+| Data | Placering |
+| --- | --- |
+| Ventende madvarer | `foods.json` i Android-appens data. |
+| Downloadede programmer og ventende vægte | En lokal JSON-fil i Android-appens data, knyttet til den konfigurerede pc-adresse. |
+| Downloadede øvelsesbilleder | Android-appens cache. Android kan rydde billederne fra cachen. |
+| Pc-adresse og synkroniseringsnøgle | Adressen ligger i appens indstillinger. Nøglen ligger i MAUI Secure Storage. |
+
+Hvis du rydder appens lager eller afinstallerer den, kan du miste ændringer, der afventer synkronisering. Pc’en gemmer synkroniserede data i sine egne SQLite-databaser. Ved synkronisering sender telefonen nøglen i headeren `X-Momentum-Sync-Key` over HTTPS. Stregkodeopslag sender den scannede produktkode til Open Food Facts over HTTPS. Manuel madregistrering og downloadede træningsprogrammer virker uden denne tjeneste.
+
+### Projektstruktur
+
+| Sti | Formål |
+| --- | --- |
+| [`MomentumGroves.Mobile.csproj`](MomentumGroves.Mobile.csproj) | Android-målplatform, MAUI- og ZXing-afhængigheder samt registrering af grafik. |
+| [`Views/`](Views/) | Startmenu, madregistrering, stregkodescanner og træningssider til online- og offlinebrug. |
+| [`src/Service/`](src/Service/) | Lokal lagring, stregkodeopslag og manuel synkronisering af mad og træning. |
+| [`DTO/`](DTO/) | Datamodeller til madvarer og overførsel. |
+| [`Platforms/Android/`](Platforms/Android/) | Android-startpunkter, tilladelser og indstillinger for appikonet. |
+| [`Resources/`](Resources/) | Logo, appikonets grafik og startskærm. |
+
+### Test og publicering
+
+K?r NUnit-eksemplerne med `dotnet test .\tests\MomentumGroves.Mobile.Tests`. Se [testvejledningen](tests/README.md). Trinnene nedenfor tester lokal tilstand.
+
+1. Gem en madvare, og ændr vægten for en downloadet øvelse, mens pc’en er offline. Åbn appen igen, og kontrollér, at begge ændringer stadig er gemt.
+2. Start webappen på pc’en, vælg **Settings → PC Settings → Sync now**, og kontrollér, at varen vises i madbiblioteket, og at vægten opdateres under Training.
+3. Ændr et program på pc’en, vælg **Settings → PC Settings → Sync now** på Android, og kontrollér, at opdateringen vises på telefonen.
+4. Forsøg at synkronisere, mens pc’en er slukket. Kontrollér, at telefonen viser fejlen og beholder ventende ændringer til næste tryk.
+
+Hold ægte synkroniseringsnøgler, `.env`-filer, signeringsnøgler, private databaser, eksportfiler og lokale SDK-stier ude af Git. [.gitignore](.gitignore) dækker almindelige lokale filer og buildoutput. Brug dine egne release-signeringsnøgler, hvis du distribuerer en APK eller app bundle. Medtag kun billeder, du har tilladelse til at distribuere.
+
+### Fejlfinding
+
+| Symptom | Hvad du skal kontrollere |
+| --- | --- |
+| Buildet melder `NETSDK1139` eller en manglende workload. | Kontrollér, at terminalen eller dit udviklingsmiljø bruger .NET 10 med MAUI Android-workloaden. |
+| Buildet melder, at `android.jar` mangler. | Installér Android SDK Platform 36 i det SDK, som buildet bruger. |
+| Telefonen kan ikke forbinde. | Kontrollér, at pc’ens webapp kører, at telefonen kan nå adressen, og at certifikatet matcher adressen og er godkendt af Android. Kontrollér om nødvendigt pc’ens firewallregler for private netværk. |
+| Pc’en afviser nøglen eller melder, at et endpoint mangler. | Kontrollér, at begge apps bruger samme nøgle, og at den opdaterede webapp kører på pc’en. |
+| Training er tom på telefonen. | Kontrollér, at pc’en har gemte programmer, og gennemfør den første **Settings → PC Settings**. |
+| Scanneren kan ikke finde en madvare. | Kontrollér kameratilladelse og internetadgang. Indtast varen manuelt, hvis stregkoden eller næringsværdierne mangler. |
