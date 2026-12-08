@@ -117,54 +117,16 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
     }
 
     /// <summary>
-    /// Finds picture references in application state that are absent from the available image names.
+    /// Reads the current training state and finds references to unavailable images.
     /// </summary>
     /// <param name="database">The configured personal database.</param>
     /// <param name="imageNames">The available picture names to compare against training references.</param>
     /// <param name="token">The token used to cancel the operation.</param>
-    /// <returns>The image filenames referenced by training but absent from storage.</returns>
-    private static async Task<HashSet<string>> MissingReferencesAsync(PersonalDatabase database,
-        HashSet<string> imageNames, CancellationToken token)
+    /// <returns>The original image paths referenced by training but absent from storage.</returns>
+    private static async Task<HashSet<string>> MissingReferencesAsync(PersonalDatabase database, HashSet<string> imageNames, CancellationToken token)
     {
-        var missing = new HashSet<string>(StringComparer.Ordinal);
         var repository = new MomentumDataRepository(database);
-        if (await repository.ReadCurrentTrainingJsonAsync(token) is { } json)
-        {
-            using var document = JsonDocument.Parse(json);
-            Collect(document.RootElement);
-        }
-        return missing;
-
-        /// <summary>
-        /// Collects picture references while traversing the training JSON document.
-        /// </summary>
-        /// <param name="node">The JSON node being inspected for picture references.</param>
-        void Collect(JsonElement node)
-        {
-            if (node.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in node.EnumerateArray())
-                {
-                    Collect(item);
-                }
-            }
-            else if (node.ValueKind == JsonValueKind.Object)
-            {
-                const string prefix = "/TrainingImages/";
-                foreach (var property in node.EnumerateObject())
-                {
-                    if (property.NameEquals("image") && property.Value.ValueKind == JsonValueKind.String &&
-                        property.Value.GetString() is { } path && path.StartsWith(prefix, StringComparison.Ordinal) &&
-                        !imageNames.Contains(Uri.UnescapeDataString(path[prefix.Length..])))
-                    {
-                        missing.Add(path);
-                    }
-                    else
-                    {
-                        Collect(property.Value);
-                    }
-                }
-            }
-        }
+        var json = await repository.ReadCurrentTrainingJsonAsync(token);
+        return TrainingImageReferences.FindMissing(json, imageNames);
     }
 }

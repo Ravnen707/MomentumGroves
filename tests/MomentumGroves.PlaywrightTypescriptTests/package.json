@@ -1,0 +1,11 @@
+{
+  "name": "momentumgroves-playwright-typescript-tests",
+  "private": true,
+  "scripts": {
+    "test": "node ../run-isolated-web-tests.mjs playwright"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4"
+  }
+}

@@ -133,6 +133,55 @@ public sealed class TrainingCompletionTests : DatabaseServiceTests
     }
 
     /// <summary>
+    /// Checks that a completion retains exercise details without image references and is idempotent within the week.
+    /// </summary>
+    /// <returns>A task that completes after rereading the stored history.</returns>
+    [Test]
+    public async Task SetCompletion_RepeatedRequest_PreservesOriginalHistoryWithoutImages()
+    {
+        var document = Json("""
+            {"dashboardGroupId":"main","groups":[{"id":"main","programmes":[
+                {"id":"push","title":"Push","exercises":[{"id":"press","name":"Press","kg":20,"image":"local","imageKey":"cloud"}]}
+            ]}]}
+            """);
+        await _service.SaveTrainingAsync(new(document, []), default);
+
+        await SetCompletionAsync("push", "2026-12-07", true);
+        await SetCompletionAsync("push", "2026-12-13", true);
+        var stored = await _service.ReadTrainingCompletionAsync(default);
+
+        Assert.That(stored.Done.Select(entry => entry.Key), Is.EqualTo(new[] { "2026-12-07:push" }));
+        var history = stored.History["2026-12-07:push"]!;
+        var exercise = (System.Text.Json.Nodes.JsonObject)history["exercises"]![0]!;
+        Assert.That(history["title"]!.GetValue<string>(), Is.EqualTo("Push"));
+        Assert.That(exercise["kg"]!.GetValue<int>(), Is.EqualTo(20));
+        Assert.That(exercise.ContainsKey("image"), Is.False);
+        Assert.That(exercise.ContainsKey("imageKey"), Is.False);
+    }
+
+    /// <summary>
+    /// Checks that incomplete completion changes are rejected without creating markers.
+    /// </summary>
+    /// <param name="id">The submitted programme identifier.</param>
+    /// <param name="hasDate">Whether the input includes a completion date.</param>
+    /// <param name="completed">The submitted completion state, or null when omitted.</param>
+    /// <returns>A task that completes after checking the stored maps.</returns>
+    [TestCase(null, true, true)]
+    [TestCase(" ", true, true)]
+    [TestCase("push", false, true)]
+    [TestCase("push", true, null)]
+    public async Task SetCompletion_IncompleteRequest_LeavesEmptySnapshot(string? id, bool hasDate, bool? completed)
+    {
+        var change = new TrainingCompletionChange(id, hasDate ? new DateOnly(2026, 12, 7) : null, completed);
+
+        await Assert.ThatAsync(() => _service.SetTrainingCompletionAsync(change, default), Throws.TypeOf<ArgumentException>());
+        var stored = await _service.ReadTrainingCompletionAsync(default);
+
+        Assert.That(stored.Done.Count, Is.Zero);
+        Assert.That(stored.History.Count, Is.Zero);
+    }
+
+    /// <summary>
     /// Saves two groups with the supplied dashboard selection.
     /// </summary>
     /// <param name="dashboardGroupId">The ID of the group to show on the dashboard.</param>

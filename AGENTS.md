@@ -533,7 +533,7 @@ Tests MUST verify actual behaviour and MUST NOT be written solely to make the te
 
 ---
 
-## 15. NUnit Testing
+## 15. NUnit Testing — Strict Owner-Only Restriction
 
 NUnit is the primary testing framework for MomentumGroves.
 

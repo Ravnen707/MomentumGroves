@@ -11,19 +11,47 @@ public class Tests : PageTest
 {
     private SqliteWebHost _host = null!;
 
-    [OneTimeSetUp]
-    public async Task StartWebHost() => _host = await SqliteWebHost.StartAsync();
-
-    [OneTimeTearDown]
-    public void StopWebHost() => _host?.Dispose();
+    /// <summary>
+    /// Starts a fresh SQLite host for the current browser test.
+    /// </summary>
+    /// <returns>A task that completes once the host is listening.</returns>
+    [SetUp]
+    public async Task StartWebHost()
+    {
+        _host = await SqliteWebHost.StartAsync();
+    }
 
     /// <summary>
-    /// This test is used with comments to better understand Playwright. This is the first test.
-    /// 
+    /// Removes the test's temporary host and all data it created.
     /// </summary>
+    [TearDown]
+    public void StopWebHost()
+    {
+        _host?.Dispose();
+    }
+
+    /// <summary>
+    /// Verifies that the dashboard shows the fat range for a saved target and can close the dialog.
+    /// </summary>
+    /// <returns>A task that completes after checking the range and the closed dialog.</returns>
     [Test]
     public async Task DashboardShowsNutritionRangesAndLetsTheUserCloseThem()
     {
+        var savedTargets = await Page.Context.APIRequest.PutAsync($"{_host.BaseUrl}/api/momentum-data/sunhed.goal.v1", new()
+        {
+            DataObject = new
+            {
+                byDate = new Dictionary<string, object>
+                {
+                    ["2000-01-01"] = new
+                    {
+                        profile = new { targetWeight = 80 },
+                        goals = new { kcal = 2400, protein = 120, carbs = 300, fat = 80, fiber = 30 }
+                    }
+                }
+            }
+        });
+        await Expect(savedTargets).ToBeOKAsync();
         await Page.GotoAsync(_host.BaseUrl);
         await Expect(Page.GetByRole(AriaRole.Heading, new()
         {
@@ -34,9 +62,9 @@ public class Tests : PageTest
         // The page wires up the nutrition ranges buttons in the same initialization step.
         await Expect(Page.Locator("#home-workouts")).Not.ToBeEmptyAsync();
 
-        // Open the ranges from the Calories card. Each nutrient card has the same button label,
+        // Open the ranges from the Fat card. Each nutrient card has the same button label,
         // so scope the search to the card the user would click.
-        var caloriesCard = Page.Locator(".dashboard-nutrition > section").Filter(new()
+        var fatCard = Page.Locator(".dashboard-nutrition > section").Filter(new()
         {
             Has = Page.GetByText("FAT", new()
             {
@@ -44,21 +72,20 @@ public class Tests : PageTest
             })
         });
 
-        var openRanges = caloriesCard.GetByRole(AriaRole.Button, new()
+        var openRanges = fatCard.GetByRole(AriaRole.Button, new()
         {
             Name = "View nutrition ranges"
         });
         await openRanges.ClickAsync();
 
-        // Verify that the dialog opened and shows the calorie range the user came to see.
+        // Verify that the dialog opened and shows the expected range for the saved fat target.
         var ranges = Page.GetByRole(AriaRole.Dialog, new()
         {
             Name = "Your daily nutrition ranges"
         });
         await Expect(ranges).ToBeVisibleAsync();
 
-        // Field in "your daily nutrition Ranges Modal it reads from
-        var caloriesRow = ranges.GetByRole(AriaRole.Row).Filter(new()
+        var fatRow = ranges.GetByRole(AriaRole.Row).Filter(new()
         {
             Has = Page.GetByRole(AriaRole.Cell, new()
             {
@@ -66,11 +93,9 @@ public class Tests : PageTest
             })
         });
 
-        // Field it reads based on the field above it its set to read from. 
-        //"Under 60 g - 60–90 g - 91–105 g - Over 105 g" any one of these would work as it reads from the line of "Fat"
-        await Expect(caloriesRow.GetByRole(AriaRole.Cell, new()
+        await Expect(fatRow.GetByRole(AriaRole.Cell, new()
         {
-            Name = "60–90 g", Exact = true
+            Name = "72–88 g", Exact = true
         })).ToBeVisibleAsync();
 
         // Close the dialog using its close button and confirm the dashboard control is visible again.

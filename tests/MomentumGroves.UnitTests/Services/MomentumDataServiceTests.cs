@@ -161,6 +161,39 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     }
 
     /// <summary>
+    /// Checks the maximum accepted batch size and the supported empty batch.
+    /// </summary>
+    /// <param name="count">The number of edits in the batch.</param>
+    /// <param name="expected">Whether the batch should pass validation.</param>
+    [TestCase(0, true)]
+    [TestCase(100, true)]
+    [TestCase(101, false)]
+    public void IsValidTrainingEditBatch_EnforcesBatchSize(int count, bool expected)
+    {
+        var edits = Enumerable.Range(0, count)
+            .Select(index => new TrainingWeightEdit(Guid.NewGuid(), $"exercise-{index}", 0, 20)).ToArray();
+
+        Assert.That(_service.IsValidTrainingEditBatch(edits), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// Checks the exercise identifier length boundary and the required change identifier.
+    /// </summary>
+    /// <param name="length">The number of characters in the exercise identifier.</param>
+    /// <param name="hasChangeId">Whether the edit supplies a nonempty change identifier.</param>
+    /// <param name="expected">Whether the batch should pass validation.</param>
+    [TestCase(300, true, true)]
+    [TestCase(301, true, false)]
+    [TestCase(300, false, false)]
+    public void IsValidTrainingEditBatch_EnforcesIdentifierBoundaries(int length, bool hasChangeId, bool expected)
+    {
+        var edit = new TrainingWeightEdit(hasChangeId ? Guid.NewGuid() : Guid.Empty, new string('x', length), 0, 20);
+
+        Assert.That(_service.IsValidTrainingEditBatch([edit]), Is.EqualTo(expected));
+        Assert.That(_service.IsValidTrainingEditBatch(null), Is.False);
+    }
+
+    /// <summary>
     /// Verifies that a state file unreadable by SQLite causes initialization to log and propagate the failure.
     /// </summary>
     [Test]

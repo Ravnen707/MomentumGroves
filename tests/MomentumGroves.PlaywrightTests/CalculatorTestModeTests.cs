@@ -79,7 +79,8 @@ public class CalculatorTestModeTests : PageTest
         {
             Name = "Training sessions per week"
         })).ToHaveValueAsync("3");
-        await Expect(testForm.GetByLabel("Desired daily calorie deficit")).ToHaveValueAsync("500");
+        await Expect(testForm.GetByRole(AriaRole.Spinbutton, new() { Name = "Daily calorie deficit (kcal)" }))
+            .ToHaveValueAsync("0");
         await Expect(testForm.GetByRole(AriaRole.Textbox, new()
         {
             Name = "Protein per kg of target weight (g)"
@@ -93,11 +94,11 @@ public class CalculatorTestModeTests : PageTest
         // Verify the example results appear without submitting the form.
         await Expect(Page.Locator("#test-calc-bmr")).ToHaveTextAsync("1,980 kcal");
         await Expect(Page.Locator("#test-calc-maintenance")).ToHaveTextAsync("2,673 kcal");
-        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,173 kcal");
+        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,673 kcal");
         await Expect(Page.Locator("#test-calc-protein")).ToHaveTextAsync("136 g");
-        await Expect(Page.Locator("#test-calc-carbs")).ToHaveTextAsync("245 g");
-        await Expect(Page.Locator("#test-calc-fat")).ToHaveTextAsync("72 g");
-        await Expect(Page.Locator("#test-calc-loss")).ToHaveTextAsync("0.45 kg/week");
+        await Expect(Page.Locator("#test-calc-carbs")).ToHaveTextAsync("332 g");
+        await Expect(Page.Locator("#test-calc-fat")).ToHaveTextAsync("89 g");
+        await Expect(Page.Locator("#test-calc-loss")).ToHaveTextAsync("—");
         await Expect(Page.Locator("#test-calculator-bmi")).ToBeHiddenAsync();
     }
 
@@ -119,7 +120,8 @@ public class CalculatorTestModeTests : PageTest
         await PlaywrightMethodsHelper.WriteDialogAsync(Page, "Age (years)", "40");
         await testForm.GetByLabel("Calculation formula").SelectOptionAsync("female");
         await PlaywrightMethodsHelper.WriteDialogAsync(Page, "Training sessions per week", "7");
-        await testForm.GetByLabel("Desired daily calorie deficit").SelectOptionAsync("300");
+        await testForm.GetByRole(AriaRole.Spinbutton, new() { Name = "Daily calorie deficit (kcal)" }).FillAsync("300");
+        await testForm.GetByRole(AriaRole.Spinbutton, new() { Name = "Body fat (%)" }).FillAsync("25");
         await PlaywrightMethodsHelper.WriteDialogAsync(Page, "Protein per kg of target weight (g)", "1,5");
         await PlaywrightMethodsHelper.WriteDialogAsync(Page, "Calories from fat (%)", "25");
         await Expect(Page.Locator("#test-calc-maintenance")).ToHaveTextAsync("2,327 kcal");
@@ -138,7 +140,7 @@ public class CalculatorTestModeTests : PageTest
         await Expect(Page.Locator("#test-calc-protein")).ToHaveTextAsync("105 g");
         await Expect(Page.Locator("#test-calc-carbs")).ToHaveTextAsync("176 g");
         await Expect(Page.Locator("#test-calc-fat")).ToHaveTextAsync("42 g");
-        await Expect(Page.Locator("#test-calc-loss")).ToHaveTextAsync("0.27 kg/week");
+        await Expect(Page.Locator("#test-calc-loss")).ToHaveTextAsync("0.31 kg/week");
         await Expect(Page.Locator("#test-macro-protein")).ToHaveAttributeAsync("title", "protein: 420 kcal (28 %)");
 
         // Verify that the BMI gauge uses the example measurements and disappears when disabled.
@@ -178,7 +180,7 @@ public class CalculatorTestModeTests : PageTest
     [TestCase("Training sessions per week", "8", "3")]
     [TestCase("Protein per kg of target weight (g)", "0.7", "1.6")]
     [TestCase("Calories from fat (%)", "46", "30")]
-    [TestCase("Current weight (kg)", "20", "100")]
+    [TestCase("Current weight (kg)", "19", "100")]
     public async Task InvalidExampleInputClearsResultsUntilCorrected(string fieldName, string invalidValue,
         string exampleValue)
     {
@@ -193,32 +195,52 @@ public class CalculatorTestModeTests : PageTest
 
         // Fix the field and check that the result and macro breakdown are calculated again.
         await PlaywrightMethodsHelper.WriteDialogAsync(Page, fieldName, exampleValue);
-        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,173 kcal");
-        await Expect(Page.Locator("#test-macro-protein")).ToHaveAttributeAsync("title", "protein: 544 kcal (25 %)");
+        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,673 kcal");
+        await Expect(Page.Locator("#test-macro-protein")).ToHaveAttributeAsync("title", "protein: 544 kcal (20 %)");
     }
 
     /// <summary>
-    /// Verifies the calorie target and weekly weight change for every available example deficit.
+    /// Verifies the calorie target and weekly weight change for representative numeric deficits.
     /// </summary>
-    /// <param name="deficit">The daily deficit selected in the example calculator.</param>
+    /// <param name="deficit">The daily deficit entered in the example calculator.</param>
     /// <param name="target">The expected daily calorie target for that deficit.</param>
     /// <param name="weeklyLoss">The expected weekly weight loss displayed for that deficit.</param>
-    /// <returns>A task that completes after the selected deficit results have been verified.</returns>
-    [TestCase("0", "2,673 kcal", "0 kg/week")]
-    [TestCase("300", "2,373 kcal", "0.27 kg/week")]
-    [TestCase("500", "2,173 kcal", "0.45 kg/week")]
-    [TestCase("700", "1,973 kcal", "0.64 kg/week")]
+    /// <returns>A task that completes after the entered deficit results have been verified.</returns>
+    [TestCase("0", "2,673 kcal", "0.00 kg/week")]
+    [TestCase("300", "2,373 kcal", "0.29 kg/week")]
+    [TestCase("500", "2,173 kcal", "0.49 kg/week")]
+    [TestCase("700", "1,973 kcal", "0.68 kg/week")]
     public async Task CalculationTestAppliesEachDeficit(string deficit, string target, string weeklyLoss)
     {
         await OpenCalculatorFromDashboardAsync();
         await PlaywrightMethodsHelper.ClickButtonAsync(Page, "Calculation test");
 
-        // Only the example deficit changes. Maintenance stays the same for every choice.
-        await Page.Locator("#test-calculator-form").GetByLabel("Desired daily calorie deficit")
-            .SelectOptionAsync(deficit);
+        // Hold body fat constant so every case can show its weekly weight change.
+        var testForm = Page.Locator("#test-calculator-form");
+        await testForm.GetByRole(AriaRole.Spinbutton, new() { Name = "Body fat (%)" }).FillAsync("25");
+        await testForm.GetByRole(AriaRole.Spinbutton, new() { Name = "Daily calorie deficit (kcal)" }).FillAsync(deficit);
         await Expect(Page.Locator("#test-calc-maintenance")).ToHaveTextAsync("2,673 kcal");
         await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync(target);
         await Expect(Page.Locator("#test-calc-loss")).ToHaveTextAsync(weeklyLoss);
+    }
+
+    /// <summary>
+    /// Checks that a deficit can produce the minimum target but cannot take it below 1,200 kcal.
+    /// </summary>
+    /// <returns>A task that completes after checking both sides of the target boundary.</returns>
+    [Test]
+    public async Task CalculationTestDeficitRejectsTargetsBelowMinimum()
+    {
+        await OpenCalculatorFromDashboardAsync();
+        await PlaywrightMethodsHelper.ClickButtonAsync(Page, "Calculation test");
+        var deficit = Page.Locator("#test-calculator-form")
+            .GetByRole(AriaRole.Spinbutton, new() { Name = "Daily calorie deficit (kcal)" });
+
+        await deficit.FillAsync("1473");
+        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("1,200 kcal");
+        await deficit.FillAsync("1474");
+        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("–");
+        await Expect(Page.Locator("#test-calc-explanation")).ToHaveTextAsync("Check your entries.");
     }
 
     /// <summary>
@@ -254,7 +276,7 @@ public class CalculatorTestModeTests : PageTest
         // Update an example value and press Enter to check that the example does not submit.
         await PlaywrightMethodsHelper.ClickButtonAsync(Page, "Calculation test");
         await PlaywrightMethodsHelper.WriteDialogAsync(Page, "Current weight (kg)", "90");
-        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,038 kcal");
+        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,538 kcal");
         var exampleWeight = Page.Locator("#test-calculator-form")
             .GetByRole(AriaRole.Textbox, new()
             {
@@ -302,7 +324,7 @@ public class CalculatorTestModeTests : PageTest
         }))
             .ToBeVisibleAsync();
         await Expect(Page.Locator("#calc-explanation")).Not.ToBeEmptyAsync();
-        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,173 kcal");
+        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,673 kcal");
     }
 
     /// <summary>
