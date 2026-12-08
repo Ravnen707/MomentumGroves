@@ -1,6 +1,8 @@
-using MomentumGroves.Models;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using MomentumGroves.Models;
+using MomentumGroves.Service;
 
 namespace MomentumGroves.Data.TrainingImages;
 
@@ -12,6 +14,9 @@ namespace MomentumGroves.Data.TrainingImages;
 public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration config) : ITrainingImageStore
 {
     private const string Bucket = "momentum-training-images";
+    private const int PageSize = 100;
+    private const int MaxErrorBodyBytes = 8192;
+    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(20);
 
     /// <summary>
     /// Stores a picture under the supplied object name.
@@ -23,7 +28,7 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
     /// <returns>A task that completes once the picture is stored.</returns>
     public async Task PutAsync(string name, byte[] bytes, string mediaType, CancellationToken token)
     {
-        using var request = Create(HttpMethod.Post, $"object/{Bucket}/{Uri.EscapeDataString(name)}");
+        using var request = CreateStorageRequest(HttpMethod.Post, $"object/{Bucket}/{Uri.EscapeDataString(name)}");
         request.Content = new ByteArrayContent(bytes);
         request.Content.Headers.ContentType = new(mediaType);
         request.Headers.Add("x-upsert", "false");
@@ -40,7 +45,7 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
     public async Task<StoredTrainingImage?> ReadAsync(string name, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        timeout.CancelAfter(DownloadTimeout);
         try
         {
             return await DownloadAsync(name, timeout.Token);
@@ -49,7 +54,7 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
         {
             throw new TrainingImageStorageException("Supabase exercise image download timed out.");
         }
-        catch (Exception exception) when (exception is HttpRequestException or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
         {
             throw new TrainingImageStorageException("Supabase returned an invalid exercise image response.");
         }
@@ -63,10 +68,10 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
     /// <returns>The downloaded image, or null if the object is missing.</returns>
     private async Task<StoredTrainingImage?> DownloadAsync(string name, CancellationToken token)
     {
-        using var request = Create(HttpMethod.Get, $"object/authenticated/{Bucket}/{Uri.EscapeDataString(name)}");
+        using var request = CreateStorageRequest(HttpMethod.Get, $"object/authenticated/{Bucket}/{Uri.EscapeDataString(name)}");
         using var response = await SendAsync(request, token);
         if (response.StatusCode == HttpStatusCode.NotFound ||
-            (response.StatusCode == HttpStatusCode.BadRequest && await IsMissingAsync(response, token)))
+            (response.StatusCode == HttpStatusCode.BadRequest && await HasMissingObjectErrorAsync(response, token)))
         {
             return null;
         }
@@ -78,7 +83,7 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
             throw new TrainingImageStorageException("Storage returned an unsupported image type.");
         }
 
-        await response.Content.LoadIntoBufferAsync(Service.TrainingImageService.MaxUploadBytes, token);
+        await response.Content.LoadIntoBufferAsync(TrainingImageService.MaxUploadBytes, token);
         return new(await response.Content.ReadAsByteArrayAsync(token), mediaType);
     }
 
@@ -90,24 +95,22 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
     public async Task<IReadOnlyList<string>> ListAsync(CancellationToken token)
     {
         var names = new List<string>();
-        const int pageSize = 100;
         while (true)
         {
-            using var request = Create(HttpMethod.Post, $"object/list/{Bucket}");
-            request.Content = JsonContent.Create(new { prefix = "", limit = pageSize, offset = names.Count,
-                sortBy = new { column = "name", order = "asc" } });
+            using var request = CreateStorageRequest(HttpMethod.Post, $"object/list/{Bucket}");
+            var pageRequest = new { prefix = "", limit = PageSize, offset = names.Count, sortBy = new { column = "name", order = "asc" } };
+            request.Content = JsonContent.Create(pageRequest);
             using var response = await SendAsync(request, token);
             EnsureSuccess(response);
             var page = await response.Content.ReadFromJsonAsync<List<StorageObjectEntry>>(cancellationToken: token)
                 ?? throw new TrainingImageStorageException("Storage returned an empty gallery response.");
             names.AddRange(page.Select(entry => entry.Name));
-            if (page.Count < pageSize)
+            if (page.Count < PageSize)
             {
                 return names;
             }
         }
     }
-
 
     /// <summary>
     /// Creates an authenticated request for the specified Storage operation.
@@ -115,7 +118,7 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
     /// <param name="method">The HTTP method for the Storage request.</param>
     /// <param name="path">The relative Storage API path.</param>
     /// <returns>The authenticated request for the Storage API.</returns>
-    private HttpRequestMessage Create(HttpMethod method, string path)
+    private HttpRequestMessage CreateStorageRequest(HttpMethod method, string path)
     {
         var key = config["TrainingImages:ServerKey"];
         if (!Uri.TryCreate(config["TrainingImages:SupabaseUrl"], UriKind.Absolute, out var url) ||
@@ -175,12 +178,13 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
     /// <param name="response">The HTTP response to inspect.</param>
     /// <param name="token">The token used to cancel the operation.</param>
     /// <returns>True when the Storage response identifies the object as missing.</returns>
-    private static async Task<bool> IsMissingAsync(HttpResponseMessage response, CancellationToken token)
+    private static async Task<bool> HasMissingObjectErrorAsync(HttpResponseMessage response, CancellationToken token)
     {
-        await response.Content.LoadIntoBufferAsync(8192, token);
-        using var body = await System.Text.Json.JsonDocument.ParseAsync(
+        await response.Content.LoadIntoBufferAsync(MaxErrorBodyBytes, token);
+        using var body = await JsonDocument.ParseAsync(
             await response.Content.ReadAsStreamAsync(token), cancellationToken: token);
-        return body.RootElement.TryGetProperty("statusCode", out var status) && status.ToString() == "404"
-            || body.RootElement.TryGetProperty("code", out var code) && code.ToString() == "NoSuchKey";
+        var error = body.RootElement;
+        return (error.TryGetProperty("statusCode", out var status) && status.ToString() == "404") ||
+               (error.TryGetProperty("code", out var code) && code.ToString() == "NoSuchKey");
     }
 }

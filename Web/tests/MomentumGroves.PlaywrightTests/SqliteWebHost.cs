@@ -37,6 +37,7 @@ internal sealed class SqliteWebHost : IDisposable
     /// <summary>
     /// Creates temporary SQLite databases, seeds an ingredient, and waits for the web app to report its listening URL.
     /// </summary>
+    /// <returns>A task that completes once the process reports its loopback address.</returns>
     /// <exception cref="DirectoryNotFoundException">The repository's wwwroot directory could not be found.</exception>
     private async Task StartProcessAsync()
     {
@@ -48,7 +49,22 @@ internal sealed class SqliteWebHost : IDisposable
 
         var webRoot = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
         while (!Directory.Exists(Path.Combine(webRoot.FullName, "wwwroot")))
+        {
             webRoot = webRoot.Parent ?? throw new DirectoryNotFoundException("MomentumGroves wwwroot was not found.");
+        }
+
+        var sourceWebRoot = Path.Combine(webRoot.FullName, "wwwroot");
+        var isolatedWebRoot = Path.Combine(_directory.FullName, "wwwroot");
+        foreach (var assetDirectory in new[] { "css", "js", "Logo" })
+        {
+            var source = Path.Combine(sourceWebRoot, assetDirectory);
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(isolatedWebRoot, Path.GetRelativePath(sourceWebRoot, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+        }
 
         var executable = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
         var dotnet = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", executable));
@@ -63,20 +79,25 @@ internal sealed class SqliteWebHost : IDisposable
 
         foreach (var variable in startup.Environment.Keys.Where(key =>
                      key.StartsWith("ASPNETCORE_", StringComparison.OrdinalIgnoreCase) ||
+                     key.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) ||
                      key.StartsWith("Kestrel__", StringComparison.OrdinalIgnoreCase) ||
                      key.StartsWith("ConnectionStrings__", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
             startup.Environment.Remove(variable);
+        }
 
         foreach (var argument in new[]
                  {
                      typeof(MomentumDataService).Assembly.Location,
                      "--environment", "Testing", "--contentRoot", _directory.FullName,
-                     "--webroot", Path.Combine(webRoot.FullName, "wwwroot"),
+                     "--webroot", isolatedWebRoot,
                      "--urls", "http://127.0.0.1:0", "--ConnectionStrings:Supabase=",
                      "--MobileSync:Port=0", "--MobileSync:Key=",
                      "--Logging:LogLevel:Microsoft.Hosting.Lifetime=Information"
                  })
+        {
             startup.ArgumentList.Add(argument);
+        }
 
         var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _process = new Process { StartInfo = startup, EnableRaisingEvents = true };
@@ -87,12 +108,16 @@ internal sealed class SqliteWebHost : IDisposable
             const string addressPrefix = "Now listening on: ";
             var line = eventArgs.Data?.Trim();
             if (line?.StartsWith(addressPrefix, StringComparison.Ordinal) == true)
+            {
                 ready.TrySetResult(line[addressPrefix.Length..]);
+            }
         };
         _process.ErrorDataReceived += (_, eventArgs) =>
         {
             if (eventArgs.Data is { } line)
+            {
                 TestContext.Progress.WriteLine(line);
+            }
         };
 
         _process.Start();
@@ -112,7 +137,9 @@ internal sealed class SqliteWebHost : IDisposable
             if (_started)
             {
                 if (!_process.HasExited)
+                {
                     _process.Kill(entireProcessTree: true);
+                }
                 _process.WaitForExit();
             }
             _process.Dispose();

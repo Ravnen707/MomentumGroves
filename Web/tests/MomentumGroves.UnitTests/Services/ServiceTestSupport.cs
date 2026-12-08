@@ -1,12 +1,29 @@
 using System.Net;
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using MomentumGroves.Service;
 
 namespace MomentumGroves.Tests.Services;
+
+internal static class DrinkSearchTestClock
+{
+    private static readonly FieldInfo LastSearch =
+        typeof(DrinkService).GetField("_lastSearch", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    /// <summary>
+    /// Sets the shared provider search timestamp for a nonparallel test case.
+    /// </summary>
+    /// <param name="value">The last-search time seen by the provider rate limiter.</param>
+    internal static void SetLastSearch(DateTimeOffset value)
+    {
+        LastSearch.SetValue(null, value);
+    }
+}
 
 // All database fixtures use disposable, isolated databases, never the application's data.
 public abstract class DatabaseServiceTests
@@ -103,7 +120,8 @@ public abstract class DatabaseServiceTests
     /// <returns>A clone of the parsed JSON root.</returns>
     protected static JsonElement Json(string json)
     {
-        return JsonDocument.Parse(json).RootElement.Clone();
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
     }
 }
 

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -16,17 +15,13 @@ public class DrinkServiceTests
 
     private TestLogger<DrinkService> _logger = null!;
 
-    // Isolate the process-wide rate limiter without adding a production test hook or waiting seven seconds per case.
-    private static readonly FieldInfo LastSearch =
-        typeof(DrinkService).GetField("_lastSearch", BindingFlags.NonPublic | BindingFlags.Static)!;
-
     /// <summary>
     /// Creates the fake provider, cache, and logger for each search test.
     /// </summary>
     [SetUp]
     public void SetUp()
     {
-        LastSearch.SetValue(null, DateTimeOffset.MinValue);
+        DrinkSearchTestClock.SetLastSearch(DateTimeOffset.MinValue);
         _http = new(_ => TestHttp.Response("[" + Product + "]"));
         _cache = new(new MemoryCacheOptions());
         _logger = new();
@@ -40,7 +35,7 @@ public class DrinkServiceTests
     {
         _http.Dispose();
         _cache.Dispose();
-        LastSearch.SetValue(null, DateTimeOffset.MinValue);
+        DrinkSearchTestClock.SetLastSearch(DateTimeOffset.MinValue);
     }
 
     /// <summary>
@@ -184,7 +179,7 @@ public class DrinkServiceTests
                 HttpStatusCode.ServiceUnavailable) : TestHttp.Response("[" + Product + "]"));
         var service = Create();
         Assert.That((await service.SearchAsync("water")).Success, Is.False);
-        LastSearch.SetValue(null, DateTimeOffset.MinValue);
+        DrinkSearchTestClock.SetLastSearch(DateTimeOffset.MinValue);
         Assert.That((await service.SearchAsync("water")).Success, Is.True);
         Assert.That(calls, Is.EqualTo(2));
     }
@@ -372,7 +367,7 @@ public class DrinkServiceTests
     [Test]
     public async Task Search_CancelDuringThrottle_DoesNotCallProviderOrLogError()
     {
-        LastSearch.SetValue(null, DateTimeOffset.UtcNow);
+        DrinkSearchTestClock.SetLastSearch(DateTimeOffset.UtcNow);
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         await Assert.CatchAsync<OperationCanceledException>(() => Create().SearchAsync("drink", cts.Token));
         Assert.That(_http.Requests, Is.Empty);
