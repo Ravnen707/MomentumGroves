@@ -1,0 +1,52 @@
+@{ var trainingPhoneView = ViewData["TrainingPhoneView"] is true; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>@ViewData["Title"] – Momentum Groves</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true"/>
+    <link rel="stylesheet" href="~/css/food-library.css" asp-append-version="true"/>
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body>
+<div class="app-shell">
+    @if (!trainingPhoneView)
+    {
+        <aside class="sidebar">
+            <a class="brand" asp-controller="Home" asp-action="Index">
+                <img src="~/Logo/MomentumGrovesLogo.png" asp-append-version="true"
+                    alt="Momentum Groves dashboard" width="1536" height="1024"/>
+            </a>
+            <nav aria-label="Main menu">
+                <a asp-controller="Home" asp-action="Index">Dashboard</a>
+                <a asp-controller="Food" asp-action="Index">Food Diary</a>
+                <a asp-controller="Training" asp-action="Index">Training</a>
+                <a asp-controller="BodyMetrics" asp-action="Index">Health & Nutrition Calculator</a>
+                <a asp-controller="WeightTracking" asp-action="Index">Weight Progress</a>
+                <details class="sidebar-group" id="food-library-nav"
+                         open="@(ViewContext.RouteData.Values["controller"]?.ToString() == "FoodLibrary")">
+                    <summary>Food Library</summary>
+                    <a asp-controller="FoodLibrary" asp-action="Foods">My Foods</a>
+                    <a asp-controller="FoodLibrary" asp-action="Recipes">My Recipes</a>
+                    <a asp-controller="FoodLibrary" asp-action="Servings">My Servings</a>
+                </details>
+                <a asp-controller="Admin" asp-action="Index">Admin</a>
+            </nav>
+            <p class="sidebar-note">Data is stored locally in SQLite.</p>
+        </aside>
+    }
+    <main class="content">
+        <div class="topbar">
+            <label for="selected-date">Selected date</label>
+            <input type="date" id="selected-date" max="9999-12-31" required/>
+            <button type="button" class="btn secondary" id="select-today">Today</button>
+        </div>
+        @RenderBody()
+    </main>
+</div>
+<script type="module" src="@Url.Content(ModuleAssets.EntryUrl("app.js"))"></script>
+@await RenderSectionAsync("Scripts", required: false)
+<script src="~/js/core/food-library-navigation.js" asp-append-version="true"></script>
+</body>
+</html>

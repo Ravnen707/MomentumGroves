@@ -1,0 +1,13 @@
+<section id="serving-meal-panel" hidden>
+    <form id="serving-meal-form" class="food-inline-editor">
+        <h3 id="serving-meal-name"></h3>
+        <label>Number of servings
+            <input name="quantity" type="number" min="1" step="1" value="1" required>
+        </label>
+        <output id="serving-meal-preview" class="muted" aria-live="polite"></output>
+        <div class="library-actions">
+            <button type="submit" class="btn" disabled>Add to meal</button>
+            <button type="button" id="cancel-serving-meal" class="btn secondary">Cancel selection</button>
+        </div>
+    </form>
+</section>

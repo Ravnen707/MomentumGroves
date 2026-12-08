@@ -1,0 +1,25 @@
+<dialog id="nutrition-zones-dialog" class="info-dialog" aria-labelledby="nutrition-zones-heading">
+    <div class="dialog-inner">
+        <div class="nutrition-zones" aria-labelledby="nutrition-zones-heading">
+            <div class="modal-heading nutrition-zones-header">
+                <h2 id="nutrition-zones-heading">Your daily nutrition ranges</h2>
+                <button type="button" class="modal-x" data-close-dialog aria-label="Close nutrition ranges">×</button>
+            </div>
+            <div class="table-scroll">
+                <table class="zone-table">
+                    <thead>
+                    <tr>
+                        <th>Nutrient</th>
+                        <th class="zone-low">Yellow – Low</th>
+                        <th class="zone-good">Green – Good</th>
+                        <th class="zone-high">Yellow – High</th>
+                        <th class="zone-over">Red – Above target</th>
+                    </tr>
+                    </thead>
+                    <tbody id="nutrition-range-rows"></tbody>
+                </table>
+            </div>
+            <p class="muted tiny">Ranges are calculated from your saved Health &amp; Nutrition Calculator settings.</p>
+        </div>
+    </div>
+</dialog>

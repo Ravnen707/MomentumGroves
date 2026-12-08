@@ -1,0 +1,49 @@
+@model bool
+
+<form id="food-form" class="food-inline-editor" hidden="@(!Model)">
+    <h3 id="food-editor-heading">@(Model ? "Enter recipe nutrition" : "Selected food")</h3>
+    <label>Name<input name="name" required maxlength="200" placeholder="e.g. mozzarella sticks"></label>
+    <div class="form-grid">
+        <label>Amount
+            <input name="grams" type="text" inputmode="decimal" min="0.001" step="any" value="100" required>
+        </label>
+        <label>Unit
+            <select name="unit">
+                <option value="g">g</option>
+                <option value="ml">mL</option>
+                <option value="pc">Pieces</option>
+            </select>
+        </label>
+    </div>
+    @if (!Model)
+    {
+        <button type="button" class="btn secondary" id="food-customize-recipe" hidden>Adjust ingredients</button>
+        <div id="food-recipe-customization" class="food-recipe-customization" hidden>
+            <p class="muted tiny">Adjust ingredient amounts for this meal. The saved recipe is unaffected.</p>
+            <div id="food-recipe-ingredient-list"></div>
+        </div>
+    }
+    <div class="food-editor-nutrients">
+        <span id="food-value-heading">@(Model ? "Total nutrition" : "Nutrition per 100 g")</span>
+        <div class="library-grid">
+            <label>Calories (kcal)
+                <input name="kcal" type="text" inputmode="decimal" min="0" step="any" required>
+            </label>
+            <label>Protein (g)
+                <input name="protein" type="text" inputmode="decimal" min="0" step="any" required>
+            </label>
+            <label>Carbohydrates (g)
+                <input name="carbs" type="text" inputmode="decimal" min="0" step="any" required>
+            </label>
+            <label>Fat (g)<input name="fat" type="text" inputmode="decimal" min="0" step="any" required></label>
+            <label>Fibre (g)
+                <input name="fiber" type="text" inputmode="decimal" min="0" step="any" placeholder="Optional">
+            </label>
+        </div>
+    </div>
+    <p class="muted tiny" id="food-source"></p>
+    <div class="library-actions">
+        <button type="button" class="btn" id="food-add-ingredient">@(Model ? "Apply nutrition" : "Add to meal")</button>
+        <button type="button" class="btn secondary" id="food-cancel-selection">Cancel selection</button>
+    </div>
+</form>

@@ -1,0 +1,17 @@
+@{ ViewData["Title"] = "My Servings"; }
+<section class="panel library-page" id="library-servings">
+    <div class="section-head">
+        <h1>My Servings</h1>
+        <button type="button" class="btn" id="create-serving">+ Add serving</button>
+    </div>
+    <label>Search saved servings
+        <input type="search" id="library-serving-search" autocomplete="off">
+    </label>
+    <p class="muted" id="library-serving-status" role="status"></p>
+    <div id="library-serving-list" class="library-results"></div>
+</section>
+<partial name="Modal/_ServingEditorModal" />
+
+@section Scripts {
+    <script type="module" src="@Url.Content(ModuleAssets.EntryUrl("food/serving-library.js"))"></script>
+}
