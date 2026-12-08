@@ -267,6 +267,8 @@ To enable the optional mobile Data API, set `MobileDataApi__Enabled=true` on the
 
 For recipe, serving, Food Diary and calculator synchronization, follow the web rollout and Supabase SQL Editor steps in the [mobile nutrition integration specification](docs/mobile-nutrition-integration.md).
 
+For synchronization of the dashboard's weekly programme checkboxes, see the [mobile training completion integration guide](docs/mobile-training-completion-integration.md).
+
 #### Exercise pictures in Supabase mode
 
 Create the private bucket and owner read policy described in the mobile repository's `docs/training-image-storage.md`. Set `TrainingImages__SupabaseUrl` and `TrainingImages__ServerKey` on the web host and restart it. The training editor on localhost uploads images to the private bucket in PostgreSQL mode. Keep the secret key on the web host. If Supabase Storage is unavailable, the picture picker reports that it could not load pictures and lets you retry.
@@ -711,6 +713,8 @@ Du bruger samme funktion i Admin ved første installation og ved senere opdateri
 Brug filnavnene ovenfor til en standardinstallation med SQLite. SQLite er indbygget og virker uden en databaseserver eller cloud-legitimationsoplysninger. Frida-søgning og opdateringer via Admin bruger altid den lokale `frida.db`.
 
 Hvis `ConnectionStrings:Supabase` er angivet, bruger webappen PostgreSQL til træning, appdata, fødevarer, opskrifter og registrering af mobilimport. Forbindelsesstrengen opbevares i .NET User Secrets under udvikling eller i serverens hemmelighedslager. Hvis PostgreSQL ikke kan åbnes, stopper opstarten. SQLite bruges, når indstillingen mangler eller er tom. Se [Supabase-opsætningen](#optional-supabase-postgresql) og [vejledningen til at kopiere SQLite-data](#copy-existing-sqlite-data-to-supabase).
+
+Se [vejledningen til integration af træningsafkrydsninger i mobilappen](docs/mobile-training-completion-integration.md) for synkronisering af dashboardets ugentlige afkrydsninger for træningsprogrammer.
 
 ### Beskyttelse af lokale data
 

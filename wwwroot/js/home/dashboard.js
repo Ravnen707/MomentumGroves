@@ -1,8 +1,11 @@
 import {
     completedProgrammesThisWeek,
+    hasProgrammeCompletionId,
     readTrainingProgrammes,
+    refreshTrainingCompletion,
     setProgrammeCompleted
 } from "../core/training-storage.js?v=weekly-completions";
+import {showDataError} from "../core/storage.js";
 import {fmt, esc, setText, setHTML, monday, shift} from "../core/utils.js";
 import {selectedDate} from "../core/selected-date.js";
 import {isCheatDay} from "../tracking/cheat-days.js";
@@ -178,6 +181,25 @@ function renderCalorieBalance() {
     zoneElements[zoneIndex]?.classList.add('balance-zone-active');
 }
 
+let pendingWorkouts = Promise.resolve();
+let savingWorkout = false;
+let refreshingWorkouts = false;
+
+function queueWorkoutChange(operation, errorMessage) {
+    pendingWorkouts = pendingWorkouts.then(operation).catch(error => {
+        showDataError(`${errorMessage} ${error.message}`);
+    }).finally(() => renderHomeWorkouts(selectedDate()));
+    return pendingWorkouts;
+}
+
+function refreshHomeWorkouts() {
+    if (document.hidden || refreshingWorkouts || !document.querySelector('#home-workouts')) return;
+    refreshingWorkouts = true;
+    queueWorkoutChange(refreshTrainingCompletion, 'Could not refresh training completion.').finally(() => {
+        refreshingWorkouts = false;
+    });
+}
+
 function renderHomeWorkouts(date) {
     const weekStart = monday(date);
     const formatDay = day => new Date(day + 'T12:00:00').toLocaleDateString('en-GB', {
@@ -186,20 +208,31 @@ function renderHomeWorkouts(date) {
     setText('#home-training-week', `Training week · ${formatDay(weekStart)} to ${formatDay(shift(weekStart, 6))}`);
     const completed = completedProgrammesThisWeek(date);
     const {groups, dashboardGroupId} = readTrainingProgrammes();
-    const dashboardGroup = groups.find(group => group.id === dashboardGroupId);
-    const programmes = dashboardGroup?.programmes.filter(programme => programme?.id) ?? [];
+    const dashboardGroup = dashboardGroupId == null ? null : groups.find(group => group?.id === dashboardGroupId);
+    const programmes = Array.isArray(dashboardGroup?.programmes)
+        ? dashboardGroup.programmes.filter(hasProgrammeCompletionId) : [];
     setHTML('#home-workouts', programmes.map(programme => {
         const title = esc(programme.title || 'Training programme');
         return `<label class="workout-tile"><span class="workout-tile-copy"><strong>${title}</strong></span>
-            <input class="check" type="checkbox"
+            <input class="check" type="checkbox" ${savingWorkout ? 'disabled' : ''}
             data-done="${esc(programme.id)}" ${completed.has(String(programme.id)) ? 'checked' : ''}
             aria-label="${title} completed"></label>`;
     }).join('') || (dashboardGroup
         ? '<div class="empty">This group has no programmes yet.</div>'
         : '<div class="empty">Choose a programme group on the Training page to show it here.</div>'));
-    document.querySelectorAll('#home-workouts [data-done]').forEach((input, index) => input.addEventListener('change',
-        () => {
-        setProgrammeCompleted(programmes[index], input.checked, date);
+    const checkboxes = document.querySelectorAll('#home-workouts [data-done]');
+    checkboxes.forEach(input => input.addEventListener('change', () => {
+        const {done: programmeId} = input.dataset;
+        const completed = input.checked;
+        savingWorkout = true;
+        checkboxes.forEach(checkbox => checkbox.disabled = true);
+        queueWorkoutChange(async () => {
+            try {
+                await setProgrammeCompleted(programmeId, completed, date);
+            } finally {
+                savingWorkout = false;
+            }
+        }, 'Could not confirm the training completion save. Refresh to check the saved state.');
     }));
 }
 
@@ -265,4 +298,4 @@ function renderHome() {
 }
 
 
-export {drawChart, renderCalorieBalance, renderHome};
+export {drawChart, refreshHomeWorkouts, renderCalorieBalance, renderHome};

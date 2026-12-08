@@ -29,6 +29,45 @@ public class TrainingController : Controller
     }
 
     /// <summary>
+    /// Returns the current completion snapshot for the training page.
+    /// </summary>
+    /// <param name="data">The service that reads training completion data.</param>
+    /// <param name="cancellationToken">The token used to cancel the read.</param>
+    /// <returns>The saved completion and history maps.</returns>
+    [HttpGet("/api/training/completion")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetCompletion([FromServices] MomentumDataService data, CancellationToken cancellationToken)
+    {
+        return Ok(await data.ReadTrainingCompletionAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// Sets one programme's completion state for the selected week.
+    /// </summary>
+    /// <param name="data">The service that updates training completion data.</param>
+    /// <param name="change">The programme, date and desired completion state.</param>
+    /// <param name="cancellationToken">The token used to cancel the save.</param>
+    /// <returns>The saved snapshot or a validation error.</returns>
+    [HttpPut("/api/training/completion")]
+    public async Task<IActionResult> SetCompletion([FromServices] MomentumDataService data,
+        [FromBody] TrainingCompletionChange? change, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(new { message = "Enter a valid training completion date and state." });
+        }
+
+        try
+        {
+            return Ok(await data.SetTrainingCompletionAsync(change, cancellationToken));
+        }
+        catch (ArgumentException error)
+        {
+            return BadRequest(new { message = error.Message });
+        }
+    }
+
+    /// <summary>
     /// Retrieves the training programmes for the paired phone.
     /// </summary>
     /// <param name="data">The application service that manages stored training data.</param>

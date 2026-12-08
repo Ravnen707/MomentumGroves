@@ -1,6 +1,6 @@
 import {initializeData, pendingSave, showDataError} from './core/storage.js';
 import {setupDatePicker} from './core/selected-date.js';
-import {drawChart, renderCalorieBalance, renderHome} from './home/dashboard.js?v=body-fat-estimate';
+import {drawChart, refreshHomeWorkouts, renderCalorieBalance, renderHome} from './home/dashboard.js?v=body-fat-estimate';
 import {renderFood} from './food/food-diary.js?v=selected-diary-date';
 import {renderTraining} from './tracking/training-programs.js?v=selected-date';
 import {renderCalculator} from './tracking/nutrition-targets.js?v=body-fat-estimate';
@@ -61,6 +61,11 @@ async function start() {
         document.querySelector('#balance-metric')?.addEventListener('change', renderCalorieBalance);
         renderHome();
         document.addEventListener('momentum-date-change', renderHome);
+        if (document.querySelector('#home-workouts')) {
+            document.addEventListener('momentum-date-change', refreshHomeWorkouts);
+            document.addEventListener('visibilitychange', refreshHomeWorkouts);
+            window.addEventListener('focus', refreshHomeWorkouts);
+        }
         renderFood();
         setupInfoDialogs();
         renderTraining();

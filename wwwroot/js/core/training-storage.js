@@ -1,4 +1,4 @@
-import {DONE_KEY, read, write} from "./storage.js";
+import {DONE_KEY, pendingSave, read, state} from "./storage.js";
 import {localDate, monday, shift} from "./utils.js";
 
 export const PROGRAM_KEY = 'sunhed.training-programs.v3';
@@ -19,12 +19,13 @@ export function readTrainingProgrammes() {
 }
 
 function weeklyCompletionKeys(date) {
-    const start = monday(date);
-    const nextWeek = shift(start, 7);
+    const start = monday(date).padStart(10, '0');
+    const sunday = shift(start, 6).padStart(10, '0');
+    const end = sunday.length > 10 ? '9999-12-31' : sunday;
     return Object.entries(read(DONE_KEY, {}))
         .filter(([key, completed]) => {
             const day = key.slice(0, 10);
-            return completed && /^\d{4}-\d{2}-\d{2}:/.test(key) && day >= start && day < nextWeek;
+            return completed && /^\d{4}-\d{2}-\d{2}:/.test(key) && day >= start && day <= end;
         })
         .map(([key]) => key);
 }
@@ -33,27 +34,32 @@ export function completedProgrammesThisWeek(date = localDate()) {
     return new Set(weeklyCompletionKeys(date).map(key => key.slice(11)));
 }
 
-export function setProgrammeCompleted(programme, completed, date = localDate()) {
-    const keys = weeklyCompletionKeys(date).filter(key => key.slice(11) === String(programme.id));
-    if (completed ? keys.length > 0 : keys.length === 0) return;
+export function hasProgrammeCompletionId(programme) {
+    const id = programme?.id;
+    return typeof id === 'string' ? id.trim().length > 0 : typeof id === 'number' && id !== 0;
+}
 
-    const done = {...read(DONE_KEY, {})};
-    const history = {...read(HISTORY_KEY, {})};
-    if (completed) {
-        const key = `${date}:${programme.id}`;
-        done[key] = true;
-        history[key] = {
-            date,
-            boxId: programme.id,
-            title: programme.title || '',
-            exercises: (programme.exercises || []).map(({image, ...exercise}) => exercise)
-        };
-    } else {
-        for (const key of keys) {
-            delete done[key];
-            delete history[key];
-        }
+async function loadCompletion(options) {
+    const response = await fetch('/api/training/completion', {cache: 'no-store', ...options});
+    if (!response.ok) {
+        const details = await response.json().catch(() => ({}));
+        throw new Error(details.message || `Training completion request failed (${response.status}).`);
     }
-    write(DONE_KEY, done);
-    write(HISTORY_KEY, history);
+
+    const {done, history} = await response.json();
+    state[DONE_KEY] = done;
+    state[HISTORY_KEY] = history;
+}
+
+export async function refreshTrainingCompletion() {
+    await loadCompletion();
+}
+
+export async function setProgrammeCompleted(programmeId, completed, date) {
+    await pendingSave;
+    await loadCompletion({
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({programmeId, date, completed})
+    });
 }

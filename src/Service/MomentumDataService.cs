@@ -1,6 +1,7 @@
 using MomentumGroves.Data;
 using MomentumGroves.Models;
 using MomentumGroves.Repositories;
+using static MomentumGroves.Repositories.MomentumDataRepository;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -19,9 +20,9 @@ public sealed partial class MomentumDataService
 
     private static readonly HashSet<string> AllowedKeys = new(StringComparer.Ordinal)
     {
-        FoodKey, "sunhed.workouts.v1", "sunhed.done.v1",
+        FoodKey, "sunhed.workouts.v1", TrainingDoneKey,
         "sunhed.training-programs.v1", "sunhed.training-programs.v2", "sunhed.training-programs.v3",
-        "sunhed.training-history.v1",
+        TrainingHistoryKey,
         ProfileKey, GoalKey, CheatDayKey,
         SickDayKey, "sunhed.weight-history.v1",
         "sunhed.weight-goals.v1", "sunhed.fiber-start.v1",
@@ -99,6 +100,10 @@ public sealed partial class MomentumDataService
         if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey or SickDayKey or CheatDayKey))
         {
             throw new ArgumentException("Reload the page to use the current nutrition save endpoint.");
+        }
+        if (_repository.UsesCloudStorage && (key is TrainingDoneKey or TrainingHistoryKey))
+        {
+            throw new ArgumentException("Reload the page to use the current training completion endpoint.");
         }
         try
         {

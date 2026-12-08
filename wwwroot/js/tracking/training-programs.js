@@ -1,8 +1,8 @@
-import {read, write, DONE_KEY} from "../core/storage.js";
+import {read, write, DONE_KEY, showDataError} from "../core/storage.js";
 import {esc, setText, localDate, shift, monday} from "../core/utils.js";
 import {selectedDate} from "../core/selected-date.js";
-import {PROGRAM_KEY, HISTORY_KEY, completedProgrammesThisWeek, readTrainingProgrammes,
-    setProgrammeCompleted} from "../core/training-storage.js?v=weekly-completions";
+import {PROGRAM_KEY, HISTORY_KEY, completedProgrammesThisWeek, hasProgrammeCompletionId, readTrainingProgrammes,
+    refreshTrainingCompletion, setProgrammeCompleted} from "../core/training-storage.js?v=weekly-completions";
 
 const exercise = name => ({
     id: crypto.randomUUID(),
@@ -33,7 +33,7 @@ function renderTraining() {
     const settings = structuredClone(readTrainingProgrammes());
     const {groups} = settings;
     groups.forEach(group => {
-        group.programmes = group.programmes.filter(programme => programme?.id);
+        group.programmes = group.programmes.filter(hasProgrammeCompletionId);
         group.programmes.forEach(programme => {
             programme.exercises ??= [];
             programme.exercises.forEach(item => {
@@ -45,6 +45,34 @@ function renderTraining() {
     let active = groups[0]?.id ?? null;
     const currentGroup = () => groups.find(group => group.id === active);
     const history = () => read(HISTORY_KEY, {});
+    let completionRequest = Promise.resolve();
+    let savingCompletion = false;
+    let refreshQueued = false;
+    const renderCompletion = () => {
+        const completed = completedProgrammesThisWeek(selectedDate());
+        const canComplete = active === settings.dashboardGroupId;
+        root.querySelectorAll('[data-box-id]').forEach(section => {
+            const checkbox = section.querySelector('[data-done]');
+            checkbox.checked = completed.has(section.dataset.boxId);
+            checkbox.disabled = savingCompletion || !canComplete;
+        });
+    };
+    const queueCompletion = (operation, errorMessage) => {
+        completionRequest = completionRequest.then(operation).catch(error => {
+            showDataError(`${errorMessage} ${error.message}`);
+        }).finally(() => {
+            renderCompletion();
+            renderProgress();
+        });
+        return completionRequest;
+    };
+    const refreshCompletion = () => {
+        if (document.hidden || refreshQueued) return;
+        refreshQueued = true;
+        queueCompletion(refreshTrainingCompletion, 'Could not refresh training completion.').finally(() => {
+            refreshQueued = false;
+        });
+    };
     const renderProgress = () => {
         const done = read(DONE_KEY, {});
         const records = Object.entries(done).filter(([key, value]) => value && /^\d{4}-\d{2}-\d{2}:/.test(key));
@@ -348,7 +376,8 @@ function renderTraining() {
             return;
         }
         const programmes = group.programmes;
-        dashboardGroup.setAttribute('aria-pressed', String(group.id === settings.dashboardGroupId));
+        const canComplete = group.id === settings.dashboardGroupId;
+        dashboardGroup.setAttribute('aria-pressed', String(canComplete));
         const completed = completedProgrammesThisWeek(selectedDate());
         root.innerHTML = programmes.map((box, index) => {
             const rows = box.exercises.map((x, i) => {
@@ -406,6 +435,7 @@ function renderTraining() {
                             <button type="button" class="btn danger" data-remove-box>Delete programme</button>
                             <label>
                                 <input class="check" type="checkbox" data-done
+                                    ${savingCompletion || !canComplete ? 'disabled' : ''}
                                     ${completed.has(String(box.id)) ? 'checked' : ''}> Completed
                             </label>
                         </div>
@@ -416,7 +446,7 @@ function renderTraining() {
         }).join('') || '<p class="muted">No programmes yet. Press + Add programme.</p>';
         root.querySelectorAll('[data-box-id]').forEach(section => {
             const id = section.dataset.boxId;
-            const find = () => programmes.findIndex(box => box.id === id);
+            const find = () => programmes.findIndex(box => String(box.id) === id);
             section.querySelector('[data-add-exercise]').addEventListener('click', () => {
                 collect();
                 programmes[find()].exercises.push({
@@ -492,10 +522,17 @@ function renderTraining() {
                 persist();
             }));
             section.querySelectorAll('[data-done]').forEach(input => input.addEventListener('change', () => {
-                collect();
-                const programme = programmes.find(item => item.id === id);
-                setProgrammeCompleted(programme, input.checked, selectedDate());
-                renderProgress();
+                const date = selectedDate();
+                const completed = input.checked;
+                savingCompletion = true;
+                root.querySelectorAll('[data-done]').forEach(checkbox => checkbox.disabled = true);
+                queueCompletion(async () => {
+                    try {
+                        await setProgrammeCompleted(id, completed, date);
+                    } finally {
+                        savingCompletion = false;
+                    }
+                }, 'Could not confirm the training completion save. Refresh to check the saved state.');
             }));
         });
     };
@@ -565,17 +602,18 @@ function renderTraining() {
         settings.dashboardGroupId = group.id;
         dashboardGroup.setAttribute('aria-pressed', 'true');
         persist(`“${group.name}” will appear on the dashboard.`);
+        renderCompletion();
     });
     saveButton.addEventListener('click', () => {
         collect();
         persist();
     });
     document.addEventListener('momentum-date-change', () => {
-        const completed = completedProgrammesThisWeek(selectedDate());
-        root.querySelectorAll('[data-box-id]').forEach(section => {
-            section.querySelector('[data-done]').checked = completed.has(section.dataset.boxId);
-        });
+        renderCompletion();
+        refreshCompletion();
     });
+    document.addEventListener('visibilitychange', refreshCompletion);
+    window.addEventListener('focus', refreshCompletion);
     draw();
     renderProgress();
 }

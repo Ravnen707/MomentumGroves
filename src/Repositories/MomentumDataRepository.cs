@@ -14,8 +14,82 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
 {
     internal const string TrainingKey = "sunhed.training-programs.v3";
     internal const string LegacyTrainingKey = "sunhed.training-programs.v2";
+    internal const string TrainingDoneKey = "sunhed.done.v1";
+    internal const string TrainingHistoryKey = "sunhed.training-history.v1";
 
     internal bool UsesCloudStorage => database.UsesPostgres;
+
+    /// <summary>
+    /// Reads the completion and history maps from the same database snapshot.
+    /// </summary>
+    /// <param name="token">The token used to cancel the read.</param>
+    /// <returns>The stored completion and history maps.</returns>
+    internal async Task<TrainingCompletionSnapshot> ReadTrainingCompletionAsync(CancellationToken token)
+    {
+        await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
+        await connection.OpenAsync(token);
+        return await ReadTrainingCompletionAsync(connection, null, token);
+    }
+
+    /// <summary>
+    /// Applies a completion change and commits both maps in one state transaction.
+    /// </summary>
+    /// <param name="apply">Applies the completion rules to the stored documents and reports whether they changed.</param>
+    /// <param name="token">The token used to cancel the database operation.</param>
+    /// <returns>The completion and history maps after the operation.</returns>
+    internal async Task<TrainingCompletionSnapshot> UpdateTrainingCompletionAsync(
+        Func<JsonNode?, JsonNode?, TrainingCompletionSnapshot, bool> apply, CancellationToken token)
+    {
+        await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
+        await connection.OpenAsync(token);
+        await using var transaction = await PersonalDatabase.BeginStateAsync(connection, true, token);
+        var (current, legacy) = await ReadTrainingAsync(connection, transaction, token);
+        var snapshot = await ReadTrainingCompletionAsync(connection, transaction, token);
+        if (apply(current, legacy, snapshot))
+        {
+            await StoreAsync(connection, transaction, TrainingDoneKey, JsonSerializer.SerializeToElement(snapshot.Done), token);
+            await StoreAsync(connection, transaction, TrainingHistoryKey, JsonSerializer.SerializeToElement(snapshot.History), token);
+        }
+
+        await transaction.CommitAsync(token);
+        return snapshot;
+    }
+
+    /// <summary>
+    /// Reads the two training completion documents on the supplied connection.
+    /// </summary>
+    /// <param name="connection">The open application state connection.</param>
+    /// <param name="transaction">The enclosing transaction, if any.</param>
+    /// <param name="token">The token used to cancel the read.</param>
+    /// <returns>The stored maps, with empty maps for missing documents.</returns>
+    private static async Task<TrainingCompletionSnapshot> ReadTrainingCompletionAsync(
+        DbConnection connection, DbTransaction? transaction, CancellationToken token)
+    {
+        var done = new JsonObject();
+        var history = new JsonObject();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT Key, JsonValue FROM AppState WHERE Key IN (@done, @history)";
+        command.AddParameter("@done", TrainingDoneKey);
+        command.AddParameter("@history", TrainingHistoryKey);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token))
+        {
+            var value = JsonNode.Parse(reader.GetString(1));
+            var map = value as JsonObject ?? (value is null ? new JsonObject()
+                : throw new InvalidDataException("A training completion document must be a JSON object."));
+            if (reader.GetString(0) == TrainingDoneKey)
+            {
+                done = map;
+            }
+            else
+            {
+                history = map;
+            }
+        }
+
+        return new TrainingCompletionSnapshot(done, history);
+    }
 
     /// <summary>
     /// Reads the stored application values.
