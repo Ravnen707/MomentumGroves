@@ -1,4 +1,5 @@
 import {renderBmi} from "./bmi.js";
+import {initializeNutritionRuntime} from './nutrition-runtime.js';
 import {selectDate, selectedDate} from '../core/selected-date.js';
 import {localDate} from '../core/utils.js';
 
@@ -362,7 +363,10 @@ import {localDate} from '../core/utils.js';
     // Loads the shared profile and weight history from the existing database.
     async function initialize() {
         try {
-            const response = await fetch('/api/momentum-data', {cache: 'no-store'});
+            const [response] = await Promise.all([
+                fetch('/api/momentum-data', {cache: 'no-store'}),
+                initializeNutritionRuntime()
+            ]);
             if (!response.ok) throw new Error(`Could not load data (${response.status}).`);
             const state = await response.json();
             profile = state[PROFILE_KEY] ?? {};

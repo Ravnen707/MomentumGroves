@@ -1,9 +1,6 @@
-const endpoint = '/api/library/servings';
-const nutrientKeys = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
+export {scaleNutrition} from '../tracking/nutrition-runtime.js';
 
-export function scaleNutrition(source, ratio) {
-    return Object.fromEntries(nutrientKeys.map(key => [key, source[key] == null ? null : source[key] * ratio]));
-}
+const endpoint = '/api/library/servings';
 
 export async function libraryRequest(url, options = {}) {
     const response = await fetch(url, {cache: 'no-store', ...options});

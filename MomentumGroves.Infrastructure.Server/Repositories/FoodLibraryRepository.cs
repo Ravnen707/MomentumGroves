@@ -1,0 +1,525 @@
+using System.Data;
+using System.Data.Common;
+using System.Globalization;
+using Microsoft.Extensions.Logging;
+using MomentumGroves.Data;
+using MomentumGroves.Infrastructure.Mapping;
+using MomentumGroves.Models;
+
+namespace MomentumGroves.Repositories;
+
+/// <summary>
+/// Persists the personal food and recipe library using the configured database provider.
+/// </summary>
+/// <param name="database">The configured personal database.</param>
+/// <param name="logger">The logger for food library storage failures.</param>
+public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger logger)
+{
+    /// <summary>
+    /// Opens a connection to the library database.
+    /// </summary>
+    /// <returns>An open library database connection.</returns>
+    private DbConnection Open()
+    {
+        return database.Open("food_and_recipes.db");
+    }
+
+    private string FoodVersionExpression => database.MobileDataApiEnabled ? "md5(to_jsonb(f)::text)" : "NULL";
+
+    /// <summary>
+    /// Finds saved foods by name.
+    /// </summary>
+    /// <param name="query">The name fragment to search for.</param>
+    /// <param name="id">The optional exact food identifier.</param>
+    /// <param name="gramsOnly">Whether to include only foods measured in grams.</param>
+    /// <returns>The matching saved foods in name order.</returns>
+    public List<LibraryFood> Foods(string? query = null, long? id = null, bool gramsOnly = false)
+    {
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText =
+                $"SELECT Id, Name, Unit, Kcal, Protein, Carbs, Fat, Fiber, {FoodVersionExpression} " +
+                $"FROM CustomFoods AS f WHERE (@id IS NULL OR Id = @id) AND (@query = '' OR {database.FoodNameMatch}) " +
+                "AND (NOT @gramsOnly OR Unit = 'g') ORDER BY Name LIMIT 250";
+            command.AddParameter("@id", id, DbType.Int64);
+            command.AddParameter("@gramsOnly", gramsOnly);
+            command.AddParameter("@query", query?.Trim() ?? "");
+            using var reader = command.ExecuteReader();
+            var result = new List<LibraryFood>();
+            while (reader.Read())
+            {
+                result.Add(LibraryFoodMapping.Read(reader));
+            }
+
+            return result;
+        }
+        catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
+        {
+            logger.LogError(exception, "Food library operation {Operation} failed", nameof(Foods));
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Returns a page of saved foods, newest first, matching the entire library.
+    /// </summary>
+    /// <param name="query">The name fragment to search for.</param>
+    /// <param name="page">The requested one-based page number.</param>
+    /// <param name="pageSize">The requested number of items per page.</param>
+    /// <returns>The matching foods and the total number of matches.</returns>
+    public (List<LibraryFood> Items, int Total) PagedFoods(string? query, int page, int pageSize)
+    {
+        try
+        {
+            var search = query?.Trim() ?? "";
+            using var connection = Open();
+            using var count = connection.CreateCommand();
+            count.CommandText =
+                $"SELECT COUNT(*) FROM CustomFoods WHERE @query = '' OR {database.FoodNameMatch}";
+            count.AddParameter("@query", search);
+            var total = Convert.ToInt32(count.ExecuteScalar());
+            using var command = connection.CreateCommand();
+            command.CommandText =
+                $"SELECT Id, Name, Unit, Kcal, Protein, Carbs, Fat, Fiber, {FoodVersionExpression} " +
+                $"FROM CustomFoods AS f WHERE @query = '' OR {database.FoodNameMatch} " +
+                "ORDER BY Id DESC LIMIT @limit OFFSET @offset";
+            command.AddParameter("@query", search);
+            command.AddParameter("@limit", pageSize);
+            command.AddParameter("@offset", (long)(page - 1) * pageSize);
+            using var reader = command.ExecuteReader();
+            var items = new List<LibraryFood>();
+            while (reader.Read())
+            {
+                items.Add(LibraryFoodMapping.Read(reader));
+            }
+
+            return (items, total);
+        }
+        catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
+        {
+            logger.LogError(exception, "Food library operation {Operation} failed", nameof(PagedFoods));
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Creates or updates a library food.
+    /// </summary>
+    /// <param name="id">The identifier of the existing item.</param>
+    /// <param name="food">The submitted food and nutrition values.</param>
+    /// <param name="version">The revision submitted by the client.</param>
+    /// <returns>The ID of the inserted or updated food.</returns>
+    public long SaveFood(long? id, SaveLibraryFood food, string? version = null)
+    {
+        try
+        {
+            using var connection = Open();
+            using var transaction = database.UsesPostgres ? connection.BeginTransaction() : null;
+            if (transaction is not null)
+            {
+                database.LockFoodWrites(connection, transaction);
+                if (id.HasValue && database.MobileDataApiEnabled)
+                {
+                    VerifyFoodVersion(connection, transaction, id.Value, version);
+                }
+
+                using var duplicate = connection.CreateCommand();
+                duplicate.Transaction = transaction;
+                duplicate.CommandText = """
+                                        SELECT 1 FROM CustomFoods
+                                        WHERE lower(trim(Name)) = lower(@name) AND Id IS DISTINCT FROM @id
+                                            AND NOT EXISTS (SELECT 1 FROM CustomFoods WHERE Id = @id AND lower(trim(Name)) = lower(@name))
+                                        LIMIT 1
+                                        """;
+                duplicate.AddParameter("@name", food.Name.Trim());
+                duplicate.AddParameter("@id", id, System.Data.DbType.Int64);
+                if (duplicate.ExecuteScalar() is not null)
+                {
+                    throw new ArgumentException("A food with this name already exists.");
+                }
+            }
+
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = id.HasValue
+                ? "UPDATE CustomFoods SET Name=@name, Unit=@unit, Kcal=@kcal, Protein=@protein, Carbs=@carbs, " +
+                  "Fat=@fat, Fiber=@fiber WHERE Id=@id"
+                : "INSERT INTO CustomFoods(Name,Unit,Kcal,Protein,Carbs,Fat,Fiber) VALUES(@name,@unit,@kcal,@protein," +
+                  "@carbs,@fat,@fiber) RETURNING Id";
+            if (id.HasValue)
+            {
+                command.AddParameter("@id", id.Value);
+            }
+
+            command.AddParameter("@name", food.Name.Trim());
+            command.AddParameter("@unit", food.Unit);
+            command.AddParameter("@kcal", food.Kcal);
+            command.AddParameter("@protein", food.Protein);
+            command.AddParameter("@carbs", food.Carbs);
+            command.AddParameter("@fat", food.Fat);
+            command.AddParameter("@fiber", food.Fiber, DbType.Double);
+            if (!id.HasValue)
+            {
+                var createdId = (long)command.ExecuteScalar()!;
+                transaction?.Commit();
+                return createdId;
+            }
+
+            if (command.ExecuteNonQuery() != 1)
+            {
+                throw new KeyNotFoundException("The food was not found.");
+            }
+
+            transaction?.Commit();
+            return id.Value;
+        }
+        catch (Exception exception)
+            when (exception is not (ArgumentException or KeyNotFoundException or InvalidOperationException))
+        {
+            logger.LogError(exception, "Food library operation {Operation} failed", nameof(SaveFood));
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Deletes a food from the library.
+    /// </summary>
+    /// <param name="id">The identifier of the existing item.</param>
+    /// <param name="version">The revision submitted by the client.</param>
+    public void DeleteFood(long id, string? version = null)
+    {
+        try
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            database.LockFoodDeletion(connection, transaction);
+            if (database.MobileDataApiEnabled)
+            {
+                VerifyFoodVersion(connection, transaction, id, version);
+            }
+
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+
+            command.CommandText = "SELECT 1 FROM RecipeIngredients WHERE FoodId=@id LIMIT 1";
+            command.AddParameter("@id", id);
+            if (command.ExecuteScalar() != null)
+            {
+                throw new InvalidOperationException("The food is used in a recipe and cannot be deleted.");
+            }
+
+            command.CommandText = "DELETE FROM MobileFoodImports WHERE FoodId=@id";
+            if (database.HasMobileImports(connection, transaction))
+            {
+                command.ExecuteNonQuery();
+            }
+
+            command.CommandText = "DELETE FROM CustomFoods WHERE Id=@id";
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+        catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException
+                                              or InvalidOperationException))
+        {
+            logger.LogError(exception, "Food library operation {Operation} failed", nameof(DeleteFood));
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Rejects writes when the supplied revision cannot match the stored food.
+    /// </summary>
+    /// <param name="connection">The connection used for the database operation.</param>
+    /// <param name="transaction">The transaction that contains the database operation.</param>
+    /// <param name="id">The identifier of the existing item.</param>
+    /// <param name="version">The revision submitted by the client.</param>
+    private static void VerifyFoodVersion(DbConnection connection, DbTransaction transaction, long id, string? version)
+    {
+        using var current = connection.CreateCommand();
+        current.Transaction = transaction;
+        current.CommandText = "SELECT md5(to_jsonb(f)::text) FROM CustomFoods AS f WHERE Id=@id";
+        current.AddParameter("@id", id);
+        if (current.ExecuteScalar() is not string stored || stored != version)
+        {
+            throw new InvalidOperationException(
+                "This food changed or was removed. Refresh the food library and review it.");
+        }
+    }
+
+    /// <summary>
+    /// Loads recipe metadata and ingredient nutrition from storage.
+    /// </summary>
+    /// <param name="id">The optional exact recipe identifier.</param>
+    /// <param name="offset">The number of newest recipes to skip, or null to retain name order.</param>
+    /// <param name="limit">The maximum number of recipes to load.</param>
+    /// <returns>The stored recipes and their ingredient amounts.</returns>
+    public List<StoredRecipe> Recipes(long? id = null, long? offset = null, int limit = int.MaxValue)
+    {
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                                  WITH SelectedRecipes AS (
+                                      SELECT Id, Name, FinishedWeight, CreatedUtc FROM Recipes
+                                      WHERE (@id IS NULL OR Id = @id)
+                                      ORDER BY CASE WHEN @newest THEN CreatedUtc END DESC,
+                                               CASE WHEN NOT @newest THEN Name END, Id DESC
+                                      LIMIT @limit OFFSET @offset
+                                  ), Ingredients AS (
+                                      SELECT i.RecipeId, i.FoodId, f.Name, f.Unit, i.Amount,
+                                             f.Kcal, f.Protein, f.Carbs, f.Fat, f.Fiber, 0 AS Position
+                                      FROM SelectedRecipes r JOIN RecipeIngredients i ON i.RecipeId = r.Id
+                                      JOIN CustomFoods f ON f.Id = i.FoodId
+                                      UNION ALL
+                                      SELECT i.RecipeId, NULL, i.Name, i.Unit, i.Amount,
+                                             i.Kcal, i.Protein, i.Carbs, i.Fat, i.Fiber, i.Position
+                                      FROM SelectedRecipes r JOIN ManualRecipeIngredients i ON i.RecipeId = r.Id
+                                  )
+                                  SELECT r.Id, r.Name, r.FinishedWeight, i.FoodId, i.Name, i.Unit, i.Amount,
+                                         i.Kcal, i.Protein, i.Carbs, i.Fat, i.Fiber, r.CreatedUtc
+                                  FROM SelectedRecipes r LEFT JOIN Ingredients i ON i.RecipeId = r.Id
+                                  ORDER BY CASE WHEN @newest THEN r.CreatedUtc END DESC,
+                                           CASE WHEN NOT @newest THEN r.Name END, r.Id DESC, i.Name, i.Position
+                                  """;
+            command.AddParameter("@id", id, DbType.Int64);
+            command.AddParameter("@newest", offset.HasValue);
+            command.AddParameter("@offset", offset ?? 0);
+            command.AddParameter("@limit", limit);
+            using var reader = command.ExecuteReader();
+            var recipes = new Dictionary<long, (string Name, double? Weight, DateTimeOffset CreatedUtc,
+                List<RecipeIngredientDetail> Items)>();
+            while (reader.Read())
+            {
+                var recipeId = reader.GetInt64(0);
+                if (!recipes.ContainsKey(recipeId))
+                {
+                    var weight = reader.GetNullableDouble(2);
+                    var createdUtc = DateTimeOffset.Parse(reader.GetString(12),
+                        CultureInfo.InvariantCulture);
+                    recipes[recipeId] = (reader.GetString(1), weight, createdUtc, new());
+                }
+
+                if (!reader.IsDBNull(4))
+                {
+                    var fiber = reader.GetNullableDouble(11);
+                    recipes[recipeId].Items.Add(new RecipeIngredientDetail(
+                        FoodId: reader.IsDBNull(3) ? null : reader.GetInt64(3), Name: reader.GetString(4),
+                        Unit: reader.GetString(5), Amount: reader.GetDouble(6),
+                        Kcal: reader.GetDouble(7), Protein: reader.GetDouble(8),
+                        Carbs: reader.GetDouble(9), Fat: reader.GetDouble(10), Fiber: fiber));
+                }
+            }
+
+            return recipes.Select(pair => new StoredRecipe(pair.Key, pair.Value.Name, pair.Value.Weight,
+                pair.Value.CreatedUtc, pair.Value.Items)).ToList();
+        }
+        catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
+        {
+            logger.LogError(exception, "Food library operation {Operation} failed", nameof(Recipes));
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Creates or updates a recipe and its ingredients.
+    /// </summary>
+    /// <param name="id">The identifier of the existing item.</param>
+    /// <param name="recipe">The submitted recipe details and ingredients.</param>
+    /// <returns>The ID of the inserted or updated recipe.</returns>
+    public long SaveRecipe(long? id, SaveRecipe recipe)
+    {
+        try
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = id.HasValue
+                ? "UPDATE Recipes SET Name=@name, FinishedWeight=@weight WHERE Id=@id"
+                : """
+                  INSERT INTO Recipes(Name, FinishedWeight, CreatedUtc)
+                  VALUES(@name, @weight, @created) RETURNING Id
+                  """;
+            if (id.HasValue)
+            {
+                command.AddParameter("@id", id.Value);
+            }
+
+            command.AddParameter("@name", recipe.Name.Trim());
+            command.AddParameter("@weight", recipe.FinishedWeight, DbType.Double);
+            if (!id.HasValue)
+            {
+                command.AddParameter("@created", PersonalDatabase.UtcNow());
+                id = (long)command.ExecuteScalar()!;
+            }
+            else if (command.ExecuteNonQuery() != 1)
+            {
+                throw new KeyNotFoundException("The recipe was not found.");
+            }
+
+            command.Parameters.Clear();
+            command.CommandText = "DELETE FROM RecipeIngredients WHERE RecipeId=@id";
+            command.AddParameter("@id", id.Value);
+            command.ExecuteNonQuery();
+            command.CommandText = "DELETE FROM ManualRecipeIngredients WHERE RecipeId=@id";
+            command.ExecuteNonQuery();
+            for (var position = 0; position < recipe.Ingredients.Count; position++)
+            {
+                InsertRecipeIngredient(command, id.Value, recipe.Ingredients[position], position);
+            }
+
+            transaction.Commit();
+            return id.Value;
+        }
+        catch (DbException exception) when (PersonalDatabase.IsConstraintViolation(exception))
+        {
+            throw new ArgumentException("Kontrollér ingredienserne i opskriften.", exception);
+        }
+        catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
+        {
+            logger.LogError(exception, "Food library operation {Operation} failed", nameof(SaveRecipe));
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Persists a recipe ingredient using its saved food reference or its manual nutrition values.
+    /// </summary>
+    /// <param name="command">The command associated with the recipe transaction.</param>
+    /// <param name="recipeId">The recipe that owns the ingredient.</param>
+    /// <param name="ingredient">The validated ingredient and its amount.</param>
+    /// <param name="position">The ingredient's position in the submitted recipe.</param>
+    private static void InsertRecipeIngredient(DbCommand command, long recipeId, RecipeIngredientInput ingredient, int position)
+    {
+        command.Parameters.Clear();
+        command.AddParameter("@id", recipeId);
+        command.AddParameter("@amount", ingredient.Amount);
+        if (ingredient.ManualFood is { } food)
+        {
+            command.CommandText = """
+                                  INSERT INTO ManualRecipeIngredients(RecipeId, Position, Name, Unit, Amount, Kcal, Protein, Carbs, Fat, Fiber)
+                                  VALUES(@id, @position, @name, @unit, @amount, @kcal, @protein, @carbs, @fat, @fiber)
+                                  """;
+            command.AddParameter("@position", position);
+            command.AddParameter("@name", food.Name.Trim());
+            command.AddParameter("@unit", food.Unit);
+            command.AddParameter("@kcal", food.Kcal);
+            command.AddParameter("@protein", food.Protein);
+            command.AddParameter("@carbs", food.Carbs);
+            command.AddParameter("@fat", food.Fat);
+            command.AddParameter("@fiber", food.Fiber, DbType.Double);
+        }
+        else
+        {
+            command.CommandText = "INSERT INTO RecipeIngredients(RecipeId,FoodId,Amount) VALUES(@id,@food,@amount)";
+            command.AddParameter("@food", ingredient.FoodId, DbType.Int64);
+        }
+
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Deletes a recipe and its ingredients.
+    /// </summary>
+    /// <param name="id">The identifier of the existing item.</param>
+    public void DeleteRecipe(long id)
+    {
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM Recipes WHERE Id=@id";
+            command.AddParameter("@id", id);
+            command.ExecuteNonQuery();
+        }
+        catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
+        {
+            logger.LogError(exception, "Food library operation {Operation} failed", nameof(DeleteRecipe));
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Finds serving definitions and resolves their current source names.
+    /// </summary>
+    /// <param name="query">The optional name fragment.</param>
+    /// <param name="id">The optional exact serving identifier.</param>
+    /// <returns>Matching definitions ordered by name.</returns>
+    public List<LibraryServing> Servings(string? query = null, long? id = null)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+                              SELECT s.Id, s.Name, s.Weight, s.FoodId, s.RecipeId, COALESCE(f.Name, r.Name)
+                              FROM Servings s LEFT JOIN CustomFoods f ON s.FoodId = f.Id AND f.Unit = 'g'
+                              LEFT JOIN Recipes r ON s.RecipeId = r.Id
+                              WHERE (@id IS NULL OR s.Id = @id) AND strpos(lower(s.Name), lower(@query)) > 0
+                              ORDER BY s.Name, s.Id
+                              """;
+        if (!database.UsesPostgres)
+        {
+            command.CommandText = command.CommandText.Replace("strpos(", "instr(");
+        }
+
+        command.AddParameter("@query", query?.Trim() ?? "");
+        command.AddParameter("@id", id, DbType.Int64);
+        using var reader = command.ExecuteReader();
+        var result = new List<LibraryServing>();
+        while (reader.Read())
+        {
+            result.Add(new LibraryServing(reader.GetInt64(0), reader.GetString(1), reader.GetDouble(2),
+                reader.IsDBNull(3) ? null : reader.GetInt64(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5)));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Persists a new or existing serving definition.
+    /// </summary>
+    /// <param name="id">The existing identifier, or null for a new serving.</param>
+    /// <param name="serving">The validated definition to store.</param>
+    /// <returns>The saved serving identifier.</returns>
+    public long SaveServing(long? id, SaveServing serving)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = id.HasValue
+            ? "UPDATE Servings SET Name=@name, Weight=@weight, FoodId=@food, RecipeId=@recipe WHERE Id=@id RETURNING Id"
+            : "INSERT INTO Servings(Name, Weight, FoodId, RecipeId) VALUES(@name, @weight, @food, @recipe) RETURNING Id";
+        if (id.HasValue)
+        {
+            command.AddParameter("@id", id.Value);
+        }
+
+        command.AddParameter("@name", serving.Name.Trim());
+        command.AddParameter("@weight", serving.Weight);
+        command.AddParameter("@food", serving.FoodId, DbType.Int64);
+        command.AddParameter("@recipe", serving.RecipeId, DbType.Int64);
+        try
+        {
+            return (long?)command.ExecuteScalar() ?? throw new KeyNotFoundException("The serving was not found.");
+        }
+        catch (System.Data.Common.DbException exception) when (PersonalDatabase.IsConstraintViolation(exception))
+        {
+            throw new ArgumentException("The selected source is no longer available.", exception);
+        }
+    }
+
+    /// <summary>
+    /// Removes a serving definition from the library.
+    /// </summary>
+    /// <param name="id">The serving identifier.</param>
+    public void DeleteServing(long id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Servings WHERE Id=@id";
+        command.AddParameter("@id", id);
+        command.ExecuteNonQuery();
+    }
+}

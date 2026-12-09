@@ -1,6 +1,8 @@
+using MomentumGroves.Infrastructure.Serialization;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MomentumGroves.Core.Dates;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 
@@ -54,9 +56,9 @@ internal sealed partial class SupabaseNutritionStore
     /// <returns>The confirmed live response or the offline snapshot.</returns>
     private async Task<T> ReadCachedAsync<T>(string rpc, DateOnly date, CancellationToken token) where T : class
     {
-        var name = $"{rpc}-{DateKey(date)}.json";
+        var name = $"{rpc}-{CalendarDate.ToKey(date)}.json";
         return await ReadWithCacheAsync(name,
-            account => CallAsync<T>(rpc, new { selected_date = DateKey(date) }, "ok", token, account), token,
+            account => _session.CallNutritionAsync<T>(rpc, new { selected_date = CalendarDate.ToKey(date) }, "ok", token, account), token,
             value => value switch
             {
                 DiaryDay day => (T)(object)(day with { IsCached = true }),
@@ -250,7 +252,7 @@ internal sealed partial class SupabaseNutritionStore
             }
 
             var offline = IsOffline;
-            var operation = new PendingNutritionChange(Guid.NewGuid(), rpc, resource, DateKey(date), label, arguments,
+            var operation = new PendingNutritionChange(Guid.NewGuid(), rpc, resource, CalendarDate.ToKey(date), label, arguments,
                 offline ? "Pending" : "Sending");
             queue.Add(operation);
             await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
@@ -266,7 +268,7 @@ internal sealed partial class SupabaseNutritionStore
             JsonObject result;
             try
             {
-                result = await CallAsync<JsonObject>(rpc, RpcArguments(arguments), expected, default, account).ConfigureAwait(false);
+                result = await _session.CallNutritionAsync<JsonObject>(rpc, RpcArguments(arguments), expected, default, account).ConfigureAwait(false);
             }
             catch (NutritionConnectionException)
             {
@@ -349,7 +351,7 @@ internal sealed partial class SupabaseNutritionStore
                 {
                     if (operation.State == "Sending" && IsCreate(operation))
                     {
-                        var day = await CallAsync<DiaryDay>("mobile_food_diary", new { selected_date = operation.Date }, "ok", default, account)
+                        var day = await _session.CallNutritionAsync<DiaryDay>("mobile_food_diary", new { selected_date = operation.Date }, "ok", default, account)
                             .ConfigureAwait(false);
                         var created = day.Entries.FirstOrDefault(entry =>
                             entry.Entry["id"]?.ToString() == operation.Arguments["entry"]?["id"]?.ToString());
@@ -378,7 +380,7 @@ internal sealed partial class SupabaseNutritionStore
                             "mobile_move_food_diary_entry" => "moved",
                             _ => "saved"
                         };
-                        var result = await CallAsync<JsonObject>(operation.Rpc, RpcArguments(operation.Arguments), status, default, account)
+                        var result = await _session.CallNutritionAsync<JsonObject>(operation.Rpc, RpcArguments(operation.Arguments), status, default, account)
                             .ConfigureAwait(false);
                         queue.RemoveAt(index);
                         await UpdateCachedMutationAsync(account, operation, result).ConfigureAwait(false);
@@ -496,6 +498,6 @@ internal sealed partial class SupabaseNutritionStore
     /// <returns>The RPC arguments.</returns>
     private static object RpcArguments(JsonObject arguments)
     {
-        return ToRpcValue(JsonSerializer.SerializeToElement(arguments))!;
+        return SupabaseJson.ToRpcValue(JsonSerializer.SerializeToElement(arguments))!;
     }
 }

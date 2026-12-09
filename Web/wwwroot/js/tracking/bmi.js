@@ -1,3 +1,5 @@
+import {bodyMassIndex} from './nutrition-runtime.js';
+
 const categories = [
     {min: 0, max: 18.5, label: 'Underweight', color: '#78a9cf'},
     {min: 18.5, max: 25, label: 'Healthy weight', color: '#a6da7e'},
@@ -14,7 +16,7 @@ export function calculateBmi(weight, height) {
     if (!Number.isFinite(weight) || !Number.isFinite(height) || weight < 20 || weight > 500 || height < 100 || height > 250) {
         return null;
     }
-    const value = weight / (height / 100) ** 2;
+    const value = bodyMassIndex(weight, height);
     return {value, category: categories.find(item => value >= item.min && value < item.max)};
 }
 

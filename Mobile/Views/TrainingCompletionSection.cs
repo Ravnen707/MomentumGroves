@@ -1,3 +1,4 @@
+using MomentumGroves.Core.Training;
 using Microsoft.Maui.Layouts;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Supabase;
@@ -61,7 +62,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
     public Task RefreshIfWeekChangedAsync()
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
-        return SupabaseTrainingStore.WeekStart(today) != _weekStart ? RefreshAsync() : Task.CompletedTask;
+        return TrainingWeek.Start(today) != _weekStart ? RefreshAsync() : Task.CompletedTask;
     }
 
     /// <summary>
@@ -77,7 +78,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         }
 
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var start = SupabaseTrainingStore.WeekStart(today);
+        var start = TrainingWeek.Start(today);
         if (start != _weekStart)
         {
             _boxes.IsEnabled = false;
@@ -221,7 +222,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
 
         _changeNeedsRetry = false;
         var today = DateOnly.FromDateTime(DateTime.Today);
-        if (SupabaseTrainingStore.WeekStart(today) != weekStart)
+        if (TrainingWeek.Start(today) != weekStart)
         {
             await RefreshAsync("The week changed. Try the change again for the current week.");
             return;

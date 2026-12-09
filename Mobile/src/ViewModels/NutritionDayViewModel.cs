@@ -1,3 +1,5 @@
+using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.Service.Supabase;

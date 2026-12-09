@@ -2,7 +2,7 @@ using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.Service.Supabase;
-using static MomentumGroves.Mobile.Configuration.SupabaseConfiguration;
+using static MomentumGroves.Mobile.Configuration.DataProvider;
 
 namespace MomentumGroves.Mobile.Views;
 

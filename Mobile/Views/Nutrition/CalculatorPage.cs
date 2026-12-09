@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using MomentumGroves.Core.Dates;
+using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service;
@@ -394,7 +397,7 @@ internal sealed class CalculatorPage : ContentPage
                 return;
             }
             _confirmed(latest);
-            if (latest.EffectiveDate == SupabaseNutritionStore.DateKey(_date) && latest.Target?.Profile == profile)
+            if (latest.EffectiveDate == CalendarDate.ToKey(_date) && latest.Target?.Profile == profile)
             {
                 ApplySettings(latest);
                 _status.Text = "The saved target was confirmed on refresh.";

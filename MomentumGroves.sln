@@ -21,6 +21,112 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{48C0C609
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MomentumGroves.Mobile.Tests", "Mobile\tests\MomentumGroves.Mobile.Tests\MomentumGroves.Mobile.Tests.csproj", "{6ABC4912-15E6-4544-953E-00034F433BD3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MomentumGroves.Infrastructure", "MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj", "{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Automation", "Automation", "{F45CE2BE-5538-4675-A43D-AE4D0233AE33}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Ansible", "Ansible", "{F555A3CD-D435-4CDB-A244-6998D1913ED7}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "GroupVars", "GroupVars", "{26F1FF4F-1FBC-4A3C-961B-5ED4648A27D0}"
+	ProjectSection(SolutionItems) = preProject
+		Automation\Ansible\GroupVars\.gitkeep = Automation\Ansible\GroupVars\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "HostVars", "HostVars", "{BE515183-50E9-4D93-85B1-A72AC9EE3AEB}"
+	ProjectSection(SolutionItems) = preProject
+		Automation\Ansible\HostVars\.gitkeep = Automation\Ansible\HostVars\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Inventories", "Inventories", "{4FA2332E-8A9F-49E3-857F-60F521912530}"
+	ProjectSection(SolutionItems) = preProject
+		Automation\Ansible\Inventories\.gitkeep = Automation\Ansible\Inventories\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Playbooks", "Playbooks", "{A0C0A133-8F33-4A0D-8680-0148EDA318D5}"
+	ProjectSection(SolutionItems) = preProject
+		Automation\Ansible\Playbooks\.gitkeep = Automation\Ansible\Playbooks\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Roles", "Roles", "{97F3AD16-CFC2-4AE4-BE6C-18DCB9B0A356}"
+	ProjectSection(SolutionItems) = preProject
+		Automation\Ansible\Roles\.gitkeep = Automation\Ansible\Roles\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "MomentumGroves.Batch", "MomentumGroves.Batch", "{D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Cobol", "Cobol", "{A8A10C9B-7166-4CC5-A3CB-2E7762648562}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Cobol\.gitkeep = MomentumGroves.Batch\Cobol\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Configuration", "Configuration", "{6BCC68EB-F4FD-4C99-8F75-1813704623C6}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Configuration\.gitkeep = MomentumGroves.Batch\Configuration\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Documentation", "Documentation", "{6E95F826-83EA-437C-BFEB-35A1B882E2FD}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Documentation\.gitkeep = MomentumGroves.Batch\Documentation\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Jcl", "Jcl", "{4B2CCE2B-D92D-4414-9305-7909730A70FA}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Jcl\.gitkeep = MomentumGroves.Batch\Jcl\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Jobs", "Jobs", "{7601D4BF-61D9-4B50-94B7-2945D3937E3F}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Backup", "Backup", "{7EDF15D0-BE0E-4ABA-816F-19FB05CE8EDB}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Jobs\Backup\.gitkeep = MomentumGroves.Batch\Jobs\Backup\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Exports", "Exports", "{A102EA18-2DDC-4509-BCCD-4B5A5B15F971}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Jobs\Exports\.gitkeep = MomentumGroves.Batch\Jobs\Exports\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Nutrition", "Nutrition", "{3122357A-2D88-425E-A524-1DE40A094326}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Jobs\Nutrition\.gitkeep = MomentumGroves.Batch\Jobs\Nutrition\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Reports", "Reports", "{A2439202-4E13-40F3-B68E-F5931ED56ED5}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Jobs\Reports\.gitkeep = MomentumGroves.Batch\Jobs\Reports\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Training", "Training", "{44B597C3-DC37-42FD-A8B5-F1370525DD13}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Jobs\Training\.gitkeep = MomentumGroves.Batch\Jobs\Training\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Validation", "Validation", "{780C0BAC-0EF7-469C-92B7-55579685EB5E}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Jobs\Validation\.gitkeep = MomentumGroves.Batch\Jobs\Validation\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Monitoring", "Monitoring", "{EC450747-7498-4B7E-91A3-C86E2476B5B0}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Monitoring\.gitkeep = MomentumGroves.Batch\Monitoring\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Scheduling", "Scheduling", "{E7717856-C77D-4A55-9AE4-4D5B21B81BEE}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Scheduling\.gitkeep = MomentumGroves.Batch\Scheduling\.gitkeep
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Scripts", "Scripts", "{CA280F67-7329-4922-85BD-636AF68DAE9D}"
+	ProjectSection(SolutionItems) = preProject
+		MomentumGroves.Batch\Scripts\.gitkeep = MomentumGroves.Batch\Scripts\.gitkeep
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MomentumGroves.Core", "MomentumGroves.Core\MomentumGroves.Core.csproj", "{8151A6F0-C6A5-4203-80C0-6029AFA791F3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MomentumGroves.Browser", "MomentumGroves.Browser\MomentumGroves.Browser.csproj", "{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MomentumGroves.Infrastructure.Server", "MomentumGroves.Infrastructure.Server\MomentumGroves.Infrastructure.Server.csproj", "{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -91,6 +197,54 @@ Global
 		{6ABC4912-15E6-4544-953E-00034F433BD3}.Release|x64.Build.0 = Release|Any CPU
 		{6ABC4912-15E6-4544-953E-00034F433BD3}.Release|x86.ActiveCfg = Release|Any CPU
 		{6ABC4912-15E6-4544-953E-00034F433BD3}.Release|x86.Build.0 = Release|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Debug|x64.Build.0 = Debug|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Debug|x86.Build.0 = Debug|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Release|x64.ActiveCfg = Release|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Release|x64.Build.0 = Release|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Release|x86.ActiveCfg = Release|Any CPU
+		{4D7D3CFD-BED5-4E0C-A60D-0D693635AB77}.Release|x86.Build.0 = Release|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Debug|x64.Build.0 = Debug|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Debug|x86.Build.0 = Debug|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Release|x64.ActiveCfg = Release|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Release|x64.Build.0 = Release|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Release|x86.ActiveCfg = Release|Any CPU
+		{8151A6F0-C6A5-4203-80C0-6029AFA791F3}.Release|x86.Build.0 = Release|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Debug|x64.Build.0 = Debug|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Debug|x86.Build.0 = Debug|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Release|x64.ActiveCfg = Release|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Release|x64.Build.0 = Release|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Release|x86.ActiveCfg = Release|Any CPU
+		{C48B1D98-750B-4B0A-9B2A-1581E2C8F6F2}.Release|x86.Build.0 = Release|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Debug|x64.Build.0 = Debug|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Debug|x86.Build.0 = Debug|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|x64.ActiveCfg = Release|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|x64.Build.0 = Release|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|x86.ActiveCfg = Release|Any CPU
+		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -103,5 +257,25 @@ Global
 		{7421F67D-77E1-444A-8B1E-F78F06DCCF82} = {6A22A6BB-2523-9004-802D-06730AF8B136}
 		{48C0C609-5712-5401-C319-F1A46327C6A8} = {E0FC68D3-40F2-542A-6A90-38B94336C1AE}
 		{6ABC4912-15E6-4544-953E-00034F433BD3} = {48C0C609-5712-5401-C319-F1A46327C6A8}
+		{F555A3CD-D435-4CDB-A244-6998D1913ED7} = {F45CE2BE-5538-4675-A43D-AE4D0233AE33}
+		{26F1FF4F-1FBC-4A3C-961B-5ED4648A27D0} = {F555A3CD-D435-4CDB-A244-6998D1913ED7}
+		{BE515183-50E9-4D93-85B1-A72AC9EE3AEB} = {F555A3CD-D435-4CDB-A244-6998D1913ED7}
+		{4FA2332E-8A9F-49E3-857F-60F521912530} = {F555A3CD-D435-4CDB-A244-6998D1913ED7}
+		{A0C0A133-8F33-4A0D-8680-0148EDA318D5} = {F555A3CD-D435-4CDB-A244-6998D1913ED7}
+		{97F3AD16-CFC2-4AE4-BE6C-18DCB9B0A356} = {F555A3CD-D435-4CDB-A244-6998D1913ED7}
+		{A8A10C9B-7166-4CC5-A3CB-2E7762648562} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
+		{6BCC68EB-F4FD-4C99-8F75-1813704623C6} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
+		{6E95F826-83EA-437C-BFEB-35A1B882E2FD} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
+		{4B2CCE2B-D92D-4414-9305-7909730A70FA} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
+		{7601D4BF-61D9-4B50-94B7-2945D3937E3F} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
+		{7EDF15D0-BE0E-4ABA-816F-19FB05CE8EDB} = {7601D4BF-61D9-4B50-94B7-2945D3937E3F}
+		{A102EA18-2DDC-4509-BCCD-4B5A5B15F971} = {7601D4BF-61D9-4B50-94B7-2945D3937E3F}
+		{3122357A-2D88-425E-A524-1DE40A094326} = {7601D4BF-61D9-4B50-94B7-2945D3937E3F}
+		{A2439202-4E13-40F3-B68E-F5931ED56ED5} = {7601D4BF-61D9-4B50-94B7-2945D3937E3F}
+		{44B597C3-DC37-42FD-A8B5-F1370525DD13} = {7601D4BF-61D9-4B50-94B7-2945D3937E3F}
+		{780C0BAC-0EF7-469C-92B7-55579685EB5E} = {7601D4BF-61D9-4B50-94B7-2945D3937E3F}
+		{EC450747-7498-4B7E-91A3-C86E2476B5B0} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
+		{E7717856-C77D-4A55-9AE4-4D5B21B81BEE} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
+		{CA280F67-7329-4922-85BD-636AF68DAE9D} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
 	EndGlobalSection
 EndGlobal

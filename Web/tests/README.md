@@ -1,6 +1,6 @@
 # Tests
 
-Use the .NET 10 SDK and run the commands below from the repository root. Start by building the solution.
+Use the .NET 10 SDK and run the commands below from the monorepo's `Web` directory. Start by building the Web solution.
 
 ```powershell
 dotnet build MomentumGroves.sln
@@ -15,7 +15,7 @@ pwsh tests/MomentumGroves.PlaywrightTests/bin/Debug/net10.0/playwright.ps1 insta
 dotnet test tests/MomentumGroves.PlaywrightTests
 ```
 
-NUnit uses temporary SQLite fixtures. .NET Playwright starts its own loopback web host on an available port with temporary SQLite databases, a seeded ingredient, and copies of the app's static assets. The Testing environment rejects PostgreSQL, uses ephemeral data protection, and suppresses automatic browser launch. Both projects are included in the solution for discovery in Rider.
+NUnit uses temporary SQLite fixtures. .NET Playwright starts its own loopback web host on an available port with temporary SQLite databases, a seeded ingredient, and copies of the app's static assets. The Testing environment loads the build's WebAssembly assets, rejects PostgreSQL, uses ephemeral data protection, and suppresses automatic browser launch. Both projects are included in the solution for discovery in Rider.
 
 ## Browser and smoke test host
 
@@ -23,7 +23,7 @@ The TypeScript and k6 commands use Node.js 24 and the solution's Debug build. Th
 
 ### k6 smoke test
 
-With the [k6 CLI installed](https://grafana.com/docs/k6/latest/set-up/install-k6/), run this from the repository root. One virtual user runs one iteration and checks the dashboard HTML and the PNG logo. The smoke script expects exactly two HTTP requests. It uses local response-time limits of 1,000 ms for the dashboard and 500 ms for the logo.
+With the [k6 CLI installed](https://grafana.com/docs/k6/latest/set-up/install-k6/), run this from the `Web` directory. One virtual user runs one iteration and checks the dashboard HTML and the PNG logo. The smoke script expects exactly two HTTP requests. It uses local response-time limits of 1,000 ms for the dashboard and 500 ms for the logo.
 
 ```powershell
 node tests/run-isolated-web-tests.mjs k6

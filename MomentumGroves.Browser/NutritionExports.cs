@@ -1,0 +1,102 @@
+using System;
+using System.Linq;
+using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Versioning;
+using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
+
+namespace MomentumGroves.Browser;
+
+[SupportedOSPlatform("browser")]
+public static partial class NutritionExports
+{
+    /// <summary>
+    /// Adapts the browser form's numeric inputs to the shared calculator.
+    /// </summary>
+    /// <param name="weight">Current weight in kilograms.</param>
+    /// <param name="targetWeight">Planning weight in kilograms.</param>
+    /// <param name="height">Height in centimetres.</param>
+    /// <param name="age">Age in whole years.</param>
+    /// <param name="sex">The selected sex used for the basal rate.</param>
+    /// <param name="includeTraining">Whether to include the training adjustment.</param>
+    /// <param name="trainingDays">Training sessions per week.</param>
+    /// <param name="deficit">The desired daily calorie deficit.</param>
+    /// <param name="bodyFat">Optional body-fat percentage, or NaN when absent.</param>
+    /// <param name="proteinFactor">Grams of protein per kilogram of planning weight.</param>
+    /// <param name="fatPercent">The percentage of target energy from fat.</param>
+    /// <returns>Calculator results in display order, or an empty array for invalid input.</returns>
+    [JSExport]
+    public static double[] Calculate(double weight, double targetWeight, double height, double age, string sex,
+        bool includeTraining, double trainingDays, double deficit, double bodyFat, double proteinFactor, double fatPercent)
+    {
+        if (age != Math.Truncate(age) || age < int.MinValue || age > int.MaxValue ||
+            trainingDays != Math.Truncate(trainingDays) || trainingDays < int.MinValue || trainingDays > int.MaxValue)
+        {
+            return [];
+        }
+
+        // The browser has always calculated targets even when optional body fat is out of range.
+        double? optionalBodyFat = bodyFat is >= .1 and <= 99.9 ? bodyFat : null;
+        var profile = new NutritionProfile(weight, targetWeight, height, (int)age, sex, false, includeTraining,
+            (int)trainingDays, deficit, optionalBodyFat, proteinFactor, fatPercent);
+        try
+        {
+            var result = NutritionCalculator.Calculate(profile);
+            var goals = result.Target.Goals;
+            return [result.Bmr, NutritionCalculator.ActivityFactor(profile), result.Maintenance,
+                goals.Kcal!.Value, goals.Protein!.Value, goals.Carbs!.Value, goals.Fat!.Value,
+                result.Maintenance - goals.Kcal.Value, result.WeeklyLoss ?? double.NaN, goals.Fiber!.Value];
+        }
+        catch (ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Returns browser range limits from a saved nutrition target.
+    /// </summary>
+    /// <param name="targetWeight">Planning weight in kilograms.</param>
+    /// <param name="kcal">Calorie goal.</param>
+    /// <param name="protein">Protein goal.</param>
+    /// <param name="carbs">Carbohydrate goal.</param>
+    /// <param name="fat">Fat goal.</param>
+    /// <param name="fiber">Fibre goal.</param>
+    /// <returns>Low, good, and high limits for each nutrient in argument order.</returns>
+    [JSExport]
+    public static double[] Ranges(double targetWeight, double kcal, double protein, double carbs, double fat, double fiber)
+    {
+        return NutritionCalculator.BandsForGoals(targetWeight, new(kcal, protein, carbs, fat, fiber))
+            .SelectMany(band => new[] { band.Low ?? double.NaN, band.Good ?? double.PositiveInfinity, band.High ?? double.PositiveInfinity })
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Scales the browser's five nutrient fields in their existing order.
+    /// </summary>
+    /// <param name="kcal">Reference calories.</param>
+    /// <param name="protein">Reference protein.</param>
+    /// <param name="carbs">Reference carbohydrates.</param>
+    /// <param name="fat">Reference fat.</param>
+    /// <param name="fiber">Reference fibre.</param>
+    /// <param name="ratio">The portion size divided by the reference size.</param>
+    /// <returns>The five scaled numeric values before presentation rounding.</returns>
+    [JSExport]
+    public static double[] Scale(double kcal, double protein, double carbs, double fat, double fiber, double ratio)
+    {
+        var scaled = new Nutrients(kcal, protein, carbs, fat, fiber).Scale(ratio);
+        return [scaled.Kcal!.Value, scaled.Protein!.Value, scaled.Carbs!.Value, scaled.Fat!.Value, scaled.Fiber!.Value];
+    }
+
+    /// <summary>
+    /// Computes the value used by the browser's adult BMI gauge.
+    /// </summary>
+    /// <param name="weight">Weight in kilograms.</param>
+    /// <param name="height">Height in centimetres.</param>
+    /// <returns>Unrounded body mass index.</returns>
+    [JSExport]
+    public static double BodyMassIndex(double weight, double height)
+    {
+        return NutritionCalculator.BodyMassIndex(weight, height);
+    }
+}

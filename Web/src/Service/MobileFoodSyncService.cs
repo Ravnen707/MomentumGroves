@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using MomentumGroves.Helper;
+using MomentumGroves.Core.Nutrition;
+using MomentumGroves.Infrastructure.Serialization;
 using MomentumGroves.Models;
 using MomentumGroves.Repositories;
 
@@ -73,9 +74,7 @@ public sealed class MobileFoodSyncService
         foods = null;
         try
         {
-            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-            options.Converters.Add(new FlexibleDecimalJsonConverter());
-            foods = payload.Deserialize<List<FoodSyncDto>>(options);
+            foods = FoodSyncJson.ReadBatch(payload);
             return true;
         }
         catch (JsonException)
@@ -110,7 +109,7 @@ public sealed class MobileFoodSyncService
             if (new[]
                 {
                     food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber ?? 0
-                }.Any(value => !double.IsFinite(value) || value < 0))
+                }.Any(value => !NutrientValue.IsNonNegative(value)))
             {
                 _logger.LogWarning("Mobile food batch rejected: nutrition values must be finite and non-negative");
                 return false;

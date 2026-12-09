@@ -5,6 +5,7 @@ import {renderFood} from './food/food-diary.js?v=selected-diary-date';
 import {renderTraining} from './tracking/training-programs.js?v=selected-date';
 import {renderCalculator} from './tracking/nutrition-targets.js?v=body-fat-estimate';
 import {renderNutritionRanges} from './tracking/nutrition-ranges.js?v=body-fat-estimate';
+import {initializeNutritionRuntime} from './tracking/nutrition-runtime.js';
 
 function setupNavigation() {
     document.querySelectorAll('nav a').forEach(link => {
@@ -57,6 +58,9 @@ async function start() {
         return;
     }
     try {
+        if (document.querySelector('#calculator-form, #kcal-stat, #food-list, [data-open-nutrition-zones]')) {
+            await initializeNutritionRuntime();
+        }
         document.querySelector('#week-chart-metric')?.addEventListener('change', drawChart);
         document.querySelector('#balance-metric')?.addEventListener('change', renderCalorieBalance);
         renderHome();

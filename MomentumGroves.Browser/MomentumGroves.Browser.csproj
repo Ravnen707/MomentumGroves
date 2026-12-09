@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <StaticWebAssetBasePath>nutrition-runtime</StaticWebAssetBasePath>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <WasmEnableHotReload>false</WasmEnableHotReload>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
+    </ItemGroup>
+</Project>

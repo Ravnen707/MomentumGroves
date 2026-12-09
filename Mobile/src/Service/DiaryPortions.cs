@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MomentumGroves.Core.Dates;
+using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
@@ -81,7 +84,7 @@ internal static class DiaryPortions
         var entry = new JsonObject
         {
             ["id"] = Guid.NewGuid().ToString("D"),
-            ["date"] = SupabaseNutritionStore.DateKey(date),
+            ["date"] = CalendarDate.ToKey(date),
             ["name"] = "",
             ["type"] = drink ? "drink" : "food",
             ["unit"] = drink ? "ml" : "g",
@@ -427,17 +430,19 @@ internal static class DiaryPortions
     /// <param name="round">Whether to round stored totals.</param>
     private static void PutTotals(JsonObject destination, JsonObject basis, double factor, bool round = true)
     {
-        foreach (var key in NutrientKeys)
+        var nutrients = new Nutrients(Number(basis["kcal"]) ?? 0, Number(basis["protein"]) ?? 0, Number(basis["carbs"]) ?? 0,
+            Number(basis["fat"]) ?? 0, Number(basis["fiber"])).Scale(factor);
+        double?[] values = [nutrients.Kcal, nutrients.Protein, nutrients.Carbs, nutrients.Fat, nutrients.Fiber];
+        for (var index = 0; index < NutrientKeys.Length; index++)
         {
-            var value = Number(basis[key]);
-            if (key == "fiber" && value is null)
+            var key = NutrientKeys[index];
+            if (values[index] is not double scaled)
             {
                 destination[key] = null;
                 continue;
             }
 
-            var scaled = (value ?? 0) * factor;
-            if (!double.IsFinite(scaled) || scaled < 0 || scaled > 1e100)
+            if (!NutrientValue.IsNonNegative(scaled) || scaled > 1e100)
             {
                 throw new DataStoreException("Nutrition values must be finite, nonnegative numbers.");
             }

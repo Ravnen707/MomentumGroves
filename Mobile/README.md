@@ -1,5 +1,7 @@
 # Momentum Groves Mobile
 
+See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects, storage boundaries and publishing dependencies.
+
 The two sections below describe the same app and setup. English comes first, followed by Danish.
 
 De to afsnit nedenfor beskriver den samme app og opsætning. Engelsk kommer først, derefter dansk.
@@ -112,7 +114,7 @@ Clearing app storage or uninstalling can remove unsynced changes. The PC stores 
 
 ### Testing and publishing
 
-Run the portable NUnit examples from the mobile repository with `dotnet test .\tests\MomentumGroves.Mobile.Tests`. See the [testing notes](tests/README.md) for the test structure and ideas to extend it. The steps below exercise standalone mode.
+Run the portable NUnit examples from the monorepo's `Mobile` directory with `dotnet test .\tests\MomentumGroves.Mobile.Tests`. See the [testing notes](tests/README.md) for the test structure and ideas to extend it. The steps below exercise standalone mode.
 
 1. Save a food and change a downloaded exercise weight with the PC offline. Reopen the app and confirm both changes are still saved.
 2. Start the PC web app, choose **Settings → PC Settings → Sync now**, and check that the food appears in the food library and the exercise weight updates in Training.

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using MomentumGroves.Controllers;
 using MomentumGroves.Data;
 using MomentumGroves.Service;
 using MomentumGroves.Tests.Services;
@@ -126,7 +127,7 @@ public sealed class ProgramTests : DatabaseServiceTests
     [TestCase("migrate-training-images")]
     public void EntryPoint_MigrationWithoutArguments_ReturnsUsageError(string command)
     {
-        var entryPoint = typeof(PersonalDatabase).Assembly.EntryPoint!;
+        var entryPoint = typeof(HomeController).Assembly.EntryPoint!;
         System.Environment.ExitCode = 0;
 
         entryPoint.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [new[] { command }], null);
@@ -140,7 +141,7 @@ public sealed class ProgramTests : DatabaseServiceTests
     /// </summary>
     /// <param name="contentRoot">The temporary directory that contains all startup test data.</param>
     /// <param name="connectionString">A test-only connection string used to check the startup guard.</param>
-    private sealed class StartupFactory(string contentRoot, string? connectionString = null) : WebApplicationFactory<PersonalDatabase>
+    private sealed class StartupFactory(string contentRoot, string? connectionString = null) : WebApplicationFactory<HomeController>
     {
         /// <summary>
         /// Sets the environment before the entry point builds the host to suppress browser launch.

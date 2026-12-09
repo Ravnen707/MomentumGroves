@@ -8,7 +8,7 @@ MomentumGroves is a personal project for tracking meals, workouts, and weight ov
 
 MomentumGroves is a personal health tracker for logging meals, workouts, and weight over time.
 
-This repository contains the **ASP.NET Core MVC (.NET 10)** web app, which stores data locally in **SQLite**. The **.NET MAUI Android** companion lives in a separate repository.
+This monorepo contains the **ASP.NET Core MVC (.NET 10)** web app and its **.NET MAUI Android** companion. Web supports local **SQLite** and optional Supabase-backed PostgreSQL. See the [architecture overview](../ARCHITECTURE.md) for shared projects and storage boundaries.
 
 > **Development and AI assistance.** I build and maintain MomentumGroves as a personal learning project. I use OpenAI Codex to draft code scaffolding. I review all code, revise it where needed, and implement functionality myself when the scaffold falls short. The project gives me hands-on practice building features with ASP.NET Core MVC and writing browser automation with Playwright and NUnit.
 
@@ -335,7 +335,7 @@ Do not expose a development sync endpoint or private keys on the public internet
 <details>
 <summary><strong>Android companion and synchronization</strong></summary>
 
-**The Android app is a separate project/repository.** Fork/clone and build it separately if you need mobile food entry and barcode scanning. Its own README should document the Android SDK, MAUI workload, signing, and installation; this web README does not claim to build the mobile app.
+The Android app is a separate project in this monorepo. See the [Mobile README](../Mobile/README.md) for the Android SDK, MAUI workload, signing, and installation.
 
 To connect the two apps on a **trusted private Wi-Fi network**:
 
@@ -750,7 +750,7 @@ Hold udviklingens synkroniseringsendpoint og private nøgler væk fra det offent
 <details>
 <summary><strong>Android-app og synkronisering</strong></summary>
 
-**Android-appen ligger i et separat projekt og repository.** Opret en fork eller klon, og byg mobilappen separat, hvis du vil registrere madvarer fra mobilen eller scanne stregkoder. Se mobilappens egen README for oplysninger om Android SDK, MAUI-workload, signering og installation.
+Android-appen ligger i et separat projekt i dette monorepo. Se [mobilappens README](../Mobile/README.md) for oplysninger om Android SDK, MAUI-workload, signering og installation.
 
 Sådan forbinder du de to apps på et **privat Wi-Fi-netværk, du har tillid til**.
 

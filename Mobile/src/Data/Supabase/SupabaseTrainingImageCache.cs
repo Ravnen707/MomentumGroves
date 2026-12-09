@@ -8,7 +8,7 @@ using MomentumGroves.Mobile.Service.Supabase;
 namespace MomentumGroves.Mobile.Data.Supabase;
 
 internal sealed class SupabaseTrainingImageCache(
-    SupabaseConfiguration configuration, SupabaseSessionService session, HttpClient http, string cacheRoot)
+    SupabaseConfiguration configuration, SupabaseSessionService session, HttpClient http, string cacheRoot) : ITrainingImageCache
 {
     private const string ReferencePrefix = "/TrainingImages/";
     private const string Bucket = "momentum-training-images";
