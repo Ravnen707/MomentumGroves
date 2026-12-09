@@ -1,4 +1,5 @@
-﻿using MomentumGroves.Mobile.DTO.Nutrition;
+﻿using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
 
 namespace MomentumGroves.Mobile.ViewModels;

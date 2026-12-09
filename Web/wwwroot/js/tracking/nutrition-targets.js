@@ -224,6 +224,7 @@ function setupCalculator(test = false) {
     } else {
         showEffectiveDate();
         document.addEventListener('momentum-date-change', showEffectiveDate);
+        form.inert = false;
     }
 }
 
@@ -248,6 +249,7 @@ function renderCalculationTest() {
         toggle.textContent = open ? 'Back to calculator' : openLabel;
     });
     setupCalculator(true);
+    toggle.disabled = false;
 }
 
 

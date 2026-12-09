@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
 

@@ -1,4 +1,4 @@
-namespace MomentumGroves.Mobile.DTO.Nutrition;
+namespace MomentumGroves.Core.Models.Nutrition;
 
 public sealed record Nutrients(double? Kcal, double? Protein, double? Carbs, double? Fat, double? Fiber)
 {

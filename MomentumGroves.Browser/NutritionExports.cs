@@ -2,8 +2,8 @@ using System;
 using System.Linq;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
+using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Core.Nutrition;
-using MomentumGroves.Mobile.DTO.Nutrition;
 
 namespace MomentumGroves.Browser;
 

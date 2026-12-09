@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using MomentumGroves.Core.Models.Nutrition;
 
 namespace MomentumGroves.Mobile.DTO.Nutrition;
 

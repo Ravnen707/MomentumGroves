@@ -1,6 +1,6 @@
+using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Data;
-using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Repositories;
 

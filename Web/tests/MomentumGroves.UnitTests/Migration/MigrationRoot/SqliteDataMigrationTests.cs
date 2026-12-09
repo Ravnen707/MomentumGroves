@@ -1,6 +1,6 @@
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
-using MomentumGroves.Data;
+using MomentumGroves.Controllers;
 using MomentumGroves.Tests.Services;
 
 namespace MomentumGroves.Tests.Migration.MigrationRoot;
@@ -60,7 +60,7 @@ public sealed class SqliteDataMigrationTests : DatabaseServiceTests
     /// <returns>The migration command's exit code.</returns>
     private static int Run(string[] args, IConfiguration configuration)
     {
-        var command = typeof(PersonalDatabase).Assembly.GetType("MomentumGroves.Data.SqliteDataMigration", throwOnError: true)!;
+        var command = typeof(HomeController).Assembly.GetType("MomentumGroves.Data.SqliteDataMigration", throwOnError: true)!;
         var run = command.GetMethod("Run", BindingFlags.Static | BindingFlags.NonPublic)!;
         return (int)run.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [args, configuration], null)!;
     }

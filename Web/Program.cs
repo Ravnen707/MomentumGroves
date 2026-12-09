@@ -16,6 +16,7 @@ if (migrate)
 builder.Services.AddApplicationServices();
 if (builder.Environment.IsEnvironment("Testing"))
 {
+    builder.WebHost.UseStaticWebAssets();
     builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 }
 

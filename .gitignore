@@ -3,6 +3,7 @@
 .vs/
 .vscode/
 *.sln.iml
+*.DotSettings.user
 
 # Build outputs
 [Bb]in/

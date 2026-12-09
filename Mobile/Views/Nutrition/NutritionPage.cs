@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using MomentumGroves.Core.Dates;
+using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service;

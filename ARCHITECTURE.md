@@ -9,7 +9,7 @@
 | `Web` | ASP.NET Core MVC, browser tracking and calculators, SQLite and direct PostgreSQL access, and server-side authorization, initialization and backups. |
 | `Mobile` | .NET MAUI Android UI, authenticated Supabase RPC and storage calls, secure session storage, and local caching, queues and conflict handling. |
 
-Web and Mobile both reference Core and Infrastructure. Web also references the server library. Mobile supplies secure session persistence and an image-cache implementation to the shared Supabase services. Web supplies the server connection settings through its existing service registrations. Each app publishes from its own project file. Existing type namespaces are retained for moved APIs and DTOs so their callers and contract names remain stable.
+Web and Mobile both reference Core and Infrastructure. Web also references the server library. Mobile supplies secure session persistence and an image-cache implementation to the shared Supabase services. Web supplies the server connection settings through its existing service registrations. Each app publishes from its own project file. Shared nutrition models use `MomentumGroves.Core.Models.Nutrition`. Persistence contract names and JSON fields remain stable.
 
 Web retains credentials and connections for its SQLite and PostgreSQL providers. Mobile uses its own authenticated Supabase session and the existing RLS-scoped API surface. Mobile can use its local storage independently and can connect directly to Supabase when configured. The PC food transfer remains optional and keeps its existing authentication and acknowledgement rules.
 
@@ -20,6 +20,8 @@ Web serving previews, the Web library service and Mobile diary edits use shared 
 Training shares Monday-based week boundaries and invariant date keys. Web still owns its completion and history transactions, while Mobile reads and writes through its existing weekly completion RPC. The Mobile desktop test project references Core and continues to link the Mobile source files that can compile without the Android workload.
 
 ## Database access boundaries
+
+The regular Web listener assumes a trusted local deployment and has no application-level login. The dedicated phone-to-PC sync endpoints use HTTPS and a separate shared key. The sync key applies to those endpoints.
 
 The existing Mobile RPCs require an authenticated account claim and use a restricted role subject to RLS. Web cloud mode uses a direct PostgreSQL connection from its server configuration, and Web local mode uses SQLite. The food library shares its food record and mapping across both access paths. The current RPC contract still has gaps relative to Web:
 

@@ -1,4 +1,4 @@
-using MomentumGroves.Mobile.DTO.Nutrition;
+using MomentumGroves.Core.Models.Nutrition;
 
 namespace MomentumGroves.Core.Nutrition;
 

@@ -1,3 +1,3 @@
-namespace MomentumGroves.Mobile.DTO.Nutrition;
+namespace MomentumGroves.Core.Models.Nutrition;
 
 public sealed record NutritionTarget(NutritionProfile Profile, Nutrients Goals);
