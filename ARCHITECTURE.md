@@ -9,9 +9,32 @@
 | `Web` | ASP.NET Core MVC, browser tracking and calculators, SQLite and direct PostgreSQL access, and server-side authorization, initialization and backups. |
 | `Mobile` | .NET MAUI Android UI, authenticated Supabase RPC and storage calls, secure session storage, and local caching, queues and conflict handling. |
 
+## Project dependencies
+
+Arrows point from each project to the projects it references. Web's dashed reference brings in the Browser project's static assets for publishing.
+
+![Project dependency diagram](docs/assets/architecture.svg)
+
 Web and Mobile both reference Core and Infrastructure. Web also references the server library. Mobile supplies secure session persistence and an image-cache implementation to the shared Supabase services. Web supplies the server connection settings through its existing service registrations. Each app publishes from its own project file. Shared nutrition models use `MomentumGroves.Core.Models.Nutrition`. Persistence contract names and JSON fields remain stable.
 
 Web retains credentials and connections for its SQLite and PostgreSQL providers. Mobile uses its own authenticated Supabase session and the existing RLS-scoped API surface. Mobile can use its local storage independently and can connect directly to Supabase when configured. The PC food transfer remains optional and keeps its existing authentication and acknowledgement rules.
+
+## Nutrition calculation
+
+```mermaid
+sequenceDiagram
+    participant JS as Browser form and JavaScript
+    participant WASM as WebAssembly bridge
+    participant Core as Core nutrition calculator
+    participant Mobile as Android screen
+
+    JS->>WASM: Pass normalized form values or saved goals
+    WASM->>Core: Calculate targets or nutrient ranges
+    Core-->>WASM: Return calculation results
+    WASM-->>JS: Return values for display
+    Mobile->>Core: Pass profile or saved targets
+    Core-->>Mobile: Return calculation results
+```
 
 Web and Mobile use the same C# calculator for Mifflin–St Jeor energy, training adjustments, macro goals, the Kevin Hall/Forbes weekly weight-loss estimate and nutrient bands. Web loads the runtime on pages that use its exports. After the initial asset load, input changes and range lookups execute in the browser without an HTTP calculation request. JavaScript still owns form coercion, date selection, display formatting and the BMI gauge. An out-of-range optional body-fat value suppresses the Web estimate, while Mobile continues to reject that input. Saved browser goals retain JavaScript numeric coercion at the interop boundary.
 
@@ -20,6 +43,21 @@ Web serving previews, the Web library service and Mobile diary edits use shared 
 Training shares Monday-based week boundaries and invariant date keys. Web still owns its completion and history transactions, while Mobile reads and writes through its existing weekly completion RPC. The Mobile desktop test project references Core and continues to link the Mobile source files that can compile without the Android workload.
 
 ## Database access boundaries
+
+```mermaid
+flowchart TD
+    Web["Web host"] --> Server["Server repositories"]
+    Server -->|Local mode| SQLite["Local SQLite"]
+    Server -->|Cloud mode · server credentials| Postgres["Supabase PostgreSQL"]
+
+    Mobile["Android app"] -->|Standalone mode| Local["Local files"]
+    Mobile -->|Cloud mode| Infra["Shared Infrastructure"]
+    Infra -->|Signed-in session| RPC["Supabase RPCs · account checks and RLS"]
+    RPC --> Postgres
+    Mobile -->|Pending cloud nutrition changes| Queue["Encrypted, account-scoped queue"]
+    Queue -->|Replay with account and version checks| Infra
+    Mobile -.->|Optional PC sync · HTTPS and shared key| Web
+```
 
 The regular Web listener assumes a trusted local deployment and has no application-level login. The dedicated phone-to-PC sync endpoints use HTTPS and a separate shared key. The sync key applies to those endpoints.
 

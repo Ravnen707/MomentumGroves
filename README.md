@@ -18,6 +18,8 @@ MomentumGroves is a personal project for tracking meals, nutrition, training, an
 
 See the [architecture overview](ARCHITECTURE.md) for project dependencies and data access.
 
+![Project dependency diagram](docs/assets/architecture.svg)
+
 </details>
 
 <details>
@@ -37,5 +39,7 @@ MomentumGroves er et personligt projekt til at registrere måltider, ernæring, 
 - [Infrastructure.Server](MomentumGroves.Infrastructure.Server/README.md) — Datalagring på serveren til webappen, herunder SQLite og direkte PostgreSQL-adgang, transaktioner, migreringer og sikkerhedskopier. Mobile afhænger ikke af dette projekt.
 
 Se [arkitekturoverblikket](ARCHITECTURE.md) for projekternes afhængigheder og dataadgang.
+
+![Diagram over projekternes afhængigheder](docs/assets/architecture.svg)
 
 </details>
