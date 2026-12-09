@@ -22,7 +22,18 @@ export function calculateNutrition(profile) {
         Number(profile.proteinFactor), Number(profile.fatPercent));
     if (!values.length) return null;
     const [bmr, factor, maintenance, kcal, protein, carbs, fat, dailyDeficit, weeklyLoss, fiber] = values;
-    return {bmr, factor, maintenance, kcal, protein, carbs, fat, dailyDeficit, weeklyLoss: Number.isNaN(weeklyLoss) ? null : weeklyLoss, fiber};
+    return {
+        bmr,
+        factor,
+        maintenance,
+        kcal,
+        protein,
+        carbs,
+        fat,
+        dailyDeficit,
+        weeklyLoss: Number.isNaN(weeklyLoss) ? null : weeklyLoss,
+        fiber
+    };
 }
 
 export function calculateNutritionRanges(target) {
@@ -37,7 +48,8 @@ export function calculateNutritionRanges(target) {
 export function scaleNutrition(source, ratio) {
     const amounts = nutrientKeys.map(key => source[key]);
     const scaled = exports.Scale(...amounts.map(Number), Number(ratio));
-    return Object.fromEntries(nutrientKeys.map((key, index) => [key, amounts[index] == null ? null : scaled[index]]));
+    return Object.fromEntries(nutrientKeys.map((key, index) => [key, amounts[index]
+    == null ? null : scaled[index]]));
 }
 
 export function bodyMassIndex(weight, height) {
