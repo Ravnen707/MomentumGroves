@@ -1,16 +1,11 @@
 # Momentum Groves Mobile
 
-See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects, storage boundaries and publishing dependencies.
-
-The two sections below describe the same app and setup. English comes first, followed by Danish.
-
-De to afsnit nedenfor beskriver den samme app og opsætning. Engelsk kommer først, derefter dansk.
-
-[English](#english) · [Dansk](#dansk)
-
----
+<details>
+<summary>English</summary>
 
 ## English
+
+See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects, storage boundaries and publishing dependencies.
 
 - [Overview](#overview)
 - [Requirements and installation](#requirements-and-installation)
@@ -40,7 +35,7 @@ Momentum Groves Mobile is the Android companion to the Momentum Groves web app. 
 - An Android device or emulator running Android 7.0 (API 24) or later. Barcode scanning needs a usable camera.
 - The separate Momentum Groves web project for sync and the full training editor. You can start entering foods before pairing.
 
-Clone or download this repository, open its root directory, and run:
+Clone or download this monorepo, open the `Mobile` directory, and run:
 
 ```powershell
 dotnet --version
@@ -85,7 +80,7 @@ Previously opened dates and library results can be read offline. Manual registra
 
 Open **Pending changes** to see drafts separately from synchronized data. Conflicting changes stay queued for review, and a registration with an uncertain result is checked using its original ID before retry. A resource with a pending change is reserved until that change is synchronized or resolved. An uncached library page or source needs a connection, and editing an existing date's targets or flags offline requires that date's last confirmed snapshot.
 
-The matching web release and the supplemental nutrition synchronization migration in the web repository must be deployed before using server search, date moves or day-flag editing. The mobile app does not run that migration.
+The matching web release and the supplemental nutrition synchronization migration in `Web` must be deployed before using server search, date moves or day-flag editing. The mobile app does not run that migration.
 
 ### Data and privacy
 
@@ -104,11 +99,12 @@ Clearing app storage or uninstalling can remove unsynced changes. The PC stores 
 | --- | --- |
 | [`MomentumGroves.Mobile.csproj`](MomentumGroves.Mobile.csproj) | Android target, MAUI and ZXing dependencies, and asset registration. |
 | [`Views/`](Views/) | Home menu, food entry, barcode scanner, and online and offline training screens. |
-| [`src/Service/`](src/Service/) | Barcode lookup, manual food and training sync, and Supabase authentication. |
-| [`src/Configuration/`](src/Configuration/) | Data provider selection and Supabase settings. |
-| [`src/Data/`](src/Data/) | Store contracts and their local and Supabase implementations. |
+| [`src/Service/`](src/Service/) | Barcode lookup, manual food and training sync, and offline nutrition synchronization. |
+| [`src/Configuration/`](src/Configuration/) | Data provider selection and device preferences. |
+| [`src/Data/`](src/Data/) | Local food storage and training image caching. |
 | [`src/Infrastructure/`](src/Infrastructure/) | Supabase session persistence in MAUI Secure Storage. |
-| [`DTO/`](DTO/) | Food data and transfer models. |
+| [`DTO/`](DTO/) | Mobile nutrition data contracts. |
+| [`MomentumGroves.Infrastructure/`](../MomentumGroves.Infrastructure/README.md) | Shared Supabase sessions, repositories, and persistence models. |
 | [`Platforms/Android/`](Platforms/Android/) | Android entry points, permissions, and launcher icon settings. |
 | [`Resources/`](Resources/) | Logo, launcher assets, and splash screen. |
 
@@ -136,7 +132,14 @@ Keep real sync keys, `.env` files, signing keys, private databases, exports, and
 
 ---
 
+</details>
+
+<details>
+<summary>Dansk</summary>
+
 ## Dansk
+
+Se [monorepoets arkitekturoverblik](../ARCHITECTURE.md) for fælles projekter, grænser for dataadgang og afhængigheder ved publicering.
 
 - [Overblik](#overblik)
 - [Krav og installation](#krav-og-installation)
@@ -155,7 +158,8 @@ Momentum Groves Mobile er Android-appen til Momentum Groves-webappen. Brug den t
 | --- | --- |
 | **Training** | Se downloadede programmer, øvelsesoplysninger og gemte billeder. Redigér vægte i kilogram, og gem dem på telefonen. |
 | **Food** | Tilføj, redigér og slet madvarer, der afventer synkronisering. Scan en stregkode for at udfylde næringsværdier fra Open Food Facts. |
-| **Settings → PC Settings** | Send ventende madvarer og vægtændringer, hent programopdateringer, og se resultatet for hvert område. |
+| **Nutrition** | Beregn daterede ernæringsmål i Supabase-tilstand, og registrer madvarer, opskrifter, portioner og drikkevarer i den fælles maddagbog. |
+| **Settings** | Konfigurer den aktive database og konto, eller åbn **PC Settings** for pc-forbindelse og synkronisering i lokal tilstand. |
 
 ### Krav og installation
 
@@ -164,7 +168,7 @@ Momentum Groves Mobile er Android-appen til Momentum Groves-webappen. Brug den t
 - En Android-enhed eller emulator med Android 7.0 (API 24) eller nyere. Stregkodescanning kræver et fungerende kamera.
 - Det separate Momentum Groves-webprojekt til synkronisering og den fulde programeditor. Du kan begynde at registrere madvarer, før du forbinder de to apps.
 
-Klon eller download dette repository, åbn rodmappen, og kør:
+Klon eller download dette monorepo, åbn mappen `Mobile`, og kør:
 
 ```powershell
 dotnet --version
@@ -191,7 +195,9 @@ Telefonens `localhost` peger på selve telefonen. Hvis webappen kun lytter på p
 
 ### Valgfri Supabase
 
-Standardtilstanden gemmer dine data som lokale JSON-filer og kr?ver ingen Supabase-konto. Under **Settings** kan du se den aktive datakilde. Med Supabase kan du l?se og ?ndre f?lles madvarer og tr?ningsv?gte, mens pc?en er slukket. Programeditoren og manuel pc-synkronisering kr?ver stadig pc?en. [Valgfri billedlagring i Supabase](docs/training-image-storage.md) g?r ?velsesbilleder tilg?ngelige i cloud-tilstand, mens pc?en er slukket. Frida ligger fortsat lokalt p? pc?en. Dine lokale filer og ventende ?ndringer bevares, n?r du skifter tilstand. Se [ops?tningsvejledningen](docs/supabase-setup.md).
+Standardudbyderen **Standalone (local JSON)** virker uden en Supabase-konto. Den gemmer ventende madvarer og downloadede programmer på telefonen og bruger manuel pc-synkronisering, når de to apps er forbundet. Åbn **Settings** for at se den aktive udbyder.
+
+Vælg Supabase for at læse og opdatere det fælles madbibliotek og træningsvægte, mens pc’en er slukket. Den fulde træningseditor og manuel pc-synkronisering kræver stadig pc’en. [Valgfri billedlagring i Supabase](docs/training-image-storage.md) gør øvelsesbilleder tilgængelige i cloud-tilstand, mens pc’en er slukket. Webappen beholder sin lokale Frida-database. Lokale filer og ventende ændringer bevares, når du skifter udbyder. Se [Supabase-opsætningsvejledningen](docs/supabase-setup.md) for trinnene i webappen, dashboardet og mobilappen.
 
 ### Brug af appen
 
@@ -199,7 +205,15 @@ Standardtilstanden gemmer dine data som lokale JSON-filer og kr?ver ingen Supaba
 
 **Madvarer.** Åbn **Add food**, vælg gram eller milliliter, og indtast næringsindhold pr. 100 g eller 100 ml. Kalorier, protein, kulhydrat og fedt er obligatoriske. Kostfibre er valgfrie. Du kan scanne en EAN- eller UPC-stregkode for at udfylde formularen, når Open Food Facts har produktet. Kontrollér værdierne, og gem. Pc’en tilføjer varen til sit madbibliotek og springer en eksisterende vare med samme navn over. Telefonen fjerner først poster, når pc’en har kvitteret for den pågældende gruppe af poster.
 
-**Ernæring.** Under **Nutrition** kan du søge i hele madbiblioteket, flytte en dagbogspost til en anden dato og redigere sygedage og spisedage. Tidligere åbnede datoer kan vises uden forbindelse. Ændringer gemmes krypteret på telefonen og synkroniseres, når appen kører igen med forbindelse. Se **Pending changes** for ikke-synkroniserede ændringer og konflikter.
+**Ernæring.** Når Supabase er slået til, og du er logget ind med den godkendte konto, kan du åbne **Nutrition**. Vælg en dato for at se den fælles maddagbog, dagens indtag og de mål, der gælder for datoen. Åbn **Nutrition calculator** for at beregne eller gemme en profil. Når du gemmer, oprettes eller opdateres målet for den valgte dato, mens tidligere mål bevares. Eksempeltilstanden kører lokalt og kan ikke gemme.
+
+Registrer mad eller drikke manuelt, eller vælg fra madbiblioteket, opskrifterne eller dine gemte portioner. Søgningen finder resultater i hele det valgte bibliotek på Supabase og viser én side ad gangen. Drikkevarer bruger næringsindhold pr. 100 ml. Opskrifts- og portionsposter gemmer portionens næringsindhold, så senere biblioteksændringer ikke ændrer tidligere indtag. Vælg **Move** ved en post for at ændre datoen i én servertransaktion og bevare id, noter og næringsindhold. Brug **Edit day flags** til at ændre Sick Day eller Cheat Day.
+
+Tidligere åbnede datoer og søgeresultater kan vises offline. Du kan sætte en manuel registrering i kø for en ny dato. Ændringer af eksisterende poster, mål og dagsmarkeringer bruger den sidst observerede version eller de sidst observerede værdier. Køen er krypteret, knyttet til det projekt og den konto, du er logget ind med, og bevares ved genstart. Synkronisering kører ved start, ved login og når forbindelsen vender tilbage. Et Android-job synkroniserer også ventende ændringer i baggrunden, når der er netværksforbindelse. Efter tvungen standsning skal du åbne appen igen for at genoptage synkronisering.
+
+Åbn **Pending changes** for at se kladder adskilt fra synkroniserede data. Ændringer med konflikter bliver i køen til gennemgang. Hvis resultatet af en registrering er usikkert, kontrolleres det oprindelige id før et nyt forsøg. En ressource med en ventende ændring er reserveret, indtil ændringen er synkroniseret eller afklaret. En biblioteksside eller kilde, der ikke ligger i cachen, kræver forbindelse. Offline redigering af mål eller markeringer for en eksisterende dato kræver det senest bekræftede øjebliksbillede for datoen.
+
+Den tilsvarende webversion og den supplerende migrering til ernæringssynkronisering skal være installeret, før du bruger serversøgning, flytter poster mellem datoer eller redigerer dagsmarkeringer. Mobilappen kører ikke migreringen.
 
 ### Data og privatliv
 
@@ -210,7 +224,7 @@ Standardtilstanden gemmer dine data som lokale JSON-filer og kr?ver ingen Supaba
 | Downloadede øvelsesbilleder | Android-appens cache. Android kan rydde billederne fra cachen. |
 | Pc-adresse og synkroniseringsnøgle | Adressen ligger i appens indstillinger. Nøglen ligger i MAUI Secure Storage. |
 
-Hvis du rydder appens lager eller afinstallerer den, kan du miste ændringer, der afventer synkronisering. Pc’en gemmer synkroniserede data i sine egne SQLite-databaser. Ved synkronisering sender telefonen nøglen i headeren `X-Momentum-Sync-Key` over HTTPS. Stregkodeopslag sender den scannede produktkode til Open Food Facts over HTTPS. Manuel madregistrering og downloadede træningsprogrammer virker uden denne tjeneste.
+Hvis du rydder appens lager eller afinstallerer den, kan du miste ændringer, der afventer synkronisering. Pc’en gemmer synkroniserede personlige data i SQLite som standard eller i PostgreSQL, når det er konfigureret. I cloud-tilstand læses og skrives personlige data via Supabase, og login-sessionen gemmes i MAUI Secure Storage. Ved synkronisering mellem telefon og pc sender telefonen nøglen i headeren `X-Momentum-Sync-Key` over HTTPS. Stregkodeopslag sender den scannede produktkode til Open Food Facts over HTTPS. Manuel madregistrering og downloadede træningsprogrammer virker uden denne tjeneste.
 
 ### Projektstruktur
 
@@ -218,14 +232,18 @@ Hvis du rydder appens lager eller afinstallerer den, kan du miste ændringer, de
 | --- | --- |
 | [`MomentumGroves.Mobile.csproj`](MomentumGroves.Mobile.csproj) | Android-målplatform, MAUI- og ZXing-afhængigheder samt registrering af grafik. |
 | [`Views/`](Views/) | Startmenu, madregistrering, stregkodescanner og træningssider til online- og offlinebrug. |
-| [`src/Service/`](src/Service/) | Lokal lagring, stregkodeopslag og manuel synkronisering af mad og træning. |
-| [`DTO/`](DTO/) | Datamodeller til madvarer og overførsel. |
+| [`src/Service/`](src/Service/) | Stregkodeopslag, manuel synkronisering af mad og træning samt offline ernæringssynkronisering. |
+| [`src/Configuration/`](src/Configuration/) | Valg af datakilde og enhedsindstillinger. |
+| [`src/Data/`](src/Data/) | Lokal lagring af madvarer og cache til træningsbilleder. |
+| [`src/Infrastructure/`](src/Infrastructure/) | Lagring af Supabase-sessioner i MAUI Secure Storage. |
+| [`DTO/`](DTO/) | Mobilappens datakontrakter til ernæring. |
+| [`MomentumGroves.Infrastructure/`](../MomentumGroves.Infrastructure/README.md) | Fælles Supabase-sessioner, repositories og modeller til datalagring. |
 | [`Platforms/Android/`](Platforms/Android/) | Android-startpunkter, tilladelser og indstillinger for appikonet. |
 | [`Resources/`](Resources/) | Logo, appikonets grafik og startskærm. |
 
 ### Test og publicering
 
-K?r NUnit-eksemplerne med `dotnet test .\tests\MomentumGroves.Mobile.Tests`. Se [testvejledningen](tests/README.md). Trinnene nedenfor tester lokal tilstand.
+Kør de portable NUnit-eksempler fra monorepoets `Mobile`-mappe med `dotnet test .\tests\MomentumGroves.Mobile.Tests`. Se [testvejledningen](tests/README.md) for teststrukturen og idéer til udvidelser. Trinnene nedenfor tester lokal tilstand.
 
 1. Gem en madvare, og ændr vægten for en downloadet øvelse, mens pc’en er offline. Åbn appen igen, og kontrollér, at begge ændringer stadig er gemt.
 2. Start webappen på pc’en, vælg **Settings → PC Settings → Sync now**, og kontrollér, at varen vises i madbiblioteket, og at vægten opdateres under Training.
@@ -244,3 +262,5 @@ Hold ægte synkroniseringsnøgler, `.env`-filer, signeringsnøgler, private data
 | Pc’en afviser nøglen eller melder, at et endpoint mangler. | Kontrollér, at begge apps bruger samme nøgle, og at den opdaterede webapp kører på pc’en. |
 | Training er tom på telefonen. | Kontrollér, at pc’en har gemte programmer, og gennemfør den første **Settings → PC Settings**. |
 | Scanneren kan ikke finde en madvare. | Kontrollér kameratilladelse og internetadgang. Indtast varen manuelt, hvis stregkoden eller næringsværdierne mangler. |
+
+</details>
