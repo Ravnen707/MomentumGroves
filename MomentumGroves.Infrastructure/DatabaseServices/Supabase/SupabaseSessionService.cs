@@ -1,14 +1,17 @@
+using System.Text.Json;
+using MomentumGroves.Infrastructure.Serialization;
 using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
-using MomentumGroves.Mobile.Infrastructure.Supabase;
+using Supabase.Gotrue;
 using Supabase.Gotrue.Exceptions;
+using Supabase.Gotrue.Interfaces;
 using static Supabase.Gotrue.Constants;
 using Supabase.Postgrest.Exceptions;
 
 namespace MomentumGroves.Mobile.Service.Supabase;
 
-internal sealed class SupabaseSessionService(
-    SupabaseConfiguration configuration, SupabaseSessionStorage persistence, HttpClient http)
+public sealed class SupabaseSessionService(
+    SupabaseConfiguration configuration, IGotrueSessionPersistence<Session> persistence, HttpClient http)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private global::Supabase.Client? _client;
@@ -92,6 +95,33 @@ internal sealed class SupabaseSessionService(
             token.ThrowIfCancellationRequested();
             return response.Content ?? throw new DataStoreException("Supabase returned an empty response.");
         }, token, classifyNutritionTransport: true);
+    }
+
+    /// <summary>
+    /// Checks the application status independently from the HTTP status.
+    /// </summary>
+    /// <typeparam name="T">The successful response shape.</typeparam>
+    /// <param name="name">The exposed RPC name.</param>
+    /// <param name="arguments">The named RPC arguments.</param>
+    /// <param name="expected">The required success status.</param>
+    /// <param name="token">Cancels obsolete reads.</param>
+    /// <param name="account">The original account for queued or cached operations.</param>
+    /// <returns>The validated response.</returns>
+    public async Task<T> CallNutritionAsync<T>(string name, object arguments, string expected, CancellationToken token, string? account = null) where T : class
+    {
+        var json = await RpcJsonAsync(name, arguments, token, account).ConfigureAwait(false);
+        using var document = JsonDocument.Parse(json);
+        var status = document.RootElement.GetProperty("status").GetString();
+        if (status == "conflict")
+        {
+            throw new NutritionConflictException();
+        }
+        if (status != expected)
+        {
+            throw new DataStoreException(status == "invalid" ? "Supabase rejected these values. Review the form." :
+                "Supabase returned an unexpected nutrition response.");
+        }
+        return document.RootElement.Deserialize<T>(SupabaseJson.Options) ?? throw new DataStoreException("Supabase returned no nutrition data.");
     }
 
     private async Task<T> UseAsync<T>(Func<global::Supabase.Client, Task<T>> action, CancellationToken token = default, bool classifyNutritionTransport = false)

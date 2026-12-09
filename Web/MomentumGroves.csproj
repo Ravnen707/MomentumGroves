@@ -7,9 +7,10 @@
   </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
-        <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+        <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
+        <ProjectReference Include="..\MomentumGroves.Infrastructure.Server\MomentumGroves.Infrastructure.Server.csproj" />
+        <ProjectReference Include="..\MomentumGroves.Browser\MomentumGroves.Browser.csproj" ReferenceOutputAssembly="false" />
         <PackageReference Include="ExcelDataReader" Version="3.7.0" />
-        <PackageReference Include="Npgsql" Version="11.0.0" />
     </ItemGroup>
     <ItemGroup>
         <_ContentIncludedByDefault Remove="Views\Calculator\Index.cshtml" />

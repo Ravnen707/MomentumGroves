@@ -4,10 +4,6 @@ namespace MomentumGroves.Mobile.Configuration;
 
 public sealed record SupabaseConfiguration(string Url, string Key)
 {
-    internal const string ProjectUrlKey = "data.supabase.url";
-    internal const string PublishableKey = "data.supabase.publishable";
-    internal const string CloudEnabledKey = "data.supabase.enabled";
-
     public override string ToString() => Url;
 
     public static SupabaseConfiguration Parse(string url, string key)

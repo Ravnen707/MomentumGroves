@@ -1,8 +1,9 @@
 using System.Net.Http.Json;
 using System.Net.Security;
 using System.Security.Cryptography;
+using MomentumGroves.Infrastructure.Serialization;
 using MomentumGroves.Mobile.Data.Local;
-using MomentumGroves.Mobile.DTO;
+using FoodSyncDto = MomentumGroves.Models.FoodSyncDto;
 
 namespace MomentumGroves.Mobile.Service;
 
@@ -109,7 +110,7 @@ public sealed class SyncService
             }).ToList();
             using var request = new HttpRequestMessage(HttpMethod.Post, address + "/api/mobile/foods/import")
             {
-                Content = JsonContent.Create(payload)
+                Content = FoodSyncJson.CreateContent(payload)
             };
             request.Headers.Add("X-Momentum-Sync-Key", secret);
             using var response = await client.SendAsync(request, token);

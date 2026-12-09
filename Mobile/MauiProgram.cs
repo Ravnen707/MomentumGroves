@@ -27,9 +27,9 @@ public static class MauiProgram
         builder.UseMauiApp<App>();
         builder.UseBarcodeReader();
         ConfigureInputChrome();
-        var url = Preferences.Default.Get(SupabaseConfiguration.ProjectUrlKey, "");
-        var key = Preferences.Default.Get(SupabaseConfiguration.PublishableKey, "");
-        var cloudEnabled = Preferences.Default.Get(SupabaseConfiguration.CloudEnabledKey, false);
+        var url = Preferences.Default.Get(DataProvider.ProjectUrlKey, "");
+        var key = Preferences.Default.Get(DataProvider.PublishableKey, "");
+        var cloudEnabled = Preferences.Default.Get(DataProvider.CloudEnabledKey, false);
         builder.Services.AddSingleton(new DataProvider(cloudEnabled));
         builder.Services.AddSingleton(Preferences.Default);
         builder.Services.AddSingleton(SecureStorage.Default);
@@ -42,11 +42,13 @@ public static class MauiProgram
                 Timeout = TimeSpan.FromSeconds(15)
             });
             builder.Services.AddSingleton<SupabaseSessionStorage>();
-            builder.Services.AddSingleton<SupabaseSessionService>();
+            builder.Services.AddSingleton(services => new SupabaseSessionService(
+                services.GetRequiredService<SupabaseConfiguration>(), services.GetRequiredService<SupabaseSessionStorage>(),
+                services.GetRequiredService<HttpClient>()));
             builder.Services.AddSingleton<NutritionOfflineStorage>();
             builder.Services.AddSingleton<SupabaseNutritionStore>();
             builder.Services.AddTransient<NutritionPage>();
-            builder.Services.AddSingleton(services => new SupabaseTrainingImageCache(
+            builder.Services.AddSingleton<ITrainingImageCache>(services => new SupabaseTrainingImageCache(
                 services.GetRequiredService<SupabaseConfiguration>(),
                 services.GetRequiredService<SupabaseSessionService>(),
                 services.GetRequiredService<HttpClient>(), FileSystem.CacheDirectory));

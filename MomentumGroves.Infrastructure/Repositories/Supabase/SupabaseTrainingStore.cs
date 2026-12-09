@@ -1,10 +1,11 @@
-using System.Globalization;
+using MomentumGroves.Core.Dates;
+using MomentumGroves.Core.Training;
 using MomentumGroves.Mobile.Service.Supabase;
 using static MomentumGroves.Mobile.DTO.TrainingData;
 
 namespace MomentumGroves.Mobile.Data.Supabase;
 
-internal sealed class SupabaseTrainingStore(SupabaseSessionService session, SupabaseTrainingImageCache? images = null) : ITrainingStore
+public sealed class SupabaseTrainingStore(SupabaseSessionService session, ITrainingImageCache? images = null) : ITrainingStore
 {
     private sealed record WeightOutcome(string Status, decimal? Kg);
 
@@ -39,8 +40,8 @@ internal sealed class SupabaseTrainingStore(SupabaseSessionService session, Supa
     public async Task<WeeklyCompletion> ReadCompletionAsync(DateOnly selectedDate, CancellationToken token)
     {
         var result = await session.RpcAsync<WeeklyCompletion>("mobile_training_completion",
-            new { selected_date = DateKey(selectedDate) }, token).ConfigureAwait(false);
-        if (result.Status != "ok" || result.WeekStart != DateKey(WeekStart(selectedDate)) || result.Programmes is null ||
+            new { selected_date = CalendarDate.ToKey(selectedDate) }, token).ConfigureAwait(false);
+        if (result.Status != "ok" || result.WeekStart != CalendarDate.ToKey(TrainingWeek.Start(selectedDate)) || result.Programmes is null ||
             result.Programmes.Any(programme => programme is null || string.IsNullOrWhiteSpace(programme.ProgrammeId) ||
                 programme.Title is null || programme.Completed is null))
         {
@@ -60,9 +61,9 @@ internal sealed class SupabaseTrainingStore(SupabaseSessionService session, Supa
     public async Task<CompletionSave> SaveCompletionAsync(string programmeId, DateOnly selectedDate, bool completed)
     {
         var result = await session.RpcAsync<CompletionSave>("mobile_save_training_completion",
-            new { programme_id = programmeId, selected_date = DateKey(selectedDate), completed }).ConfigureAwait(false);
+            new { programme_id = programmeId, selected_date = CalendarDate.ToKey(selectedDate), completed }).ConfigureAwait(false);
         if (result.Status == "missing" || (result.Status == "saved" && result.ProgrammeId == programmeId &&
-            result.WeekStart == DateKey(WeekStart(selectedDate)) && result.Completed == completed))
+            result.WeekStart == CalendarDate.ToKey(TrainingWeek.Start(selectedDate)) && result.Completed == completed))
         {
             return result;
         }
@@ -70,23 +71,4 @@ internal sealed class SupabaseTrainingStore(SupabaseSessionService session, Supa
         throw new DataStoreException("Supabase did not confirm the programme completion change.");
     }
 
-    /// <summary>
-    /// Finds the Monday of the selected calendar week.
-    /// </summary>
-    /// <param name="date">A local calendar date.</param>
-    /// <returns>The Monday of that week.</returns>
-    public static DateOnly WeekStart(DateOnly date)
-    {
-        return date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
-    }
-
-    /// <summary>
-    /// Formats a calendar date for the completion RPC contract.
-    /// </summary>
-    /// <param name="date">The date to transmit.</param>
-    /// <returns>The ISO calendar date.</returns>
-    private static string DateKey(DateOnly date)
-    {
-        return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    }
 }

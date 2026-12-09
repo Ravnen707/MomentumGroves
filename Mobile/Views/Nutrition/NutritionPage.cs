@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using MomentumGroves.Core.Dates;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service;
@@ -122,7 +123,7 @@ internal sealed class NutritionPage : ContentPage
         {
             window.Resumed += WindowResumed;
         }
-        if (!_returningFromChild || _model.Day?.Date != SupabaseNutritionStore.DateKey(Date) || _observedSyncRevision != _store.SyncRevision)
+        if (!_returningFromChild || _model.Day?.Date != CalendarDate.ToKey(Date) || _observedSyncRevision != _store.SyncRevision)
         {
             await LoadAsync();
         }
@@ -184,7 +185,7 @@ internal sealed class NutritionPage : ContentPage
         }
 
         var date = Date;
-        var key = SupabaseNutritionStore.DateKey(date);
+        var key = CalendarDate.ToKey(date);
         if (_read is { IsCancellationRequested: false } && _loadingDate == date)
         {
             return;
@@ -254,7 +255,7 @@ internal sealed class NutritionPage : ContentPage
     /// <param name="day">The refreshed diary.</param>
     private void ApplyDay(DiaryDay day)
     {
-        if (day.Date != SupabaseNutritionStore.DateKey(Date))
+        if (day.Date != CalendarDate.ToKey(Date))
         {
             return;
         }
@@ -614,7 +615,7 @@ internal sealed class NutritionPage : ContentPage
     /// <returns>The confirmation and update task.</returns>
     private async Task EditFlagsAsync()
     {
-        if (_mutating || _read is not null || _model.Day is not { } day || day.Date != SupabaseNutritionStore.DateKey(Date))
+        if (_mutating || _read is not null || _model.Day is not { } day || day.Date != CalendarDate.ToKey(Date))
         {
             return;
         }

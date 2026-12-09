@@ -10,7 +10,7 @@ namespace MomentumGroves.Repositories;
 /// Persists application state and coordinates atomic training updates.
 /// </summary>
 /// <param name="database">The personal database for this application instance.</param>
-internal sealed class MomentumDataRepository(PersonalDatabase database)
+public sealed class MomentumDataRepository(PersonalDatabase database)
 {
     internal const string TrainingKey = "sunhed.training-programs.v3";
     internal const string LegacyTrainingKey = "sunhed.training-programs.v2";
@@ -24,7 +24,7 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
     /// </summary>
     /// <param name="token">The token used to cancel the read.</param>
     /// <returns>The stored completion and history maps.</returns>
-    internal async Task<TrainingCompletionSnapshot> ReadTrainingCompletionAsync(CancellationToken token)
+    public async Task<TrainingCompletionSnapshot> ReadTrainingCompletionAsync(CancellationToken token)
     {
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
         await connection.OpenAsync(token);
@@ -37,7 +37,7 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
     /// <param name="apply">Applies the completion rules to the stored documents and reports whether they changed.</param>
     /// <param name="token">The token used to cancel the database operation.</param>
     /// <returns>The completion and history maps after the operation.</returns>
-    internal async Task<TrainingCompletionSnapshot> UpdateTrainingCompletionAsync(
+    public async Task<TrainingCompletionSnapshot> UpdateTrainingCompletionAsync(
         Func<JsonNode?, JsonNode?, TrainingCompletionSnapshot, bool> apply, CancellationToken token)
     {
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
@@ -96,7 +96,7 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
     /// </summary>
     /// <param name="cancellationToken">The token used to cancel the storage operation.</param>
     /// <returns>The stored values keyed by application data key.</returns>
-    internal async Task<Dictionary<string, JsonElement>> ReadAllAsync(CancellationToken cancellationToken)
+    public async Task<Dictionary<string, JsonElement>> ReadAllAsync(CancellationToken cancellationToken)
     {
         var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
@@ -119,7 +119,7 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
     /// <param name="value">The JSON document to store.</param>
     /// <param name="cancellationToken">The token used to cancel the storage operation.</param>
     /// <returns>A task that completes after the value is written.</returns>
-    internal async Task SaveAsync(string key, JsonElement value, CancellationToken cancellationToken)
+    public async Task SaveAsync(string key, JsonElement value, CancellationToken cancellationToken)
     {
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
         await connection.OpenAsync(cancellationToken);
@@ -132,7 +132,7 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
     /// <param name="changes">The original and replacement documents keyed by state key.</param>
     /// <param name="token">The token used to cancel the transaction.</param>
     /// <returns>True when the changes commit, or false if a document changed.</returns>
-    internal async Task<bool> CompareAndSaveAsync(Dictionary<string, NutritionStateChange> changes, CancellationToken token)
+    public async Task<bool> CompareAndSaveAsync(Dictionary<string, NutritionStateChange> changes, CancellationToken token)
     {
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
         await connection.OpenAsync(token);
@@ -196,7 +196,7 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
     /// <param name="values">The submitted documents keyed by application data key.</param>
     /// <param name="cancellationToken">The token used to cancel the storage operation.</param>
     /// <returns>The number of values inserted.</returns>
-    internal async Task<int> ImportMissingAsync(Dictionary<string, JsonElement> values,
+    public async Task<int> ImportMissingAsync(Dictionary<string, JsonElement> values,
         CancellationToken cancellationToken)
     {
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
@@ -225,7 +225,7 @@ internal sealed class MomentumDataRepository(PersonalDatabase database)
     /// </summary>
     /// <param name="token">The token used to cancel the database read.</param>
     /// <returns>The stored training JSON, or null if neither document exists.</returns>
-    internal async Task<string?> ReadCurrentTrainingJsonAsync(CancellationToken token)
+    public async Task<string?> ReadCurrentTrainingJsonAsync(CancellationToken token)
     {
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
         await connection.OpenAsync(token);

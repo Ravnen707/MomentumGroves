@@ -1,4 +1,6 @@
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Data;
+using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Repositories;
 
@@ -129,11 +131,6 @@ public sealed class FoodLibraryService
         {
             var (id, name, weight, createdUtc, items) = recipe;
 
-            /// <summary>
-            /// Calculates the known total for one nutrient across the recipe ingredients.
-            /// </summary>
-            /// <param name="selector">The function that selects one nutrient amount per ingredient.</param>
-            /// <returns>The sum of known amounts for the nutrient, or null when all amounts are unknown.</returns>
             double? Total(Func<RecipeIngredientDetail, double?> selector)
             {
                 return items.Any(x => selector(x).HasValue)
@@ -200,7 +197,7 @@ public sealed class FoodLibraryService
     private static bool HasValidFoodNutrition(SaveLibraryFood food)
     {
         return !string.IsNullOrWhiteSpace(food.Name) && food.Name.Length <= 200 &&
-            new[] { food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber ?? 0 }.All(x => double.IsFinite(x) && x >= 0);
+            new[] { food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber ?? 0 }.All(NutrientValue.IsNonNegative);
     }
 
     /// <summary>
@@ -285,9 +282,9 @@ public sealed class FoodLibraryService
             throw new ArgumentException("The selected source must have a valid weight in grams.");
         }
 
-        var ratio = serving.Weight / referenceWeight;
-        var result = new ServingNutrition(serving.Name.Trim(), serving.Weight, kcal * ratio, protein * ratio,
-            carbs * ratio, fat * ratio, fiber * ratio);
+        var nutrients = new Nutrients(kcal, protein, carbs, fat, fiber).Scale(serving.Weight / referenceWeight);
+        var result = new ServingNutrition(serving.Name.Trim(), serving.Weight, nutrients.Kcal!.Value, nutrients.Protein!.Value,
+            nutrients.Carbs!.Value, nutrients.Fat!.Value, nutrients.Fiber);
         if (!double.IsFinite(result.Kcal) || !double.IsFinite(result.Protein) || !double.IsFinite(result.Carbs) ||
             !double.IsFinite(result.Fat) || result.Fiber is double fibre && !double.IsFinite(fibre))
         {

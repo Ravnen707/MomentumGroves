@@ -1,22 +1,23 @@
-using System.Buffers.Binary;
+using MomentumGroves.Infrastructure.Mapping;
 using MomentumGroves.Mobile.DTO;
 using MomentumGroves.Mobile.Service.Supabase;
+using MomentumGroves.Models;
 
 namespace MomentumGroves.Mobile.Data.Supabase;
 
-internal sealed class SupabaseFoodStore(SupabaseSessionService session) : IFoodStore
+public sealed class SupabaseFoodStore(SupabaseSessionService session) : IFoodStore
 {
     public async Task<List<FoodDto>> GetFoodsAsync(CancellationToken token = default)
     {
         var foods = new List<FoodDto>();
         long? cursor = null;
-        List<CloudFood> page;
+        List<LibraryFood> page;
         do
         {
-            page = await session.RpcAsync<List<CloudFood>>("mobile_foods", new { after_id = cursor }, token).ConfigureAwait(false);
+            page = await session.RpcAsync<List<LibraryFood>>("mobile_foods", new { after_id = cursor }, token).ConfigureAwait(false);
             foreach (var item in page)
             {
-                foods.Add(ToFood(item));
+                foods.Add(LibraryFoodMapping.ToDeviceFood(item));
                 cursor = item.Id;
             }
         } while (page.Count == 100);
@@ -40,9 +41,9 @@ internal sealed class SupabaseFoodStore(SupabaseSessionService session) : IFoodS
 
         try
         {
-            var page = await session.RpcAsync<List<CloudFood>>("mobile_foods",
+            var page = await session.RpcAsync<List<LibraryFood>>("mobile_foods",
                 new { after_id = id - 1 }).ConfigureAwait(false);
-            return page.FirstOrDefault(item => item.Id == id) is { } saved ? ToFood(saved) : null;
+            return page.FirstOrDefault(item => item.Id == id) is { } saved ? LibraryFoodMapping.ToDeviceFood(saved) : null;
         }
         catch (Exception exception) when (exception is DataStoreException or System.Text.Json.JsonException)
         {
@@ -71,20 +72,5 @@ internal sealed class SupabaseFoodStore(SupabaseSessionService session) : IFoodS
         });
     }
 
-    private static FoodDto ToFood(CloudFood item)
-    {
-        Span<byte> id = stackalloc byte[16];
-        id.Clear();
-        BinaryPrimitives.WriteInt64LittleEndian(id, item.Id);
-        return new()
-        {
-            Id = new Guid(id), CloudId = item.Id, CloudVersion = item.Version,
-            Name = item.Name, Unit = item.Unit, Kcal = item.Kcal, Protein = item.Protein,
-            Carbs = item.Carbs, Fat = item.Fat, Fiber = item.Fiber
-        };
-    }
-
     private sealed record Mutation(string Status, long? Id);
-    private sealed record CloudFood(long Id, string Version, string Name, string Unit, double Kcal,
-        double Protein, double Carbs, double Fat, double? Fiber);
 }

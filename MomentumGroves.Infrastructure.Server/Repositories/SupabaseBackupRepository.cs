@@ -7,7 +7,7 @@ namespace MomentumGroves.Repositories;
 /// <summary>
 /// Copies the personal PostgreSQL tables into an independent SQLite backup.
 /// </summary>
-internal sealed class SupabaseBackupRepository
+public sealed class SupabaseBackupRepository
 {
     private static readonly string[] Tables =
         ["appstate", "customfoods", "recipes", "recipeingredients", "manualrecipeingredients", "mobilefoodimports", "servings"];
@@ -54,7 +54,7 @@ internal sealed class SupabaseBackupRepository
     /// <param name="path">The path of the new temporary SQLite database.</param>
     /// <param name="token">The token used to cancel the copy and verification.</param>
     /// <returns>A task that completes after the verified database has been closed.</returns>
-    internal static async Task WriteSnapshotAsync(NpgsqlConnection source, string path, CancellationToken token)
+    public static async Task WriteSnapshotAsync(NpgsqlConnection source, string path, CancellationToken token)
     {
         await source.OpenAsync(token);
         await using var snapshot = await source.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);

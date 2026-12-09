@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Extensions.Hosting;
 using MomentumGroves.Data;
 using MomentumGroves.Models;
 
@@ -13,7 +14,7 @@ public sealed class MobileFoodSyncRepository
     /// Initializes food import persistence with the supplied storage configuration.
     /// </summary>
     /// <param name="environment">The environment that supplies the application content root.</param>
-    public MobileFoodSyncRepository(IWebHostEnvironment environment)
+    public MobileFoodSyncRepository(IHostEnvironment environment)
         : this(PersonalDatabase.Local(environment))
     {
     }

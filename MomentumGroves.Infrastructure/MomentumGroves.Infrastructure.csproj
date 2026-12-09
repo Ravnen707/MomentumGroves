@@ -4,4 +4,8 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
     </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
+        <PackageReference Include="Supabase" Version="8.14.0" />
+    </ItemGroup>
 </Project>

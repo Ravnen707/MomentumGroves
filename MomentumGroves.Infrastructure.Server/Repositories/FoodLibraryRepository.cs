@@ -1,7 +1,9 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using MomentumGroves.Data;
+using MomentumGroves.Infrastructure.Mapping;
 using MomentumGroves.Models;
 
 namespace MomentumGroves.Repositories;
@@ -11,7 +13,7 @@ namespace MomentumGroves.Repositories;
 /// </summary>
 /// <param name="database">The configured personal database.</param>
 /// <param name="logger">The logger for food library storage failures.</param>
-internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger logger)
+public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger logger)
 {
     /// <summary>
     /// Opens a connection to the library database.
@@ -25,28 +27,13 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     private string FoodVersionExpression => database.MobileDataApiEnabled ? "md5(to_jsonb(f)::text)" : "NULL";
 
     /// <summary>
-    /// Maps a database row to a library food.
-    /// </summary>
-    /// <param name="reader">The reader positioned at the input value or row.</param>
-    /// <returns>The food and its version mapped from the current row.</returns>
-    private static LibraryFood ReadFood(DbDataReader reader)
-    {
-        var fiber = reader.IsDBNull(7) ? (double?)null : reader.GetDouble(7);
-        var version = reader.IsDBNull(8) ? null : reader.GetString(8);
-        return new LibraryFood(Id: reader.GetInt64(0), Name: reader.GetString(1),
-            Unit: reader.GetString(2), Kcal: reader.GetDouble(3),
-            Protein: reader.GetDouble(4), Carbs: reader.GetDouble(5),
-            Fat: reader.GetDouble(6), Fiber: fiber, Version: version);
-    }
-
-    /// <summary>
     /// Finds saved foods by name.
     /// </summary>
     /// <param name="query">The name fragment to search for.</param>
     /// <param name="id">The optional exact food identifier.</param>
     /// <param name="gramsOnly">Whether to include only foods measured in grams.</param>
     /// <returns>The matching saved foods in name order.</returns>
-    internal List<LibraryFood> Foods(string? query = null, long? id = null, bool gramsOnly = false)
+    public List<LibraryFood> Foods(string? query = null, long? id = null, bool gramsOnly = false)
     {
         try
         {
@@ -63,7 +50,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
             var result = new List<LibraryFood>();
             while (reader.Read())
             {
-                result.Add(ReadFood(reader));
+                result.Add(LibraryFoodMapping.Read(reader));
             }
 
             return result;
@@ -82,7 +69,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// <param name="page">The requested one-based page number.</param>
     /// <param name="pageSize">The requested number of items per page.</param>
     /// <returns>The matching foods and the total number of matches.</returns>
-    internal (List<LibraryFood> Items, int Total) PagedFoods(string? query, int page, int pageSize)
+    public (List<LibraryFood> Items, int Total) PagedFoods(string? query, int page, int pageSize)
     {
         try
         {
@@ -105,7 +92,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
             var items = new List<LibraryFood>();
             while (reader.Read())
             {
-                items.Add(ReadFood(reader));
+                items.Add(LibraryFoodMapping.Read(reader));
             }
 
             return (items, total);
@@ -124,7 +111,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// <param name="food">The submitted food and nutrition values.</param>
     /// <param name="version">The revision submitted by the client.</param>
     /// <returns>The ID of the inserted or updated food.</returns>
-    internal long SaveFood(long? id, SaveLibraryFood food, string? version = null)
+    public long SaveFood(long? id, SaveLibraryFood food, string? version = null)
     {
         try
         {
@@ -201,7 +188,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// </summary>
     /// <param name="id">The identifier of the existing item.</param>
     /// <param name="version">The revision submitted by the client.</param>
-    internal void DeleteFood(long id, string? version = null)
+    public void DeleteFood(long id, string? version = null)
     {
         try
         {
@@ -268,7 +255,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// <param name="offset">The number of newest recipes to skip, or null to retain name order.</param>
     /// <param name="limit">The maximum number of recipes to load.</param>
     /// <returns>The stored recipes and their ingredient amounts.</returns>
-    internal List<StoredRecipe> Recipes(long? id = null, long? offset = null, int limit = int.MaxValue)
+    public List<StoredRecipe> Recipes(long? id = null, long? offset = null, int limit = int.MaxValue)
     {
         try
         {
@@ -309,7 +296,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
                 var recipeId = reader.GetInt64(0);
                 if (!recipes.ContainsKey(recipeId))
                 {
-                    var weight = reader.IsDBNull(2) ? (double?)null : reader.GetDouble(2);
+                    var weight = reader.GetNullableDouble(2);
                     var createdUtc = DateTimeOffset.Parse(reader.GetString(12),
                         CultureInfo.InvariantCulture);
                     recipes[recipeId] = (reader.GetString(1), weight, createdUtc, new());
@@ -317,7 +304,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
 
                 if (!reader.IsDBNull(4))
                 {
-                    var fiber = reader.IsDBNull(11) ? (double?)null : reader.GetDouble(11);
+                    var fiber = reader.GetNullableDouble(11);
                     recipes[recipeId].Items.Add(new RecipeIngredientDetail(
                         FoodId: reader.IsDBNull(3) ? null : reader.GetInt64(3), Name: reader.GetString(4),
                         Unit: reader.GetString(5), Amount: reader.GetDouble(6),
@@ -342,7 +329,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// <param name="id">The identifier of the existing item.</param>
     /// <param name="recipe">The submitted recipe details and ingredients.</param>
     /// <returns>The ID of the inserted or updated recipe.</returns>
-    internal long SaveRecipe(long? id, SaveRecipe recipe)
+    public long SaveRecipe(long? id, SaveRecipe recipe)
     {
         try
         {
@@ -438,7 +425,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// Deletes a recipe and its ingredients.
     /// </summary>
     /// <param name="id">The identifier of the existing item.</param>
-    internal void DeleteRecipe(long id)
+    public void DeleteRecipe(long id)
     {
         try
         {
@@ -461,7 +448,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// <param name="query">The optional name fragment.</param>
     /// <param name="id">The optional exact serving identifier.</param>
     /// <returns>Matching definitions ordered by name.</returns>
-    internal List<LibraryServing> Servings(string? query = null, long? id = null)
+    public List<LibraryServing> Servings(string? query = null, long? id = null)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
@@ -497,7 +484,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// <param name="id">The existing identifier, or null for a new serving.</param>
     /// <param name="serving">The validated definition to store.</param>
     /// <returns>The saved serving identifier.</returns>
-    internal long SaveServing(long? id, SaveServing serving)
+    public long SaveServing(long? id, SaveServing serving)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
@@ -527,7 +514,7 @@ internal sealed class FoodLibraryRepository(PersonalDatabase database, ILogger l
     /// Removes a serving definition from the library.
     /// </summary>
     /// <param name="id">The serving identifier.</param>
-    internal void DeleteServing(long id)
+    public void DeleteServing(long id)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();

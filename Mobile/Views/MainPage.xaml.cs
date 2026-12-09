@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Local;
@@ -243,12 +244,14 @@ public partial class MainPage : ContentPage
     /// <summary>
     /// Validates a nonnegative numeric field.
     /// </summary>
+    /// <param name="value">The text entered in the nutrition field.</param>
+    /// <param name="number">The parsed value when the text is numeric.</param>
     /// <returns>True when the field is valid.</returns>
     private static bool TryNumber(string? value, out double number)
     {
         var normalized = (value ?? string.Empty).Trim().Replace(',', '.');
         return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out number) &&
-               double.IsFinite(number) && number >= 0;
+               NutrientValue.IsNonNegative(number);
     }
 
     /// <summary>

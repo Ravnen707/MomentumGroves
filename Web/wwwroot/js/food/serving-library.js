@@ -1,4 +1,5 @@
 import {parseDecimal} from '../core/utils.js';
+import {initializeNutritionRuntime} from '../tracking/nutrition-runtime.js';
 import {nutritionSummary} from './ingredient-row.js?v=diary-units';
 import {
     debounceSearch, deleteServing, libraryRequest, resultButton, saveServing, scaleNutrition, searchServings, servingNutrition
@@ -15,6 +16,12 @@ const preview = document.querySelector('#serving-editor-preview');
 const message = document.querySelector('#serving-editor-message');
 const saveButton = form.querySelector('[type="submit"]');
 const input = name => form.elements.namedItem(name);
+try {
+    await initializeNutritionRuntime();
+} catch (error) {
+    status.textContent = 'Could not load serving calculations. ' + error.message;
+    throw error;
+}
 let editingId;
 let selected;
 let editorGeneration = 0;

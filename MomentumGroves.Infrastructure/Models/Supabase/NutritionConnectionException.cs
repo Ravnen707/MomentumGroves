@@ -1,6 +1,6 @@
 ﻿namespace MomentumGroves.Mobile.Data;
 
-internal sealed class NutritionConnectionException : Exception
+public sealed class NutritionConnectionException : Exception
 {
     /// <summary>
     /// Indicates that the shared service could not confirm a nutrition request.

@@ -1,5 +1,7 @@
 # Momentum Groves Mobile
 
+See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects, storage boundaries and publishing dependencies.
+
 The two sections below describe the same app and setup. English comes first, followed by Danish.
 
 De to afsnit nedenfor beskriver den samme app og opsætning. Engelsk kommer først, derefter dansk.

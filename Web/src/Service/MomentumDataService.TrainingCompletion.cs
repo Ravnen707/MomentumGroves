@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using MomentumGroves.Core.Dates;
+using MomentumGroves.Core.Training;
 using MomentumGroves.Models;
 
 namespace MomentumGroves.Service;
@@ -35,12 +37,11 @@ public sealed partial class MomentumDataService
             throw new ArgumentException("A programme, date and completion state are required.");
         }
 
-        var dateText = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var daysSinceMonday = ((int)date.DayOfWeek + 6) % 7;
-        var monday = date.AddDays(-daysSinceMonday);
+        var dateText = CalendarDate.ToKey(date);
+        var monday = TrainingWeek.Start(date);
         var sunday = DateOnly.FromDayNumber(Math.Min(monday.DayNumber + 6, DateOnly.MaxValue.DayNumber));
-        var start = monday.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var end = sunday.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var start = CalendarDate.ToKey(monday);
+        var end = CalendarDate.ToKey(sunday);
 
         return _repository.UpdateTrainingCompletionAsync((current, legacy, snapshot) =>
         {

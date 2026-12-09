@@ -2,19 +2,12 @@ using System.Text.Json.Nodes;
 
 namespace MomentumGroves.Mobile.DTO.Nutrition;
 
-internal sealed record NutritionProfile(double Weight, double TargetWeight, double Height, int Age, string Sex,
-    bool IncludeBmi, bool IncludeTraining, int TrainingDays, double Deficit, double? BodyFatPercent, double ProteinFactor, double FatPercent);
 
-internal sealed record Nutrients(double? Kcal, double? Protein, double? Carbs, double? Fat, double? Fiber);
 
-internal sealed record NutritionTarget(NutritionProfile Profile, Nutrients Goals);
 
 internal sealed record NutritionSettings(string Status, string Date, JsonObject Profile, NutritionTarget? Target, string? EffectiveDate, string Version, bool IsCached = false);
 
-internal sealed record NutritionCalculation(NutritionTarget Target, double Bmr, double Maintenance, double? WeeklyLoss,
-    double? Bmi, string? BmiCategory, IReadOnlyList<double> MacroShares);
 
-internal sealed record NutrientBand(string Name, double? Actual, double? Target, double? Low, double? Good, double? High, string? Assessment);
 
 internal sealed record LibraryPage<T>(string Status, List<T> Items, long? NextAfterId);
 

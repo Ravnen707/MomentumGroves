@@ -8,7 +8,7 @@ MomentumGroves is a personal project for tracking meals, workouts, and weight ov
 
 MomentumGroves is a personal health tracker for logging meals, workouts, and weight over time.
 
-This repository contains the **ASP.NET Core MVC (.NET 10)** web app, which stores data locally in **SQLite**. The **.NET MAUI Android** companion lives in a separate repository.
+This monorepo contains the **ASP.NET Core MVC (.NET 10)** web app and its **.NET MAUI Android** companion. Web supports local **SQLite** and optional Supabase-backed PostgreSQL. See the [architecture overview](../ARCHITECTURE.md) for shared projects and storage boundaries.
 
 > **Development and AI assistance.** I build and maintain MomentumGroves as a personal learning project. I use OpenAI Codex to draft code scaffolding. I review all code, revise it where needed, and implement functionality myself when the scaffold falls short. The project gives me hands-on practice building features with ASP.NET Core MVC and writing browser automation with Playwright and NUnit.
 

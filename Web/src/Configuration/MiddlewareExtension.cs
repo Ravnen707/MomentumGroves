@@ -77,6 +77,7 @@ internal static class MiddlewareExtension
             await context.Response.WriteAsJsonAsync(new
                 { message = "Create the local databases in Momentum Groves setup first." });
         });
+        app.MapStaticAssets();
         app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
     }
 }

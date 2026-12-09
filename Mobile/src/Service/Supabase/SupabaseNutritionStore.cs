@@ -1,8 +1,9 @@
+using MomentumGroves.Infrastructure.Serialization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MomentumGroves.Core.Dates;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 
@@ -10,7 +11,7 @@ namespace MomentumGroves.Mobile.Service.Supabase;
 
 internal sealed partial class SupabaseNutritionStore
 {
-    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions Json = SupabaseJson.Options;
     private readonly SupabaseSessionService _session;
 
     /// <summary>
@@ -56,7 +57,7 @@ internal sealed partial class SupabaseNutritionStore
     public Task<NutritionSettings> SaveSettingsAsync(DateOnly date, NutritionProfile profile, string version)
     {
         return WriteAsync<NutritionSettings>("mobile_save_nutrition_settings", "settings", date, "Save targets",
-            new() { ["selected_date"] = DateKey(date), ["profile"] = JsonSerializer.SerializeToNode(profile, Json), ["expected_version"] = version }, "saved");
+            new() { ["selected_date"] = CalendarDate.ToKey(date), ["profile"] = JsonSerializer.SerializeToNode(profile, Json), ["expected_version"] = version }, "saved");
     }
 
     /// <summary>
@@ -71,7 +72,7 @@ internal sealed partial class SupabaseNutritionStore
         var result = await WriteAsync<DiaryMutation>("mobile_save_food_diary_entry", $"entry:{entry["id"]}", date,
             $"Save {entry["name"]}", new()
             {
-                ["selected_date"] = DateKey(date), ["entry"] = entry.DeepClone(), ["expected_version"] = version
+                ["selected_date"] = CalendarDate.ToKey(date), ["entry"] = entry.DeepClone(), ["expected_version"] = version
             }, "saved").ConfigureAwait(false);
         return new(result.Entry ?? throw new DataStoreException("Supabase did not return the saved entry."),
             result.Version ?? throw new DataStoreException("Supabase did not return the entry version."));
@@ -88,7 +89,7 @@ internal sealed partial class SupabaseNutritionStore
         await WriteAsync<JsonObject>("mobile_delete_food_diary_entry", $"entry:{entry.Entry["id"]}", date,
             $"Delete {entry.Entry["name"]}", new()
             {
-                ["selected_date"] = DateKey(date), ["entry_id"] = entry.Entry["id"]?.ToString(), ["expected_version"] = entry.Version
+                ["selected_date"] = CalendarDate.ToKey(date), ["entry_id"] = entry.Entry["id"]?.ToString(), ["expected_version"] = entry.Version
             }, "deleted").ConfigureAwait(false);
     }
 
@@ -107,9 +108,9 @@ internal sealed partial class SupabaseNutritionStore
         }
 
         var result = await WriteAsync<DiaryMutation>("mobile_move_food_diary_entry", $"entry:{entry.Entry["id"]}", date,
-            $"Move {entry.Entry["name"]} to {DateKey(destination)}", new()
+            $"Move {entry.Entry["name"]} to {CalendarDate.ToKey(destination)}", new()
             {
-                ["source_date"] = DateKey(date), ["destination_date"] = DateKey(destination),
+                ["source_date"] = CalendarDate.ToKey(date), ["destination_date"] = CalendarDate.ToKey(destination),
                 ["entry_id"] = entry.Entry["id"]?.ToString(), ["expected_version"] = entry.Version
             }, "moved").ConfigureAwait(false);
         return new(result.Entry ?? throw new DataStoreException("Supabase did not return the moved entry."),
@@ -126,10 +127,10 @@ internal sealed partial class SupabaseNutritionStore
     /// <returns>The server-confirmed flag values.</returns>
     public Task<NutritionDayFlags> SaveFlagsAsync(DateOnly date, DiaryDay day, bool sick, bool cheat)
     {
-        return WriteAsync<NutritionDayFlags>("mobile_save_nutrition_day_flags", $"flags:{DateKey(date)}", date,
+        return WriteAsync<NutritionDayFlags>("mobile_save_nutrition_day_flags", $"flags:{CalendarDate.ToKey(date)}", date,
             $"Day flags: Sick Day {(sick ? "on" : "off")}, Cheat Day {(cheat ? "on" : "off")}", new()
             {
-                ["selected_date"] = DateKey(date), ["sick_day"] = sick, ["cheat_day"] = cheat,
+                ["selected_date"] = CalendarDate.ToKey(date), ["sick_day"] = sick, ["cheat_day"] = cheat,
                 ["expected_sick_day"] = day.SickDay, ["expected_cheat_day"] = day.CheatDay
             }, "saved");
     }
@@ -146,7 +147,7 @@ internal sealed partial class SupabaseNutritionStore
     {
         var queryHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(query)));
         return ReadWithCacheAsync($"search-{kind}-{queryHash}-{cursor ?? 0}.json",
-            account => CallAsync<LibraryPage<NutritionSearchHit>>("mobile_search_nutrition_library",
+            account => _session.CallNutritionAsync<LibraryPage<NutritionSearchHit>>("mobile_search_nutrition_library",
                 new { library = kind.ToString().ToLowerInvariant(), search_text = query, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account),
             token);
     }
@@ -162,7 +163,7 @@ internal sealed partial class SupabaseNutritionStore
         return ReadWithCacheAsync($"foods-{cursor ?? 0}.json", async account =>
         {
             var json = await _session.RpcJsonAsync("mobile_foods", new { after_id = cursor }, token, account).ConfigureAwait(false);
-            return Deserialize<List<NutritionFood>>(json);
+            return SupabaseJson.ReadNutrition<List<NutritionFood>>(json);
         }, token);
     }
 
@@ -176,7 +177,7 @@ internal sealed partial class SupabaseNutritionStore
     public Task<LibraryPage<NutritionRecipe>> ReadRecipesAsync(long? id, long? cursor, CancellationToken token)
     {
         return ReadWithCacheAsync($"recipes-{id}-{cursor ?? 0}.json",
-            account => CallAsync<LibraryPage<NutritionRecipe>>("mobile_recipes",
+            account => _session.CallNutritionAsync<LibraryPage<NutritionRecipe>>("mobile_recipes",
                 new { recipe_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token);
     }
 
@@ -190,76 +191,7 @@ internal sealed partial class SupabaseNutritionStore
     public Task<LibraryPage<NutritionServing>> ReadServingsAsync(long? id, long? cursor, CancellationToken token)
     {
         return ReadWithCacheAsync($"servings-{id}-{cursor ?? 0}.json",
-            account => CallAsync<LibraryPage<NutritionServing>>("mobile_servings",
+            account => _session.CallNutritionAsync<LibraryPage<NutritionServing>>("mobile_servings",
                 new { serving_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token);
-    }
-
-    /// <summary>
-    /// Formats a calendar date without a time or offset.
-    /// </summary>
-    /// <param name="date">The selected date.</param>
-    /// <returns>The database date key.</returns>
-    internal static string DateKey(DateOnly date)
-    {
-        return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>
-    /// Checks the application status independently from the HTTP status.
-    /// </summary>
-    /// <typeparam name="T">The successful response shape.</typeparam>
-    /// <param name="name">The exposed RPC name.</param>
-    /// <param name="arguments">The named RPC arguments.</param>
-    /// <param name="expected">The required success status.</param>
-    /// <param name="token">Cancels obsolete reads.</param>
-    /// <param name="account">The original account for queued or cached operations.</param>
-    /// <returns>The validated response.</returns>
-    private async Task<T> CallAsync<T>(string name, object arguments, string expected, CancellationToken token, string? account = null) where T : class
-    {
-        var json = await _session.RpcJsonAsync(name, arguments, token, account).ConfigureAwait(false);
-        using var document = JsonDocument.Parse(json);
-        var status = document.RootElement.GetProperty("status").GetString();
-        if (status == "conflict")
-        {
-            throw new NutritionConflictException();
-        }
-        if (status != expected)
-        {
-            throw new DataStoreException(status == "invalid" ? "Supabase rejected these values. Review the form." :
-                "Supabase returned an unexpected nutrition response.");
-        }
-        return document.RootElement.Deserialize<T>(Json) ?? throw new DataStoreException("Supabase returned no nutrition data.");
-    }
-
-    /// <summary>
-    /// Decodes a JSON response using the web contract's property names.
-    /// </summary>
-    /// <typeparam name="T">The response shape.</typeparam>
-    /// <param name="json">The returned JSON.</param>
-    /// <returns>The decoded document.</returns>
-    private static T Deserialize<T>(string json) where T : class
-    {
-        return JsonSerializer.Deserialize<T>(json, Json) ?? throw new DataStoreException("Supabase returned no nutrition data.");
-    }
-
-    /// <summary>
-    /// Converts JSON to plain CLR values understood by the Supabase SDK serializer.
-    /// </summary>
-    /// <param name="value">The value whose JSON types must be preserved.</param>
-    /// <returns>A serializer-independent RPC value.</returns>
-    private static object? ToRpcValue(JsonElement value)
-    {
-        return value.ValueKind switch
-        {
-            JsonValueKind.Object => value.EnumerateObject().ToDictionary(item => item.Name, item => ToRpcValue(item.Value)),
-            JsonValueKind.Array => value.EnumerateArray().Select(ToRpcValue).ToArray(),
-            JsonValueKind.Number when value.TryGetInt64(out var integer) => integer,
-            JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
-            JsonValueKind.Number => value.GetDouble(),
-            JsonValueKind.String => value.GetString(),
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            _ => null
-        };
     }
 }

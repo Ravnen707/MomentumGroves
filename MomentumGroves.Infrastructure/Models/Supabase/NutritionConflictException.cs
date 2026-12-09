@@ -1,6 +1,6 @@
-﻿namespace MomentumGroves.Mobile.Data;
+namespace MomentumGroves.Mobile.Data;
 
-internal sealed class NutritionConflictException : Exception
+public sealed class NutritionConflictException : Exception
 {
     /// <summary>
     /// Signals that the server rejected an obsolete nutrition version.

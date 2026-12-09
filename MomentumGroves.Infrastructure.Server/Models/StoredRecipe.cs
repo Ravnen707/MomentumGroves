@@ -1,6 +1,6 @@
 namespace MomentumGroves.Models;
 
-internal sealed record StoredRecipe(
+public sealed record StoredRecipe(
     long Id,
     string Name,
     double? FinishedWeight,
