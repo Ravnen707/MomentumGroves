@@ -11,11 +11,12 @@ public static class NutritionCalculator
     /// <returns>The targets, energy statistics and macro shares.</returns>
     public static NutritionCalculation Calculate(NutritionProfile profile)
     {
-        if (!InRange(profile.Weight, 20, 500) || !InRange(profile.TargetWeight, 20, 500) ||
-            !InRange(profile.Height, 100, 250) ||
+        if (!InRange(profile.Weight, 20, 500) || !InRange(profile.TargetWeight, 20,
+                500) || !InRange(profile.Height, 100, 250) ||
             profile.Age is < 18 or > 110 || profile.Sex is not ("male" or "female") ||
             profile.TrainingDays is < 0 or > 7 ||
-            !double.IsFinite(profile.Deficit) || profile.Deficit < 0 || !InRange(profile.ProteinFactor, 0.8, 2.5) ||
+            !double.IsFinite(profile.Deficit) || profile.Deficit < 0 ||
+            !InRange(profile.ProteinFactor, 0.8, 2.5) ||
             !InRange(profile.FatPercent, 15, 45) ||
             profile.BodyFatPercent is double bodyFat && !InRange(bodyFat, 0.1, 99.9))
         {
@@ -50,7 +51,8 @@ public static class NutritionCalculator
         var total = macroEnergy.Sum();
         double? bmi = profile.IncludeBmi ? BodyMassIndex(profile.Weight, profile.Height) : null;
         double? loss = null;
-        if (profile.BodyFatPercent is double percent && InRange(percent, .1, 99.9) && goals.Kcal is double kcal)
+        if (profile.BodyFatPercent is double percent && InRange(percent, .1, 99.9)
+                                                     && goals.Kcal is double kcal)
         {
             var fatMass = profile.Weight * percent / 100;
             var fatShare = fatMass / (fatMass + 10.4);
@@ -124,7 +126,8 @@ public static class NutritionCalculator
     /// <param name="paused">Whether assessment is paused for a sick day.</param>
     /// <param name="assessFiber">Whether fibre tracking is active and the diary is complete.</param>
     /// <returns>The five metric bands with optional assessments.</returns>
-    public static IReadOnlyList<NutrientBand> BandsForGoals(double? targetWeight, Nutrients? goals, Nutrients? actual = null,
+    public static IReadOnlyList<NutrientBand> BandsForGoals(double? targetWeight, Nutrients? goals,
+        Nutrients? actual = null,
         bool paused = false, bool assessFiber = true)
     {
         var energy = goals?.Kcal;
@@ -139,11 +142,19 @@ public static class NutritionCalculator
         return
         [
             Band("Calories", actual?.Kcal, energy, .05, paused),
-            Band("Protein", actual?.Protein, protein, .10, paused, energy * .10 / 4, energy * .20 / 4, proteinFloor),
-            Band("Carbohydrates", actual?.Carbs, goals?.Carbs, .10, paused, energy * .45 / 4, energy * .60 / 4),
-            Band("Fat", actual?.Fat, goals?.Fat, .10, paused, energy * .25 / 9, energy * .40 / 9),
+            
+            Band("Protein", actual?.Protein, protein, .10, paused, energy * .10 / 4,
+                energy * .20 / 4, proteinFloor),
+            
+            Band("Carbohydrates", actual?.Carbs, goals?.Carbs, .10, paused,
+                energy * .45 / 4, energy * .60 / 4),
+            
+            Band("Fat", actual?.Fat, goals?.Fat, .10, paused, energy * .25 / 9,
+                energy * .40 / 9),
+            
             new("Fibre", actual?.Fiber, fiber, fiberFloor, null, null,
-                paused || !assessFiber || actual?.Fiber is not double intake || fiberFloor is not double floor ? null :
+                paused || !assessFiber || actual?.Fiber is not double intake ||
+                fiberFloor is not double floor ? null :
                 intake < floor ? "Low" : "In range")
         ];
     }
