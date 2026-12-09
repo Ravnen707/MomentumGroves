@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="552" viewBox="0 0 900 552"
+     role="img" aria-labelledby="title description">
+  <title id="title">MomentumGroves project dependencies</title>
+  <desc id="description">Web references Infrastructure.Server, Infrastructure, and Core, and publishes Browser static assets. Mobile references Infrastructure and Core. Infrastructure.Server references Infrastructure. Infrastructure and Browser reference Core.</desc>
+  <style>
+    .canvas { fill: #f8fafc; stroke: #cbd5e1; }
+    .box { fill: #fff; stroke: #94a3b8; }
+    .accent { fill: #e8f0fa; stroke: #7793b4; }
+    .label { fill: #17283e; font: 600 19px system-ui, sans-serif; text-anchor: middle; }
+    .subtitle, .asset-label { fill: #415671; font: 15px system-ui, sans-serif; text-anchor: middle; }
+    .edge { fill: none; stroke: #61758d; stroke-width: 1.8; stroke-linecap: round; }
+    .arrow { fill: #61758d; }
+    .assets { stroke-dasharray: 6 5; }
+    @media (prefers-color-scheme: dark) {
+      .canvas { fill: #111923; stroke: #405168; }
+      .box { fill: #1d2a3a; stroke: #71849e; }
+      .accent { fill: #243a54; stroke: #7897bd; }
+      .label { fill: #eef4fc; }
+      .subtitle, .asset-label { fill: #c0cfe2; }
+      .edge { stroke: #9cacc1; }
+      .arrow { fill: #9cacc1; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="arrow" d="M 0 0 L 10 5 L 0 10 Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="898" height="550" rx="20"/>
+
+  <g class="edge" marker-end="url(#arrow)">
+    <!-- Application references. -->
+    <path d="M 320 110 V 256 Q 320 266 330 266 H 409 Q 419 266 419 276 V 298"/>
+    <path d="M 200 110 V 462 Q 200 472 210 472 H 350"/>
+    <path d="M 572 110 V 136 Q 572 146 562 146 H 510 Q 500 146 500 156 V 176"/>
+    <path d="M 620 110 V 258 Q 620 268 610 268 H 520 Q 510 268 510 278 V 298"/>
+    <path d="M 640 110 V 446 Q 640 456 630 456 H 550"/>
+    <path class="assets" d="M 707 110 V 201 Q 707 211 717 211 H 740 Q 750 211 750 221 V 298"/>
+    <!-- Library references. -->
+    <path d="M 450 246 V 298"/>
+    <path d="M 450 368 V 440"/>
+    <path d="M 750 368 V 480 Q 750 490 740 490 H 550"/>
+  </g>
+  <text class="asset-label" x="797" y="216">Static assets</text>
+
+  <g id="mobile">
+    <rect class="box accent" x="150" y="40" width="200" height="70" rx="12"/>
+    <text class="label" x="250" y="70">Mobile</text>
+    <text class="subtitle" x="250" y="91">.NET MAUI</text>
+  </g>
+  <g id="web">
+    <rect class="box accent" x="550" y="40" width="200" height="70" rx="12"/>
+    <text class="label" x="650" y="70">Web</text>
+    <text class="subtitle" x="650" y="91">ASP.NET Core MVC</text>
+  </g>
+  <g id="server">
+    <rect class="box" x="350" y="176" width="200" height="70" rx="12"/>
+    <text class="label" x="450" y="217">Infrastructure.Server</text>
+  </g>
+  <g id="infrastructure">
+    <rect class="box" x="350" y="298" width="200" height="70" rx="12"/>
+    <text class="label" x="450" y="339">Infrastructure</text>
+  </g>
+  <g id="browser">
+    <rect class="box" x="650" y="298" width="200" height="70" rx="12"/>
+    <text class="label" x="750" y="328">Browser</text>
+    <text class="subtitle" x="750" y="349">WebAssembly</text>
+  </g>
+  <g id="core">
+    <rect class="box accent" x="350" y="440" width="200" height="70" rx="12"/>
+    <text class="label" x="450" y="481">Core</text>
+  </g>
+</svg>
