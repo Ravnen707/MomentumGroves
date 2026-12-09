@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="650" viewBox="0 0 900 650"
+     role="img" aria-labelledby="title description">
+  <title id="title">MomentumGroves database access</title>
+  <desc id="description">Web uses server repositories to reach local SQLite or connect directly to Supabase PostgreSQL with server credentials. Android uses local files in standalone mode. In cloud mode, shared Infrastructure uses the signed-in session to call Supabase RPCs with account checks and row-level security. Encrypted pending nutrition changes replay through Infrastructure with account and version checks. Optional PC sync uses HTTPS and a shared key.</desc>
+  <style>
+    .canvas { fill: #f8fafc; stroke: #cbd5e1; }
+    .box { fill: #fff; stroke: #94a3b8; }
+    .accent { fill: #e8f0fa; stroke: #7793b4; }
+    .label { fill: #17283e; font: 600 19px system-ui, sans-serif; text-anchor: middle; }
+    .subtitle, .edge-label { fill: #415671; font: 15px system-ui, sans-serif; text-anchor: middle; }
+    .edge { fill: none; stroke: #61758d; stroke-width: 1.8; stroke-linecap: round; }
+    .arrow { fill: #61758d; }
+    .optional { stroke-dasharray: 6 5; }
+    @media (prefers-color-scheme: dark) {
+      .canvas { fill: #111923; stroke: #405168; }
+      .box { fill: #1d2a3a; stroke: #71849e; }
+      .accent { fill: #243a54; stroke: #7897bd; }
+      .label { fill: #eef4fc; }
+      .subtitle, .edge-label { fill: #c0cfe2; }
+      .edge { stroke: #9cacc1; }
+      .arrow { fill: #9cacc1; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="arrow" d="M 0 0 L 10 5 L 0 10 Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="898" height="648" rx="20"/>
+
+  <g class="edge" marker-end="url(#arrow)">
+    <!-- Web data access. -->
+    <path d="M 155 108 V 192"/>
+    <path d="M 155 254 V 428"/>
+    <path d="M 260 223 H 268 Q 278 223 278 233 V 568 Q 278 578 288 578 H 325"/>
+    <!-- Mobile data access and synchronization. -->
+    <path class="optional" d="M 545 77 H 260"/>
+    <path d="M 570 108 V 135 Q 570 145 560 145 H 410 Q 400 145 400 155 V 192"/>
+    <path d="M 635 108 V 279 Q 635 289 625 289 H 575 Q 565 289 565 299 V 316"/>
+    <path d="M 740 108 V 192"/>
+    <path d="M 750 254 V 337 Q 750 347 740 347 H 675"/>
+    <path d="M 565 378 V 428"/>
+    <path d="M 565 490 V 520 Q 565 530 555 530 H 440 Q 430 530 430 540 V 547"/>
+  </g>
+
+  <text class="edge-label" x="403" y="63">Optional PC sync</text>
+  <text class="edge-label" x="403" y="100">HTTPS and shared key</text>
+  <text class="edge-label" x="477" y="134">Standalone mode</text>
+  <text class="edge-label" x="584" y="235">Cloud mode</text>
+  <text class="edge-label" x="797" y="138">Pending cloud</text>
+  <text class="edge-label" x="797" y="158">nutrition changes</text>
+  <text class="edge-label" x="815" y="299">Replay with</text>
+  <text class="edge-label" x="815" y="320">account and</text>
+  <text class="edge-label" x="815" y="341">version checks</text>
+  <text class="edge-label" x="100" y="345">Local mode</text>
+  <text class="edge-label" x="343" y="357">Web cloud mode</text>
+  <text class="edge-label" x="354" y="378">Server credentials</text>
+  <text class="edge-label" x="648" y="408">Signed-in session</text>
+
+  <rect class="box accent" x="50" y="46" width="210" height="62" rx="12"/>
+  <text class="label" x="155" y="84">Web host</text>
+
+  <rect class="box accent" x="545" y="46" width="210" height="62" rx="12"/>
+  <text class="label" x="650" y="84">Android app</text>
+
+  <rect class="box" x="50" y="192" width="210" height="62" rx="12"/>
+  <text class="label" x="155" y="230">Server repositories</text>
+
+  <rect class="box" x="295" y="192" width="210" height="62" rx="12"/>
+  <text class="label" x="400" y="230">Local files</text>
+
+  <rect class="box" x="645" y="192" width="210" height="62" rx="12"/>
+  <text class="label" x="750" y="219">Encrypted queue</text>
+  <text class="subtitle" x="750" y="240">Scoped to the account</text>
+
+  <rect class="box" x="455" y="316" width="220" height="62" rx="12"/>
+  <text class="label" x="565" y="354">Shared Infrastructure</text>
+
+  <rect class="box" x="50" y="428" width="210" height="62" rx="12"/>
+  <text class="label" x="155" y="466">Local SQLite</text>
+
+  <rect class="box" x="455" y="428" width="220" height="62" rx="12"/>
+  <text class="label" x="565" y="455">Supabase RPCs</text>
+  <text class="subtitle" x="565" y="476">Account checks and RLS</text>
+
+  <rect class="box accent" x="325" y="547" width="210" height="62" rx="12"/>
+  <text class="label" x="430" y="585">Supabase PostgreSQL</text>
+</svg>
