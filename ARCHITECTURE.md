@@ -21,20 +21,7 @@ Web retains credentials and connections for its SQLite and PostgreSQL providers.
 
 ## Nutrition calculation
 
-```mermaid
-sequenceDiagram
-    participant JS as Browser form and JavaScript
-    participant WASM as WebAssembly bridge
-    participant Core as Core nutrition calculator
-    participant Mobile as Android screen
-
-    JS->>WASM: Pass normalized form values or saved goals
-    WASM->>Core: Calculate targets or nutrient ranges
-    Core-->>WASM: Return calculation results
-    WASM-->>JS: Return values for display
-    Mobile->>Core: Pass profile or saved targets
-    Core-->>Mobile: Return calculation results
-```
+![Nutrition calculation sequence in SVG](docs/assets/nutrition-calculation.svg)
 
 Web and Mobile use the same C# calculator for Mifflin–St Jeor energy, training adjustments, macro goals, the Kevin Hall/Forbes weekly weight-loss estimate and nutrient bands. Web loads the runtime on pages that use its exports. After the initial asset load, input changes and range lookups execute in the browser without an HTTP calculation request. JavaScript still owns form coercion, date selection, display formatting and the BMI gauge. An out-of-range optional body-fat value suppresses the Web estimate, while Mobile continues to reject that input. Saved browser goals retain JavaScript numeric coercion at the interop boundary.
 
@@ -44,20 +31,7 @@ Training shares Monday-based week boundaries and invariant date keys. Web still 
 
 ## Database access boundaries
 
-```mermaid
-flowchart TD
-    Web["Web host"] --> Server["Server repositories"]
-    Server -->|Local mode| SQLite["Local SQLite"]
-    Server -->|Cloud mode · server credentials| Postgres["Supabase PostgreSQL"]
-
-    Mobile["Android app"] -->|Standalone mode| Local["Local files"]
-    Mobile -->|Cloud mode| Infra["Shared Infrastructure"]
-    Infra -->|Signed-in session| RPC["Supabase RPCs · account checks and RLS"]
-    RPC --> Postgres
-    Mobile -->|Pending cloud nutrition changes| Queue["Encrypted, account-scoped queue"]
-    Queue -->|Replay with account and version checks| Infra
-    Mobile -.->|Optional PC sync · HTTPS and shared key| Web
-```
+![Database access diagram](docs/assets/database-access.svg)
 
 The regular Web listener assumes a trusted local deployment and has no application-level login. The dedicated phone-to-PC sync endpoints use HTTPS and a separate shared key. The sync key applies to those endpoints.
 

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="468" viewBox="0 0 900 468"
+     role="img" aria-labelledby="title description">
+  <title id="title">Nutrition calculation flow</title>
+  <desc id="description">Browser JavaScript sends normalized inputs or saved goals to the WebAssembly bridge. The bridge calls the shared Core calculator and passes results back to JavaScript for display. Android sends a profile or saved targets directly to Core and receives the results.</desc>
+  <style>
+    .canvas { fill: #f8fafc; stroke: #cbd5e1; }
+    .box { fill: #fff; stroke: #94a3b8; }
+    .accent { fill: #e8f0fa; stroke: #7793b4; }
+    .label { fill: #17283e; font: 600 19px system-ui, sans-serif; text-anchor: middle; }
+    .message { fill: #415671; font: 15px system-ui, sans-serif; text-anchor: middle; }
+    .lifeline { fill: none; stroke: #a9b8cb; stroke-width: 1.4; stroke-dasharray: 4 5; }
+    .edge { fill: none; stroke: #61758d; stroke-width: 1.8; }
+    .reply { stroke-dasharray: 6 5; }
+    .arrow { fill: #61758d; }
+    @media (prefers-color-scheme: dark) {
+      .canvas { fill: #111923; stroke: #405168; }
+      .box { fill: #1d2a3a; stroke: #71849e; }
+      .accent { fill: #243a54; stroke: #7897bd; }
+      .label { fill: #eef4fc; }
+      .message { fill: #c0cfe2; }
+      .lifeline { stroke: #64748b; }
+      .edge { stroke: #9cacc1; }
+      .arrow { fill: #9cacc1; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="arrow" d="M 0 0 L 10 5 L 0 10 Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="898" height="466" rx="20"/>
+
+  <path class="lifeline" d="M 120 90 V 424 M 340 90 V 424 M 560 90 V 424 M 780 90 V 424"/>
+
+  <rect class="box" x="22" y="30" width="196" height="60" rx="12"/>
+  <text class="label" x="120" y="58">Browser form</text>
+  <text class="message" x="120" y="78">JavaScript</text>
+
+  <rect class="box" x="242" y="30" width="196" height="60" rx="12"/>
+  <text class="label" x="340" y="58">WebAssembly</text>
+  <text class="message" x="340" y="78">Browser bridge</text>
+
+  <rect class="box accent" x="462" y="30" width="196" height="60" rx="12"/>
+  <text class="label" x="560" y="58">Core</text>
+  <text class="message" x="560" y="78">Nutrition calculator</text>
+
+  <rect class="box" x="682" y="30" width="196" height="60" rx="12"/>
+  <text class="label" x="780" y="67">Android screen</text>
+
+  <g class="edge" marker-end="url(#arrow)">
+    <path d="M 120 146 H 340"/>
+    <path d="M 340 198 H 560"/>
+    <path class="reply" d="M 560 250 H 340"/>
+    <path class="reply" d="M 340 302 H 120"/>
+    <path d="M 780 360 H 560"/>
+    <path class="reply" d="M 560 412 H 780"/>
+  </g>
+  <g class="message">
+    <text x="230" y="134">Normalized inputs or saved goals</text>
+    <text x="450" y="186">Calculate targets or ranges</text>
+    <text x="450" y="238">Calculation results</text>
+    <text x="230" y="290">Values for display</text>
+    <text x="670" y="348">Profile or saved targets</text>
+    <text x="670" y="400">Calculation results</text>
+  </g>
+</svg>
