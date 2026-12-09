@@ -1,10 +1,9 @@
 # MomentumGroves
 
----
-
-MomentumGroves is a personal project for tracking meals, workouts, and weight over time. Open the English README for the story behind it, its features, and the programming languages, frameworks, and tools I use. You’ll also find what I’m learning, how to get started, and what’s planned next.
 <details>
 <summary><strong>English README</strong></summary>
+
+MomentumGroves is a personal project for tracking meals, workouts, and weight over time. Open the English README for the story behind it, its features, and the programming languages, frameworks, and tools I use. You’ll also find what I’m learning, how to get started, and what’s planned next.
 
 MomentumGroves is a personal health tracker for logging meals, workouts, and weight over time.
 
@@ -162,10 +161,10 @@ These instructions are for a **new fork/clone**, not for overwriting an existing
 1. Install the **.NET 10 SDK** (not just the runtime).
 2. Install your preferred .NET 10-compatible IDE or code editor.
 3. Install **Git** if you intend to fork and clone.
-4. Fork the web repository on GitHub, then clone your fork to a local folder.
+4. Fork the monorepo on GitHub, then clone your fork to a local folder.
 5. Open `MomentumGroves.sln` in your IDE, or open the project root in your code editor.
 
-The installed SDK must support `net10.0`. This web repository does **not** require the MAUI/Android workload.
+The installed SDK must support `net10.0`. Building the Web project does **not** require the MAUI/Android workload.
 
 ### Step 2 — Create local configuration
 
@@ -263,7 +262,7 @@ A nonblank connection string sends application state, training, custom foods, re
 
 By default, keep `momentum_groves` out of the Data API's exposed schemas. PostgreSQL initialization enables Row Level Security and revokes schema and table access from standard API roles. The web app connects directly as the schema owner.
 
-To enable the optional mobile Data API, set `MobileDataApi__Enabled=true` on the **web host** and restart it before applying the reviewed SQL from the mobile repository's `docs/supabase-setup.md` guide. The setting allows web startup to coexist with the mobile grants. The SQL installation and dashboard exposure are manual. Keep the existing verified TLS settings. The mobile app uses its project URL, publishable key and user sign-in.
+To enable the optional mobile Data API, set `MobileDataApi__Enabled=true` on the **web host** and restart it before applying the reviewed SQL from the [Mobile Supabase setup guide](../Mobile/docs/supabase-setup.md). The setting allows web startup to coexist with the mobile grants. The SQL installation and dashboard exposure are manual. Keep the existing verified TLS settings. The mobile app uses its project URL, publishable key and user sign-in.
 
 For recipe, serving, Food Diary and calculator synchronization, follow the web rollout and Supabase SQL Editor steps in the [mobile nutrition integration specification](docs/mobile-nutrition-integration.md).
 
@@ -271,9 +270,9 @@ For synchronization of the dashboard's weekly programme checkboxes, see the [mob
 
 #### Exercise pictures in Supabase mode
 
-Create the private bucket and owner read policy described in the mobile repository's `docs/training-image-storage.md`. Set `TrainingImages__SupabaseUrl` and `TrainingImages__ServerKey` on the web host and restart it. The training editor on localhost uploads images to the private bucket in PostgreSQL mode. Keep the secret key on the web host. If Supabase Storage is unavailable, the picture picker reports that it could not load pictures and lets you retry.
+Create the private bucket and owner read policy described in the [Mobile training image guide](../Mobile/docs/training-image-storage.md). Set `TrainingImages__SupabaseUrl` and `TrainingImages__ServerKey` on the web host and restart it. The training editor on localhost uploads images to the private bucket in PostgreSQL mode. Keep the secret key on the web host. If Supabase Storage is unavailable, the picture picker reports that it could not load pictures and lets you retry.
 
-To inspect existing local pictures before copying them, run from the web repository:
+To inspect existing local pictures before copying them, run from the `Web` directory:
 
 ```powershell
 $env:DOTNET_ENVIRONMENT = 'Development' # Use this when settings are in .NET User Secrets.
@@ -461,17 +460,165 @@ You can also select the unit test project in your IDE's test runner.
 
 </details>
 
+<details>
+<summary><strong>Showcase</strong></summary>
+
+A look at the MomentumGroves web application and its main features.
+
+### Dashboard
+
+Daily overview, training programmes, seven-day nutrition balance and meals for the selected date.
+
+<p>
+<img width="1890" alt="Dashboard daily overview and training programmes" src="https://github.com/user-attachments/assets/d3aada51-f3fa-4d8c-bed6-48d3e77d1357" /><br>
+<img width="1885" alt="Dashboard seven day nutrition balance and overview" src="https://github.com/user-attachments/assets/d77de3d3-468d-4037-bd92-e9024d4cc79e" /><br>
+<img width="1885" alt="Dashboard meals for the selected date" src="https://github.com/user-attachments/assets/86114ee8-ed51-4d53-95d6-e00320ba3c07" />
+</p>
+
+### Dashboard controls and details
+
+Date selection, nutrition ranges, nutrient filters and recent meals.
+
+<p>
+<img width="339" alt="Dashboard date picker" src="https://github.com/user-attachments/assets/94271d7b-8ab2-4dc0-9ae5-6c69d80c8908" /><br>
+<img width="1002" alt="Dashboard daily nutrition ranges" src="https://github.com/user-attachments/assets/7d0ef784-8dfb-4c1d-b3a3-5bd99982f81a" /><br>
+<img width="249" alt="Dashboard nutrition balance nutrient selection" src="https://github.com/user-attachments/assets/69725147-bc11-4bf9-9fe9-db3ad98bf273" /><br>
+<img width="285" alt="Dashboard seven day overview nutrient selection" src="https://github.com/user-attachments/assets/d4828aea-dc3f-4b2c-a7cd-0b97fbf2a902" /><br>
+<img width="1003" alt="Dashboard recent meals dialog" src="https://github.com/user-attachments/assets/d86c57ec-a9f4-48db-ba49-0886d8944380" />
+</p>
+
+### Food Diary
+
+Daily nutrition, drinks, meals and previous entries. Use **Selected date** to choose which day to view or log.
+
+<p>
+<img width="1887" alt="Food diary daily nutrition drinks and meals" src="https://github.com/user-attachments/assets/8d271d85-a376-42f9-b1b2-485d93bed110" /><br>
+<img width="1890" alt="Food diary entries and previous meals" src="https://github.com/user-attachments/assets/2b75261c-ab24-485a-98c8-2a0b4cc23ad9" />
+</p>
+
+### Sick Day and Cheat Day
+
+Alternative day modes and their visual indicators.
+
+<p>
+<img width="1552" alt="Food diary sick day mode" src="https://github.com/user-attachments/assets/2df471b1-8c35-4e88-9ad1-8c528a614fff" /><br>
+<img width="1555" alt="Food diary cheat day mode" src="https://github.com/user-attachments/assets/9a9209de-0a40-40cd-bd38-41a7e06c4401" />
+</p>
+
+### Adding drinks
+
+Drink search and manual nutrition entry.
+
+<p>
+<img width="718" alt="Food diary add drink" src="https://github.com/user-attachments/assets/21ca6063-4ff6-4be2-82b6-18a8aedbf7f5" /><br>
+<img width="685" alt="Food diary manual drink entry" src="https://github.com/user-attachments/assets/0d0ff0d7-e9f2-41ee-a9cf-ad0d4673e2fe" />
+</p>
+
+### Creating a meal
+
+Create a meal, search Frida or saved recipes, adjust quantities and review before saving.
+
+<p>
+<img width="759" alt="Food diary create meal" src="https://github.com/user-attachments/assets/9658eba5-3791-4146-9304-ddadad2c409b" /><br>
+<img width="762" alt="Food diary search dtu frida" src="https://github.com/user-attachments/assets/0bd9ce10-40c1-48db-a493-b7673045bc9a" /><br>
+<img width="746" alt="Food diary search saved recipes" src="https://github.com/user-attachments/assets/34816edd-0561-48f8-9da4-3d5668ca6820" /><br>
+<img width="737" alt="Food diary adjust selected food or recipe amount" src="https://github.com/user-attachments/assets/b2d3785f-d138-4ab9-b11c-decf3a93e6fa" /><br>
+<img width="738" alt="Food diary review meal before saving" src="https://github.com/user-attachments/assets/f8d3b3ed-6347-41ec-85d0-d8c56d7d6478" />
+</p>
+
+### Editing and copying meals
+
+Edit an existing entry or copy a previous meal.
+
+<p>
+<img width="720" alt="Food diary edit entry" src="https://github.com/user-attachments/assets/d7cdf9ff-012b-44b2-9b29-97d1cdbffaf4" /><br>
+<img width="712" alt="Food diary copy a previous meal" src="https://github.com/user-attachments/assets/01e29df1-022e-4f4b-8a9e-b6de742aa09e" />
+</p>
+
+### Training
+
+Training programmes, exercise picture selection and training progress.
+
+<p>
+<img width="1886" alt="Training training programmes" src="https://github.com/user-attachments/assets/c6f44b03-231f-4346-b9dd-5ccf87a23678" /><br>
+<img width="719" alt="Training exercise picture dialog" src="https://github.com/user-attachments/assets/d8fea129-3e52-46de-b4c3-c79e396d1307" /><br>
+<img width="1889" alt="Training training progress" src="https://github.com/user-attachments/assets/d9f6b00c-4702-4eef-868f-eac973d3daba" />
+</p>
+
+### Health & Nutrition Calculator
+
+Calculate daily nutrition targets. Enter a daily calorie deficit in kcal, or enter **0** for maintenance. Use **Selected date** to choose when new targets take effect, then save the calculation. The Food Diary, dashboard and seven-day balance use the target saved for each date. Saving twice for the same date replaces that day's target. An already scheduled later change still starts on its saved date.
+
+Enter an optional body-fat percentage to estimate the initial rate of weight loss in kg/week. The estimate uses the starting fat mass to calculate the energy density of weight change. [Hall's body-composition model](https://pmc.ncbi.nlm.nih.gov/articles/PMC2376744/)
+
+If you already had saved targets, the app keeps them as the baseline for dates before your first dated change. Targets overwritten before this feature cannot be recovered automatically.
+
+<p>
+<img width="1660" alt="Health nutrition calculator calculate daily targets" src="https://github.com/user-attachments/assets/0dc5b2ad-1328-482a-a9c4-26a5837f0a6d" />
+</p>
+
+### Weight Progress
+
+Weight logging, goals, trend chart and weigh-in history.
+
+<p>
+<img width="1865" alt="Weight progress weight logging and goals" src="https://github.com/user-attachments/assets/68aceaeb-9203-401a-98ef-8e6c0a312dbb" /><br>
+<img width="1877" alt="Weight progress weight chart and estimated trend" src="https://github.com/user-attachments/assets/e3b4dc1b-5cd6-4eaa-9a2a-57fa5537a1b7" /><br>
+<img width="1865" alt="Weight progress weight history" src="https://github.com/user-attachments/assets/d46fcfa0-6cee-4699-b45d-34932009342e" />
+</p>
+
+### Food Library — My Foods
+
+Manage custom foods and their nutritional values.
+
+<p>
+<img width="1297" alt="Food library my foods save foods that cannot be scanned with the mobile app" src="https://github.com/user-attachments/assets/7296a0b3-5e57-45db-b5e2-108a39aaa717" />
+</p>
+
+### Food Library — My Recipes
+
+Create reusable recipes for the Food Diary. Add ingredients from My Foods or select **+ Manual** to enter the recipe name, amount and total nutrition. For a burger with published nutrition, enter one piece and its nutrition. Select **Apply nutrition** to fill in the recipe name, then save the recipe.
+
+Saved recipes show the 10 most recently created first. Select **Load more** to see the next 10.
+
+Database initialization creates the `ManualRecipeIngredients` table in SQLite and PostgreSQL for recipe-specific nutrition. Existing recipe and ingredient rows require no data migration.
+
+<p>
+<img width="1656" alt="Food library my recipes create reusable recipes for the food diary" src="https://github.com/user-attachments/assets/5dd727b4-3875-43ef-84d8-91bbd5f5f77e" />
+</p>
+
+### Food Library — My Servings
+
+Create a reusable serving by selecting a saved ingredient measured in grams or a saved recipe with a known meal weight. If every recipe ingredient is measured in grams, the diary also uses their combined weight when no finished weight is set. Give the serving a name, enter its fixed weight in grams, and review the nutrition for one serving before saving.
+
+In Food Diary, open **Add food or meal**, select **Servings**, choose a quantity and select **Add to meal**. You can add other servings, foods or recipes before saving the meal as one diary entry. Edit the meal to change the number of servings. Each serving keeps its original name, weight and nutrition per serving when edited or copied. New selections use the current source values. If a food or recipe is deleted, choose a replacement source in My Servings or delete the unavailable definition.
+
+SQLite and PostgreSQL create the `Servings` table automatically through the existing library initialization. The table stores the name, weight, and source reference. The SQLite-to-PostgreSQL migration copies serving definitions and diary history when present, and accepts older snapshots without the table.
+
+### Administration
+
+Technical status, database management, Frida connection testing and update checks.
+
+<p>
+<img width="1235" alt="Administration technical status and database management" src="https://github.com/user-attachments/assets/8d9d3193-71fc-49f4-b9f0-f8dbb759fb85" /><br>
+<img width="1227" alt="Administration dtu frida connection test" src="https://github.com/user-attachments/assets/465cb458-30c3-48f9-8822-02e3a2efcb4a" /><br>
+<img width="924" alt="Administration dtu frida update check" src="https://github.com/user-attachments/assets/02d36324-f977-4bdb-a172-c24f863b5690" />
+</p>
+
+</details>
+
 </details>
 
 ---
 
-MomentumGroves er mit personlige projekt til at registrere måltider, træning og vægt over tid. Åbn den danske README for at læse om historien bag projektet, appens funktioner og de programmeringssprog, frameworks og værktøjer, jeg bruger. Du kan også læse om, hvad jeg lærer undervejs, hvordan du kommer i gang, og hvad jeg har planer om at bygge videre på.
 <details>
 <summary><strong>Dansk README</strong></summary>
 
+MomentumGroves er mit personlige projekt til at registrere måltider, træning og vægt over tid. Åbn den danske README for at læse om historien bag projektet, appens funktioner og de programmeringssprog, frameworks og værktøjer, jeg bruger. Du kan også læse om, hvad jeg lærer undervejs, hvordan du kommer i gang, og hvad jeg har planer om at bygge videre på.
+
 MomentumGroves er et personligt værktøj til at registrere måltider, træning og vægt over tid.
 
-Dette repository indeholder webappen, som er bygget med **ASP.NET Core MVC (.NET 10)** og gemmer data lokalt i **SQLite**. Den tilhørende **.NET MAUI-app til Android** ligger i sit eget repository.
+Dette monorepo indeholder webappen bygget med **ASP.NET Core MVC (.NET 10)** og den tilhørende **.NET MAUI-app til Android**. Web understøtter lokal **SQLite** og valgfri PostgreSQL via Supabase. Se [arkitekturoverblikket](../ARCHITECTURE.md) for fælles projekter og grænser for dataadgang.
 
 > **Udvikling og brug af AI.** Jeg bygger og vedligeholder MomentumGroves som mit eget læringsprojekt. Jeg bruger OpenAI Codex til at lave udkast til kodens grundstruktur. Jeg gennemgår al kode, retter den efter behov og implementerer selv funktionalitet, når grundstrukturen ikke rækker. Projektet giver mig praktisk erfaring med at bygge funktioner i ASP.NET Core MVC og automatisere browseren med Playwright og NUnit.
 
@@ -712,13 +859,63 @@ Du bruger samme funktion i Admin ved første installation og ved senere opdateri
 
 Brug filnavnene ovenfor til en standardinstallation med SQLite. SQLite er indbygget og virker uden en databaseserver eller cloud-legitimationsoplysninger. Frida-søgning og opdateringer via Admin bruger altid den lokale `frida.db`.
 
-Hvis `ConnectionStrings:Supabase` er angivet, bruger webappen PostgreSQL til træning, appdata, fødevarer, opskrifter og registrering af mobilimport. Forbindelsesstrengen opbevares i .NET User Secrets under udvikling eller i serverens hemmelighedslager. Hvis PostgreSQL ikke kan åbnes, stopper opstarten. SQLite bruges, når indstillingen mangler eller er tom. Se [Supabase-opsætningen](#optional-supabase-postgresql) og [vejledningen til at kopiere SQLite-data](#copy-existing-sqlite-data-to-supabase).
+Hvis `ConnectionStrings:Supabase` er angivet, bruger webappen PostgreSQL til træning, appdata, fødevarer, opskrifter og registrering af mobilimport. Forbindelsesstrengen opbevares i .NET User Secrets under udvikling eller i serverens hemmelighedslager. Hvis PostgreSQL ikke kan åbnes, stopper opstarten. SQLite bruges, når indstillingen mangler eller er tom. Se [Supabase-opsætningen](#valgfri-postgresql-via-supabase) og [vejledningen til at kopiere SQLite-data](#kopiér-eksisterende-sqlite-data-til-supabase).
+
+### Øvelsesbilleder i lokal tilstand
+
+Åbn **Admin → Technical status** for at se aktiv tilstand, database, lagring af øvelsesbilleder og Frida-data samt indstillingen for Mobile Data API.
+
+Når `ConnectionStrings:Supabase` er tom eller udeladt, bruger MomentumGroves lokale SQLite-databaser og læser øvelsesbilleder fra `wwwroot/TrainingImages`. Mappen indeholder eksempelbilleder. Tilføj en JPG-, PNG- eller WebP-fil, åbn billedvælgeren for en øvelse, og vælg **Pick from program**. Du kan også vælge **Upload picture** i editoren for at gemme et billede i samme mappe.
+
+### Valgfri PostgreSQL via Supabase
+
+Angiv `ConnectionStrings:Supabase` i .NET User Secrets under udvikling, eller angiv `ConnectionStrings__Supabase` i serverens hemmelighedslager. Brug projektets PostgreSQL-forbindelsesstreng til direkte forbindelse eller session pooler. Hent CA-certifikatet under **Database Settings → SSL Configuration** i Supabase for at kontrollere certifikat og værtsnavn. Angiv derefter `SSL Mode=VerifyFull` og stien til filen som `Root Certificate`. Appen bruger `SSL Mode=Require`, hvis forbindelsesstrengen ikke angiver en SSL-tilstand.
+
+En ikke-tom forbindelsesstreng sender appdata, træning, egne madvarer, opskrifter og registrering af mobilimport til PostgreSQL. Appen initialiserer skemaet `momentum_groves` ved opstart med en serverrolle, der kan oprette og eje skemaet og dets tabeller. Opstarten stopper, hvis databasen ikke er tilgængelig eller initialiseringen fejler. Når indstillingen mangler eller er tom, bruges de eksisterende filer `momentum.db` og `food_and_recipes.db`. Behold legitimationsoplysningerne på serveren. Frida-søgning og opdateringer via Admin bruger altid den lokale `frida.db`.
+
+Hold som udgangspunkt `momentum_groves` ude af Data API'ets eksponerede skemaer. Initialiseringen aktiverer Row Level Security og tilbagekalder standard-API-rollernes adgang til skema og tabeller. Webappen forbinder direkte som skemaejer.
+
+For at aktivere Mobile Data API skal du sætte `MobileDataApi__Enabled=true` på **webserveren** og genstarte den, før du anvender den gennemgåede SQL. Indstillingen lader webappen starte med mobilappens adgangsrettigheder. SQL-installation og eksponering i dashboardet sker manuelt. Behold de eksisterende, verificerede TLS-indstillinger. Mobilappen bruger sin projekt-URL, en offentlig nøgle og brugerlogin. [Supabase-opsætning](../Mobile/docs/supabase-setup.md)
+
+Følg trinnene for webudrulning og Supabase SQL Editor for at synkronisere opskrifter, portioner, maddagbog og beregner. [Integration af mobil ernæring](docs/mobile-nutrition-integration.md)
 
 Se [vejledningen til integration af træningsafkrydsninger i mobilappen](docs/mobile-training-completion-integration.md) for synkronisering af dashboardets ugentlige afkrydsninger for træningsprogrammer.
+
+#### Øvelsesbilleder i Supabase-tilstand
+
+Opret den private bucket og ejerens læsepolitik. Angiv `TrainingImages__SupabaseUrl` og `TrainingImages__ServerKey` på webserveren, og genstart den. Træningseditoren på localhost uploader billeder til den private bucket i PostgreSQL-tilstand. Behold den hemmelige nøgle på webserveren. Hvis Supabase Storage ikke er tilgængelig, fortæller billedvælgeren, at billederne ikke kunne indlæses, og du kan prøve igen. [Lagring af træningsbilleder](../Mobile/docs/training-image-storage.md)
+
+Gennemgå eksisterende lokale billeder fra `Web` før kopiering.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = 'Development' # Brug dette, når indstillingerne ligger i .NET User Secrets.
+dotnet run --project .\MomentumGroves.csproj -- migrate-training-images --dry-run
+```
+
+Efter gennemgangen kan du køre kommandoen med `--apply` for at kopiere objekterne. Eksisterende lokale filer og træningsreferencer bevares.
+
+### Kopiér eksisterende SQLite-data til Supabase
+
+Stop processer, der skriver til kildedatabaserne, og behold en privat sikkerhedskopi. Brug SQLites sikkerhedskopiering til at oprette konsistente kopier med navnene `momentum.db` og `food_and_recipes.db` i en separat mappe. Værktøjet åbner kopierne skrivebeskyttet. Hvis kun én fil findes, oplyser værktøjet, hvilken fil der mangler, og kopierer den tilgængelige database. Frida håndteres af det lokale installationsværktøj i Admin.
+
+Konfigurer målforbindelsen i hemmelighedslageret, og kør en prøvekørsel fra `Web`. Brug udviklingsmiljøet, hvis indstillingerne ligger i .NET User Secrets.
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet run --project .\MomentumGroves.csproj -- migrate-sqlite --source "C:\private\momentum-snapshots" --dry-run
+```
+
+Prøvekørslen kontrollerer kopien og ruller ændringer i skema og data tilbage. Gennemgå rækkeantallene, før du gentager kommandoen med `--apply` for at gemme ændringerne. Hold appen stoppet mod måldatabasen under kopieringen. Målets personlige tabeller skal være tomme. Kommandoen kontrollerer rækkeantal og fremmednøgler og bevarer id'er, tidsstempler, JSON-dokumenter og tilknytninger til mobilimport. Almindelig opstart initialiserer kun skemaet.
 
 ### Beskyttelse af lokale data
 
 `.gitignore` udelukker `.db`-filer, SQLite-journaler, tilhørende filer og sikkerhedskopier. Hold dine lokale databaser private, tag en sikkerhedskopi, før du ændrer databaseskemaet, og hold personlige databasefiler ude af Git.
+
+### Automatisk sikkerhedskopiering af Supabase-data
+
+Når webappen bruger Supabase, opretter den `Backups/momentum-backup.db` i appens indholdsmappe i baggrunden, hvis filen mangler eller er mindst 24 timer gammel. Når appen kører, opdateres kopien hver 24. time. Hvis en opdatering fejler, logges fejlen, den tidligere kopi bevares, og appen prøver igen efter 24 timer eller ved næste opstart, hvis kopien er forældet. Mappen `Backups` er udelukket fra Git.
+
+Hver sikkerhedskopi kopierer de syv personlige tabeller fra ét skrivebeskyttet PostgreSQL-øjebliksbillede. Appen opretter en midlertidig SQLite-fil, kontrollerer rækkeantal, databasens integritet og fremmednøgler og erstatter derefter den tidligere fil. SQLite-kopien indeholder personlige data og er uafhængig af appens aktive databaser. Den indeholder ét øjebliksbillede uden PostgreSQL-funktioner, adgangsrettigheder, RLS-politikker, Supabase Auth eller Storage. Lokal tilstand opretter ikke disse sikkerhedskopier.
 
 </details>
 
@@ -876,153 +1073,151 @@ Du kan også vælge unit test-projektet i din IDE's testværktøj.
 
 </details>
 
-</details>
-
----
-
 <details>
-<summary><strong>Showcase</strong></summary>
+<summary><strong>Skærmbilleder</strong></summary>
 
-A look at the MomentumGroves web application and its main features.
+Et kig på MomentumGroves-webappen og dens vigtigste funktioner.
 
 ### Dashboard
 
-Daily overview, training programmes, seven-day nutrition balance and meals for the selected date.
+Dagens overblik, træningsprogrammer, syv dages ernæringsbalance og måltider for den valgte dato.
 
 <p>
-<img width="1890" alt="Dashboard daily overview and training programmes" src="https://github.com/user-attachments/assets/d3aada51-f3fa-4d8c-bed6-48d3e77d1357" /><br>
-<img width="1885" alt="Dashboard seven day nutrition balance and overview" src="https://github.com/user-attachments/assets/d77de3d3-468d-4037-bd92-e9024d4cc79e" /><br>
-<img width="1885" alt="Dashboard meals for the selected date" src="https://github.com/user-attachments/assets/86114ee8-ed51-4d53-95d6-e00320ba3c07" />
+<img width="1890" alt="Dashboard" src="https://github.com/user-attachments/assets/d3aada51-f3fa-4d8c-bed6-48d3e77d1357" /><br>
+<img width="1885" alt="Dashboard" src="https://github.com/user-attachments/assets/d77de3d3-468d-4037-bd92-e9024d4cc79e" /><br>
+<img width="1885" alt="Dashboard" src="https://github.com/user-attachments/assets/86114ee8-ed51-4d53-95d6-e00320ba3c07" />
 </p>
 
-### Dashboard controls and details
+### Betjening og detaljer på dashboardet
 
-Date selection, nutrition ranges, nutrient filters and recent meals.
+Datovalg, ernæringsintervaller, næringsfiltre og seneste måltider.
 
 <p>
-<img width="339" alt="Dashboard date picker" src="https://github.com/user-attachments/assets/94271d7b-8ab2-4dc0-9ae5-6c69d80c8908" /><br>
-<img width="1002" alt="Dashboard daily nutrition ranges" src="https://github.com/user-attachments/assets/7d0ef784-8dfb-4c1d-b3a3-5bd99982f81a" /><br>
-<img width="249" alt="Dashboard nutrition balance nutrient selection" src="https://github.com/user-attachments/assets/69725147-bc11-4bf9-9fe9-db3ad98bf273" /><br>
-<img width="285" alt="Dashboard seven day overview nutrient selection" src="https://github.com/user-attachments/assets/d4828aea-dc3f-4b2c-a7cd-0b97fbf2a902" /><br>
-<img width="1003" alt="Dashboard recent meals dialog" src="https://github.com/user-attachments/assets/d86c57ec-a9f4-48db-ba49-0886d8944380" />
+<img width="339" alt="Betjening og detaljer på dashboardet" src="https://github.com/user-attachments/assets/94271d7b-8ab2-4dc0-9ae5-6c69d80c8908" /><br>
+<img width="1002" alt="Betjening og detaljer på dashboardet" src="https://github.com/user-attachments/assets/7d0ef784-8dfb-4c1d-b3a3-5bd99982f81a" /><br>
+<img width="249" alt="Betjening og detaljer på dashboardet" src="https://github.com/user-attachments/assets/69725147-bc11-4bf9-9fe9-db3ad98bf273" /><br>
+<img width="285" alt="Betjening og detaljer på dashboardet" src="https://github.com/user-attachments/assets/d4828aea-dc3f-4b2c-a7cd-0b97fbf2a902" /><br>
+<img width="1003" alt="Betjening og detaljer på dashboardet" src="https://github.com/user-attachments/assets/d86c57ec-a9f4-48db-ba49-0886d8944380" />
 </p>
 
-### Food Diary
+### Maddagbog
 
-Daily nutrition, drinks, meals and previous entries. Use **Selected date** to choose which day to view or log.
+Dagens ernæring, drikkevarer, måltider og tidligere poster. Brug **Selected date** til at vælge, hvilken dag du vil se eller registrere.
 
 <p>
-<img width="1887" alt="Food diary daily nutrition drinks and meals" src="https://github.com/user-attachments/assets/8d271d85-a376-42f9-b1b2-485d93bed110" /><br>
-<img width="1890" alt="Food diary entries and previous meals" src="https://github.com/user-attachments/assets/2b75261c-ab24-485a-98c8-2a0b4cc23ad9" />
+<img width="1887" alt="Maddagbog" src="https://github.com/user-attachments/assets/8d271d85-a376-42f9-b1b2-485d93bed110" /><br>
+<img width="1890" alt="Maddagbog" src="https://github.com/user-attachments/assets/2b75261c-ab24-485a-98c8-2a0b4cc23ad9" />
 </p>
 
-### Sick Day and Cheat Day
+### Sygedag og spisedag
 
-Alternative day modes and their visual indicators.
+Alternative dagstilstande og deres visuelle markeringer.
 
 <p>
-<img width="1552" alt="Food diary sick day mode" src="https://github.com/user-attachments/assets/2df471b1-8c35-4e88-9ad1-8c528a614fff" /><br>
-<img width="1555" alt="Food diary cheat day mode" src="https://github.com/user-attachments/assets/9a9209de-0a40-40cd-bd38-41a7e06c4401" />
+<img width="1552" alt="Sygedag og spisedag" src="https://github.com/user-attachments/assets/2df471b1-8c35-4e88-9ad1-8c528a614fff" /><br>
+<img width="1555" alt="Sygedag og spisedag" src="https://github.com/user-attachments/assets/9a9209de-0a40-40cd-bd38-41a7e06c4401" />
 </p>
 
-### Adding drinks
+### Tilføj drikkevarer
 
-Drink search and manual nutrition entry.
+Søgning efter drikkevarer og manuel registrering af næringsindhold.
 
 <p>
-<img width="718" alt="Food diary add drink" src="https://github.com/user-attachments/assets/21ca6063-4ff6-4be2-82b6-18a8aedbf7f5" /><br>
-<img width="685" alt="Food diary manual drink entry" src="https://github.com/user-attachments/assets/0d0ff0d7-e9f2-41ee-a9cf-ad0d4673e2fe" />
+<img width="718" alt="Tilføj drikkevarer" src="https://github.com/user-attachments/assets/21ca6063-4ff6-4be2-82b6-18a8aedbf7f5" /><br>
+<img width="685" alt="Tilføj drikkevarer" src="https://github.com/user-attachments/assets/0d0ff0d7-e9f2-41ee-a9cf-ad0d4673e2fe" />
 </p>
 
-### Creating a meal
+### Opret et måltid
 
-Create a meal, search Frida or saved recipes, adjust quantities and review before saving.
+Opret et måltid, søg i Frida eller gemte opskrifter, juster mængderne, og kontrollér måltidet, før du gemmer.
 
 <p>
-<img width="759" alt="Food diary create meal" src="https://github.com/user-attachments/assets/9658eba5-3791-4146-9304-ddadad2c409b" /><br>
-<img width="762" alt="Food diary search dtu frida" src="https://github.com/user-attachments/assets/0bd9ce10-40c1-48db-a493-b7673045bc9a" /><br>
-<img width="746" alt="Food diary search saved recipes" src="https://github.com/user-attachments/assets/34816edd-0561-48f8-9da4-3d5668ca6820" /><br>
-<img width="737" alt="Food diary adjust selected food or recipe amount" src="https://github.com/user-attachments/assets/b2d3785f-d138-4ab9-b11c-decf3a93e6fa" /><br>
-<img width="738" alt="Food diary review meal before saving" src="https://github.com/user-attachments/assets/f8d3b3ed-6347-41ec-85d0-d8c56d7d6478" />
+<img width="759" alt="Opret et måltid" src="https://github.com/user-attachments/assets/9658eba5-3791-4146-9304-ddadad2c409b" /><br>
+<img width="762" alt="Opret et måltid" src="https://github.com/user-attachments/assets/0bd9ce10-40c1-48db-a493-b7673045bc9a" /><br>
+<img width="746" alt="Opret et måltid" src="https://github.com/user-attachments/assets/34816edd-0561-48f8-9da4-3d5668ca6820" /><br>
+<img width="737" alt="Opret et måltid" src="https://github.com/user-attachments/assets/b2d3785f-d138-4ab9-b11c-decf3a93e6fa" /><br>
+<img width="738" alt="Opret et måltid" src="https://github.com/user-attachments/assets/f8d3b3ed-6347-41ec-85d0-d8c56d7d6478" />
 </p>
 
-### Editing and copying meals
+### Redigér og kopiér måltider
 
-Edit an existing entry or copy a previous meal.
+Redigér en eksisterende post, eller kopiér et tidligere måltid.
 
 <p>
-<img width="720" alt="Food diary edit entry" src="https://github.com/user-attachments/assets/d7cdf9ff-012b-44b2-9b29-97d1cdbffaf4" /><br>
-<img width="712" alt="Food diary copy a previous meal" src="https://github.com/user-attachments/assets/01e29df1-022e-4f4b-8a9e-b6de742aa09e" />
+<img width="720" alt="Redigér og kopiér måltider" src="https://github.com/user-attachments/assets/d7cdf9ff-012b-44b2-9b29-97d1cdbffaf4" /><br>
+<img width="712" alt="Redigér og kopiér måltider" src="https://github.com/user-attachments/assets/01e29df1-022e-4f4b-8a9e-b6de742aa09e" />
 </p>
 
-### Training
+### Træning
 
-Training programmes, exercise picture selection and training progress.
+Træningsprogrammer, valg af øvelsesbilleder og træningsfremskridt.
 
 <p>
-<img width="1886" alt="Training training programmes" src="https://github.com/user-attachments/assets/c6f44b03-231f-4346-b9dd-5ccf87a23678" /><br>
-<img width="719" alt="Training exercise picture dialog" src="https://github.com/user-attachments/assets/d8fea129-3e52-46de-b4c3-c79e396d1307" /><br>
-<img width="1889" alt="Training training progress" src="https://github.com/user-attachments/assets/d9f6b00c-4702-4eef-868f-eac973d3daba" />
+<img width="1886" alt="Træning" src="https://github.com/user-attachments/assets/c6f44b03-231f-4346-b9dd-5ccf87a23678" /><br>
+<img width="719" alt="Træning" src="https://github.com/user-attachments/assets/d8fea129-3e52-46de-b4c3-c79e396d1307" /><br>
+<img width="1889" alt="Træning" src="https://github.com/user-attachments/assets/d9f6b00c-4702-4eef-868f-eac973d3daba" />
 </p>
 
-### Health & Nutrition Calculator
+### Sundheds- og ernæringsberegner
 
-Calculate daily nutrition targets. Enter a daily calorie deficit in kcal, or enter **0** for maintenance. Use **Selected date** to choose when new targets take effect, then save the calculation. The Food Diary, dashboard and seven-day balance use the target saved for each date. Saving twice for the same date replaces that day's target. An already scheduled later change still starts on its saved date.
+Beregn daglige ernæringsmål. Indtast et dagligt kalorieunderskud i kcal, eller indtast **0** for vægtvedligeholdelse. Brug **Selected date** til at vælge, hvornår nye mål gælder, og gem derefter beregningen. Maddagbogen, dashboardet og syvdagesbalancen bruger målet for den enkelte dato. Gemmer du to gange for samme dato, erstattes dagens mål. En allerede planlagt senere ændring starter stadig på dens gemte dato.
 
-Enter an optional body-fat percentage to estimate the initial rate of weight loss in kg/week. The estimate uses the starting fat mass to calculate the energy density of weight change. [Hall's body-composition model](https://pmc.ncbi.nlm.nih.gov/articles/PMC2376744/)
+Indtast eventuelt en fedtprocent for at beregne den forventede indledende vægttabsrate i kg pr. uge. Beregningen bruger den oprindelige fedtmasse til at beregne vægtændringens energitæthed. [Halls model for kropssammensætning](https://pmc.ncbi.nlm.nih.gov/articles/PMC2376744/)
 
-If you already had saved targets, the app keeps them as the baseline for dates before your first dated change. Targets overwritten before this feature cannot be recovered automatically.
+Hvis du allerede havde gemte mål, bevarer appen dem som udgangspunkt for datoer før din første daterede ændring. Mål, der blev overskrevet før denne funktion, kan ikke genskabes automatisk.
 
 <p>
-<img width="1660" alt="Health nutrition calculator calculate daily targets" src="https://github.com/user-attachments/assets/0dc5b2ad-1328-482a-a9c4-26a5837f0a6d" />
+<img width="1660" alt="Sundheds- og ernæringsberegner" src="https://github.com/user-attachments/assets/0dc5b2ad-1328-482a-a9c4-26a5837f0a6d" />
 </p>
 
-### Weight Progress
+### Vægtudvikling
 
-Weight logging, goals, trend chart and weigh-in history.
+Vægtregistrering, mål, trendgraf og historik over vejninger.
 
 <p>
-<img width="1865" alt="Weight progress weight logging and goals" src="https://github.com/user-attachments/assets/68aceaeb-9203-401a-98ef-8e6c0a312dbb" /><br>
-<img width="1877" alt="Weight progress weight chart and estimated trend" src="https://github.com/user-attachments/assets/e3b4dc1b-5cd6-4eaa-9a2a-57fa5537a1b7" /><br>
-<img width="1865" alt="Weight progress weight history" src="https://github.com/user-attachments/assets/d46fcfa0-6cee-4699-b45d-34932009342e" />
+<img width="1865" alt="Vægtudvikling" src="https://github.com/user-attachments/assets/68aceaeb-9203-401a-98ef-8e6c0a312dbb" /><br>
+<img width="1877" alt="Vægtudvikling" src="https://github.com/user-attachments/assets/e3b4dc1b-5cd6-4eaa-9a2a-57fa5537a1b7" /><br>
+<img width="1865" alt="Vægtudvikling" src="https://github.com/user-attachments/assets/d46fcfa0-6cee-4699-b45d-34932009342e" />
 </p>
 
-### Food Library — My Foods
+### Madbibliotek — Mine madvarer
 
-Manage custom foods and their nutritional values.
+Administrer egne madvarer og deres næringsværdier.
 
 <p>
-<img width="1297" alt="Food library my foods save foods that cannot be scanned with the mobile app" src="https://github.com/user-attachments/assets/7296a0b3-5e57-45db-b5e2-108a39aaa717" />
+<img width="1297" alt="Madbibliotek — Mine madvarer" src="https://github.com/user-attachments/assets/7296a0b3-5e57-45db-b5e2-108a39aaa717" />
 </p>
 
-### Food Library — My Recipes
+### Madbibliotek — Mine opskrifter
 
-Create reusable recipes for the Food Diary. Add ingredients from My Foods or select **+ Manual** to enter the recipe name, amount and total nutrition. For a burger with published nutrition, enter one piece and its nutrition. Select **Apply nutrition** to fill in the recipe name, then save the recipe.
+Opret opskrifter til genbrug i maddagbogen. Tilføj ingredienser fra My Foods, eller vælg **+ Manual** for at indtaste navn, mængde og samlet næringsindhold. For en burger med offentliggjorte næringsværdier skal du indtaste ét stykke og dets næringsindhold. Vælg **Apply nutrition** for at udfylde opskriftens navn, og gem derefter opskriften.
 
-Saved recipes show the 10 most recently created first. Select **Load more** to see the next 10.
+Gemte opskrifter viser de 10 senest oprettede først. Vælg **Load more** for at se de næste 10.
 
-Database initialization creates the `ManualRecipeIngredients` table in SQLite and PostgreSQL for recipe-specific nutrition. Existing recipe and ingredient rows require no data migration.
+Initialisering af databasen opretter tabellen `ManualRecipeIngredients` i SQLite og PostgreSQL til opskriftsspecifikke næringsværdier. Eksisterende opskrifts- og ingrediensrækker kræver ingen datamigrering.
 
 <p>
-<img width="1656" alt="Food library my recipes create reusable recipes for the food diary" src="https://github.com/user-attachments/assets/5dd727b4-3875-43ef-84d8-91bbd5f5f77e" />
+<img width="1656" alt="Madbibliotek — Mine opskrifter" src="https://github.com/user-attachments/assets/5dd727b4-3875-43ef-84d8-91bbd5f5f77e" />
 </p>
 
-### Food Library — My Servings
+### Madbibliotek — Mine portioner
 
-Create a reusable serving by selecting a saved ingredient measured in grams or a saved recipe with a known meal weight. If every recipe ingredient is measured in grams, the diary also uses their combined weight when no finished weight is set. Give the serving a name, enter its fixed weight in grams, and review the nutrition for one serving before saving.
+Opret en genbrugelig portion ved at vælge en gemt ingrediens målt i gram eller en gemt opskrift med en kendt måltidsvægt. Hvis alle ingredienser i opskriften måles i gram, bruger maddagbogen også deres samlede vægt, når der ikke er angivet en færdigvægt. Giv portionen et navn, indtast dens faste vægt i gram, og kontrollér næringsindholdet for én portion, før du gemmer.
 
-In Food Diary, open **Add food or meal**, select **Servings**, choose a quantity and select **Add to meal**. You can add other servings, foods or recipes before saving the meal as one diary entry. Edit the meal to change the number of servings. Each serving keeps its original name, weight and nutrition per serving when edited or copied. New selections use the current source values. If a food or recipe is deleted, choose a replacement source in My Servings or delete the unavailable definition.
+Åbn **Add food or meal** i maddagbogen, vælg **Servings**, vælg en mængde, og vælg **Add to meal**. Du kan tilføje flere portioner, madvarer eller opskrifter, før du gemmer måltidet som én post. Redigér måltidet for at ændre antallet af portioner. Hver portion bevarer sit oprindelige navn, sin vægt og sit næringsindhold pr. portion ved redigering eller kopiering. Nye valg bruger kildens aktuelle værdier. Hvis en madvare eller opskrift slettes, skal du vælge en anden kilde i My Servings eller slette den utilgængelige portionsdefinition.
 
-SQLite and PostgreSQL create the `Servings` table automatically through the existing library initialization. The table stores the name, weight, and source reference. The SQLite-to-PostgreSQL migration copies serving definitions and diary history when present, and accepts older snapshots without the table.
+SQLite og PostgreSQL opretter automatisk tabellen `Servings` gennem den eksisterende initialisering af madbiblioteket. Tabellen gemmer navn, vægt og kildereference. Migreringen fra SQLite til PostgreSQL kopierer portionsdefinitioner og dagbogshistorik, når de findes, og accepterer ældre sikkerhedskopier uden tabellen.
 
 ### Administration
 
-Technical status, database management, Frida connection testing and update checks.
+Teknisk status, databaseadministration, test af Frida-forbindelsen og søgning efter opdateringer.
 
 <p>
-<img width="1235" alt="Administration technical status and database management" src="https://github.com/user-attachments/assets/8d9d3193-71fc-49f4-b9f0-f8dbb759fb85" /><br>
-<img width="1227" alt="Administration dtu frida connection test" src="https://github.com/user-attachments/assets/465cb458-30c3-48f9-8822-02e3a2efcb4a" /><br>
-<img width="924" alt="Administration dtu frida update check" src="https://github.com/user-attachments/assets/02d36324-f977-4bdb-a172-c24f863b5690" />
+<img width="1235" alt="Administration" src="https://github.com/user-attachments/assets/8d9d3193-71fc-49f4-b9f0-f8dbb759fb85" /><br>
+<img width="1227" alt="Administration" src="https://github.com/user-attachments/assets/465cb458-30c3-48f9-8822-02e3a2efcb4a" /><br>
+<img width="924" alt="Administration" src="https://github.com/user-attachments/assets/02d36324-f977-4bdb-a172-c24f863b5690" />
 </p>
+
+</details>
 
 </details>
