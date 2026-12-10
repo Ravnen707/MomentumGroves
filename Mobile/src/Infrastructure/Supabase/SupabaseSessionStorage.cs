@@ -11,7 +11,8 @@ internal sealed class SupabaseSessionStorage(ISecureStorage storage, SupabaseCon
     : IGotrueSessionPersistence<Session>
 {
     private readonly string _key = "supabase.session." +
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(configuration.Url)));
+                                   Convert.ToHexString(SHA256.HashData(
+                                       Encoding.UTF8.GetBytes(configuration.Url)));
 
     // The installed client supports asynchronous persistence, including session refresh.
     public void SaveSession(Session session) => throw new NotSupportedException();

@@ -4,17 +4,20 @@ public sealed class TrainingPage : ContentPage
 {
     private readonly Uri _address;
     private readonly WebView _training = new() { IsVisible = false };
+
     private readonly Label _message = new()
     {
         TextColor = Color.FromArgb("#eef2f1"),
         HorizontalTextAlignment = TextAlignment.Center
     };
+
     private readonly Button _retry = new()
     {
         Text = "Try again",
         BackgroundColor = Color.FromArgb("#a6da7e"),
         TextColor = Color.FromArgb("#101417")
     };
+
     private readonly VerticalStackLayout _connectionStatus = new()
     {
         Padding = 24,

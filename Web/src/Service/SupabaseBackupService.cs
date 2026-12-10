@@ -10,7 +10,9 @@ namespace MomentumGroves.Service;
 /// <param name="environment">The host environment containing the backup directory.</param>
 /// <param name="logger">The application logger for backup outcomes.</param>
 internal sealed class SupabaseBackupService(
-    PersonalDatabase database, IWebHostEnvironment environment, ILogger<SupabaseBackupService> logger) : BackgroundService
+    PersonalDatabase database,
+    IWebHostEnvironment environment,
+    ILogger<SupabaseBackupService> logger) : BackgroundService
 {
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(24);
     private readonly string _backupPath = Path.Combine(environment.ContentRootPath, "Backups", "momentum-backup.db");
@@ -71,7 +73,8 @@ internal sealed class SupabaseBackupService(
     {
         var directory = Path.GetDirectoryName(_backupPath)!;
         Directory.CreateDirectory(directory);
-        using var backupLock = new FileStream(_backupPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var backupLock = new FileStream(_backupPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite,
+            FileShare.None);
         if (TimeUntilRefresh() > TimeSpan.Zero)
         {
             return;

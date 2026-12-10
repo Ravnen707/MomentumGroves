@@ -23,7 +23,8 @@
             <div id="serving-meal-picker" hidden>
                 <div class="food-search-row">
                     <label>Search saved servings
-                        <input id="serving-meal-search" type="search" placeholder="Search for a serving..." autocomplete="off">
+                        <input id="serving-meal-search" type="search" placeholder="Search for a serving..."
+                               autocomplete="off">
                     </label>
                 </div>
                 <p id="serving-meal-message" class="muted tiny" role="status"></p>
@@ -35,8 +36,8 @@
                 </div>
                 <div id="food-ingredient-list" class="food-ingredient-list"></div>
             </section>
-            <partial name="~/Views/Shared/Modal/_FoodIngredientEditor.cshtml" model="false" />
-            <partial name="~/Views/Shared/Modal/_ServingMealPanel.cshtml" />
+            <partial name="~/Views/Shared/Modal/_FoodIngredientEditor.cshtml" model="false"/>
+            <partial name="~/Views/Shared/Modal/_ServingMealPanel.cshtml"/>
             <section class="food-meal-fields"><h3>Meal details</h3>
                 <label>Meal name *
                     <input id="food-meal-name" maxlength="200" required placeholder="e.g. chicken with rice">

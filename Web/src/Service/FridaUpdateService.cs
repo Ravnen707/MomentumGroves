@@ -56,9 +56,9 @@ public sealed class FridaUpdateService
             return new FridaCheckResult(true,
                 newer
                     ? $"New DTU version found: {latest.Version} (installed: {installed.Version}). You can install " +
-                        "the new Excel file."
+                      "the new Excel file."
                     : $"The latest DTU version found is {latest.Version}. " +
-                        $"Your installed version is {installed.Version}; no newer version was found.",
+                      $"Your installed version is {installed.Version}; no newer version was found.",
                 installed.Version, installed.Count, latest, newer);
         }
         catch (Exception exception)
@@ -107,7 +107,7 @@ public sealed class FridaUpdateService
 
             temporaryFile = Path.Combine(Path.GetTempPath(), $"frida-{Guid.NewGuid():N}.xlsx");
             using (var response = await _http.GetAsync(latest.DownloadUrl, HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken))
+                       cancellationToken))
             {
                 response.EnsureSuccessStatusCode();
                 if (response.Content.Headers.ContentLength > 100_000_000)
@@ -123,6 +123,7 @@ public sealed class FridaUpdateService
                     throw new InvalidDataException("The Excel file exceeds the 100 MB size limit.");
                 }
             }
+
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
             var foods = ReadFoods(temporaryFile);
@@ -147,7 +148,8 @@ public sealed class FridaUpdateService
                 // Later updates retain the existing database as a backup.
                 if (File.Exists(_databasePath))
                 {
-                    File.Replace(stagedPath, _databasePath, _databasePath + ".backup", true);
+                    File.Replace(stagedPath, _databasePath,
+                        _databasePath + ".backup", true);
                 }
                 else
                 {
@@ -269,7 +271,8 @@ public sealed class FridaUpdateService
                         continue;
                     }
 
-                    var versionMatch = Regex.Match(name + " " + title, @"(?:FCDB[_\s-]*|version\s*)(\d+(?:[._]\d+)+)",
+                    var versionMatch = Regex.Match(name + " " + title,
+                        @"(?:FCDB[_\s-]*|version\s*)(\d+(?:[._]\d+)+)",
                         RegexOptions.IgnoreCase);
                     if (!versionMatch.Success)
                     {

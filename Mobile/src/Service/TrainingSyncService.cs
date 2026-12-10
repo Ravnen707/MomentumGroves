@@ -15,6 +15,7 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private sealed record WeightResult(Guid ChangeId, string Status);
+
     private sealed record ServerResult(Programmes Programmes, List<WeightResult> Results);
 
     internal string CacheAddress => connection.Address;
@@ -154,7 +155,8 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
             var result = await response.Content.ReadFromJsonAsync<ServerResult>(Json, token);
             if (result?.Programmes?.Groups is null || result.Results is null ||
                 result.Results.Count != sent.Count ||
-                !result.Results.Select(item => item.ChangeId).ToHashSet().SetEquals(sent.Select(edit => edit.ChangeId)) ||
+                !result.Results.Select(item => item.ChangeId).ToHashSet()
+                    .SetEquals(sent.Select(edit => edit.ChangeId)) ||
                 result.Results.Any(item => item.Status is not ("saved" or "missing" or "conflict")))
             {
                 throw new InvalidOperationException("The PC returned an incomplete training sync response.");
@@ -232,7 +234,8 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
                     using var request = new HttpRequestMessage(HttpMethod.Get, image);
                     if (!string.IsNullOrEmpty(key))
                         request.Headers.Add("X-Momentum-Sync-Key", key);
-                    using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+                    using var response =
+                        await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
                     var mediaType = response.Content.Headers.ContentType?.MediaType;
                     if (response.IsSuccessStatusCode && mediaType is ("image/jpeg" or "image/png" or "image/webp"))
                         await TrainingImageFile.SaveAsync(response.Content, mediaType, path, token);
@@ -247,7 +250,6 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
                     break;
                 }
             }
-
         }
         finally
         {
@@ -262,13 +264,15 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
             return null;
 
         return Uri.TryCreate(new Uri(address), image, out var uri) &&
-            uri.AbsolutePath.StartsWith("/TrainingImages/", StringComparison.Ordinal) &&
-            Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp"
-            ? uri : null;
+               uri.AbsolutePath.StartsWith("/TrainingImages/", StringComparison.Ordinal) &&
+               Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp"
+            ? uri
+            : null;
     }
 
     private static string ImagePath(Uri uri) => Path.Combine(FileSystem.CacheDirectory, "training-images",
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri))) + Path.GetExtension(uri.AbsolutePath));
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri))) +
+        Path.GetExtension(uri.AbsolutePath));
 
     private static string CachePath(string address)
     {
@@ -283,14 +287,17 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
         if (!File.Exists(path))
             return new(null, []);
 
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-        return await JsonSerializer.DeserializeAsync<TrainingState>(stream, Json, token).ConfigureAwait(false) ?? new(null, []);
+        await using var stream =
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+        return await JsonSerializer.DeserializeAsync<TrainingState>(stream, Json, token).ConfigureAwait(false) ??
+               new(null, []);
     }
 
     private static async Task WriteFileAsync(string path, TrainingState state)
     {
         var temporary = path + ".tmp";
-        await using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+        await using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096,
+                         useAsync: true))
             await JsonSerializer.SerializeAsync(stream, state, Json).ConfigureAwait(false);
         File.Move(temporary, path, overwrite: true);
     }

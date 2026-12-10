@@ -5,7 +5,8 @@ using MomentumGroves.Mobile.Service.Supabase;
 
 namespace MomentumGroves.Mobile;
 
-[Service(Name = "dk.momentumgroves.privatefood.NutritionSyncJob", Permission = "android.permission.BIND_JOB_SERVICE", Exported = true)]
+[Service(Name = "dk.momentumgroves.privatefood.NutritionSyncJob", Permission = "android.permission.BIND_JOB_SERVICE",
+    Exported = true)]
 public sealed class NutritionSyncJob : JobService
 {
     private const int JobId = 53814;
@@ -48,7 +49,8 @@ public sealed class NutritionSyncJob : JobService
     /// <returns>Whether asynchronous work was started.</returns>
     public override bool OnStartJob(JobParameters? parameters)
     {
-        if (parameters is null || IPlatformApplication.Current?.Services.GetService<SupabaseNutritionStore>() is not { } store)
+        if (parameters is null || IPlatformApplication.Current?.Services.GetService<SupabaseNutritionStore>() is not
+                { } store)
         {
             return false;
         }

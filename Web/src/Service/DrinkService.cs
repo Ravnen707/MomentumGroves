@@ -318,8 +318,8 @@ public sealed class DrinkService
 
         if (brands.ValueKind == JsonValueKind.Array)
         {
-            return brands.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString())
-                .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+            return brands.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
+                .Select(x => x.GetString()).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
         }
 
         return null;

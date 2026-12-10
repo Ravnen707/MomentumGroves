@@ -1,67 +1,85 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+<?xml version="1.0" encoding="utf-8"?>
+
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="MomentumGroves.Mobile.Views.MainPage" Title="My Foods" BackgroundColor="#101417">
-  <Grid RowDefinitions="Auto,*" Padding="16,20" RowSpacing="14">
-    <VerticalStackLayout Spacing="14">
-      <Label Text="My Foods" FontSize="26" FontAttributes="Bold" TextColor="#eef2f1" />
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-        <Button x:Name="CreateTab" Grid.Column="0" Text="Add food" Clicked="ShowCreateClicked" BackgroundColor="#a6da7e" TextColor="#101417" FontSize="12" />
-        <Button x:Name="ListTab" Grid.Column="1" Text="Saved foods" Clicked="ShowListClicked" BackgroundColor="#27312b" TextColor="#eef2f1" FontSize="12" />
-      </Grid>
-    </VerticalStackLayout>
-    <ScrollView x:Name="CreateScroll" Grid.Row="1">
-      <VerticalStackLayout x:Name="CreatePanel" Spacing="12">
-        <Border Stroke="#303a40" BackgroundColor="#1a2025" StrokeShape="RoundRectangle 12" Padding="14">
-          <VerticalStackLayout Spacing="10">
-            <Label Text="Add food" FontSize="19" FontAttributes="Bold" TextColor="#eef2f1" />
-            <Button Text="Scan barcode" Clicked="ScanBarcodeClicked" BackgroundColor="#34413b" TextColor="#eef2f1" />
-            <Label x:Name="ScanStatus" TextColor="#9ba9ac" IsVisible="False" />
-            <Label Text="Food name *" TextColor="#eef2f1" />
-            <Entry x:Name="NameInput" SemanticProperties.Description="Food name" MaxLength="200" TextColor="#eef2f1" PlaceholderColor="#9ba9ac" BackgroundColor="#101417" />
-            <Label Text="Nutrition per" TextColor="#eef2f1" />
-            <Picker x:Name="UnitInput" Title="Unit" TextColor="#eef2f1" BackgroundColor="#101417">
-              <Picker.Items><x:String>100 g</x:String><x:String>100 ml</x:String></Picker.Items>
-            </Picker>
-            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
-              <Label Grid.Row="0" Grid.Column="0" Text="Calories (kcal) *" TextColor="#eef2f1" />
-              <Label Grid.Row="0" Grid.Column="1" Text="Protein (g) *" TextColor="#eef2f1" />
-              <Entry x:Name="KcalInput" Grid.Row="1" Grid.Column="0" Keyboard="Numeric" TextColor="#eef2f1" BackgroundColor="#101417" />
-              <Entry x:Name="ProteinInput" Grid.Row="1" Grid.Column="1" Keyboard="Numeric" TextColor="#eef2f1" BackgroundColor="#101417" />
-              <Label Grid.Row="2" Grid.Column="0" Text="Carbs (g) *" TextColor="#eef2f1" />
-              <Label Grid.Row="2" Grid.Column="1" Text="Fat (g) *" TextColor="#eef2f1" />
-              <Entry x:Name="CarbsInput" Grid.Row="3" Grid.Column="0" Keyboard="Numeric" TextColor="#eef2f1" BackgroundColor="#101417" />
-              <Entry x:Name="FatInput" Grid.Row="3" Grid.Column="1" Keyboard="Numeric" TextColor="#eef2f1" BackgroundColor="#101417" />
-              <Label Grid.Row="4" Grid.Column="0" Text="Fiber (g)" TextColor="#eef2f1" />
-              <Entry x:Name="FiberInput" Grid.Row="5" Grid.Column="0" Keyboard="Numeric" TextColor="#eef2f1" BackgroundColor="#101417" />
+    <Grid RowDefinitions="Auto,*" Padding="16,20" RowSpacing="14">
+        <VerticalStackLayout Spacing="14">
+            <Label Text="My Foods" FontSize="26" FontAttributes="Bold" TextColor="#eef2f1" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <Button x:Name="CreateTab" Grid.Column="0" Text="Add food" Clicked="ShowCreateClicked"
+                        BackgroundColor="#a6da7e" TextColor="#101417" FontSize="12" />
+                <Button x:Name="ListTab" Grid.Column="1" Text="Saved foods" Clicked="ShowListClicked"
+                        BackgroundColor="#27312b" TextColor="#eef2f1" FontSize="12" />
             </Grid>
-            <Button Text="Save food" Clicked="SaveClicked" BackgroundColor="#a6da7e" TextColor="#101417" />
-            <Button Text="Clear form" Clicked="ClearClicked" BackgroundColor="#34413b" TextColor="#eef2f1" />
-          </VerticalStackLayout>
-        </Border>
-      </VerticalStackLayout>
-    </ScrollView>
-    <Grid x:Name="ListPanel" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,*" RowSpacing="12">
-      <Button Text="Refresh foods" Clicked="RefreshClicked" />
-      <Entry Grid.Row="1" x:Name="SearchInput" Placeholder="Search saved foods" TextChanged="SearchChanged" TextColor="#eef2f1" BackgroundColor="#1a2025" />
-      <CollectionView Grid.Row="2" x:Name="FoodsList" SelectionMode="None">
-        <CollectionView.EmptyView>
-          <Label x:Name="EmptyLabel" Text="No saved foods yet." TextColor="#9ba9ac" />
-        </CollectionView.EmptyView>
-        <CollectionView.ItemTemplate>
-          <DataTemplate>
-            <Border Stroke="#303a40" BackgroundColor="#1a2025" StrokeShape="RoundRectangle 10" Padding="12" Margin="0,0,0,8">
-              <VerticalStackLayout Spacing="5">
-                <Label Text="{Binding Title}" FontAttributes="Bold" TextColor="White" />
-                <Label Text="{Binding Details}" FontSize="12" TextColor="#9ba9ac" />
-                <HorizontalStackLayout Spacing="8">
-                  <Button Text="Edit" Clicked="EditFoodClicked" FontSize="12" BackgroundColor="#34413b" TextColor="White" />
-                  <Button Text="Delete" Clicked="DeleteFoodClicked" FontSize="12" BackgroundColor="#5a3335" TextColor="White" />
-                </HorizontalStackLayout>
-              </VerticalStackLayout>
-            </Border>
-          </DataTemplate>
-        </CollectionView.ItemTemplate>
-      </CollectionView>
+        </VerticalStackLayout>
+        <ScrollView x:Name="CreateScroll" Grid.Row="1">
+            <VerticalStackLayout x:Name="CreatePanel" Spacing="12">
+                <Border Stroke="#303a40" BackgroundColor="#1a2025" StrokeShape="RoundRectangle 12" Padding="14">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Add food" FontSize="19" FontAttributes="Bold" TextColor="#eef2f1" />
+                        <Button Text="Scan barcode" Clicked="ScanBarcodeClicked" BackgroundColor="#34413b"
+                                TextColor="#eef2f1" />
+                        <Label x:Name="ScanStatus" TextColor="#9ba9ac" IsVisible="False" />
+                        <Label Text="Food name *" TextColor="#eef2f1" />
+                        <Entry x:Name="NameInput" SemanticProperties.Description="Food name" MaxLength="200"
+                               TextColor="#eef2f1" PlaceholderColor="#9ba9ac" BackgroundColor="#101417" />
+                        <Label Text="Nutrition per" TextColor="#eef2f1" />
+                        <Picker x:Name="UnitInput" Title="Unit" TextColor="#eef2f1" BackgroundColor="#101417">
+                            <Picker.Items>
+                                <x:String>100 g</x:String><x:String>100 ml</x:String>
+                            </Picker.Items>
+                        </Picker>
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10"
+                              RowSpacing="6">
+                            <Label Grid.Row="0" Grid.Column="0" Text="Calories (kcal) *" TextColor="#eef2f1" />
+                            <Label Grid.Row="0" Grid.Column="1" Text="Protein (g) *" TextColor="#eef2f1" />
+                            <Entry x:Name="KcalInput" Grid.Row="1" Grid.Column="0" Keyboard="Numeric"
+                                   TextColor="#eef2f1" BackgroundColor="#101417" />
+                            <Entry x:Name="ProteinInput" Grid.Row="1" Grid.Column="1" Keyboard="Numeric"
+                                   TextColor="#eef2f1" BackgroundColor="#101417" />
+                            <Label Grid.Row="2" Grid.Column="0" Text="Carbs (g) *" TextColor="#eef2f1" />
+                            <Label Grid.Row="2" Grid.Column="1" Text="Fat (g) *" TextColor="#eef2f1" />
+                            <Entry x:Name="CarbsInput" Grid.Row="3" Grid.Column="0" Keyboard="Numeric"
+                                   TextColor="#eef2f1" BackgroundColor="#101417" />
+                            <Entry x:Name="FatInput" Grid.Row="3" Grid.Column="1" Keyboard="Numeric"
+                                   TextColor="#eef2f1" BackgroundColor="#101417" />
+                            <Label Grid.Row="4" Grid.Column="0" Text="Fiber (g)" TextColor="#eef2f1" />
+                            <Entry x:Name="FiberInput" Grid.Row="5" Grid.Column="0" Keyboard="Numeric"
+                                   TextColor="#eef2f1" BackgroundColor="#101417" />
+                        </Grid>
+                        <Button Text="Save food" Clicked="SaveClicked" BackgroundColor="#a6da7e" TextColor="#101417" />
+                        <Button Text="Clear form" Clicked="ClearClicked" BackgroundColor="#34413b" TextColor="#eef2f1" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+        <Grid x:Name="ListPanel" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+            <Button Text="Refresh foods" Clicked="RefreshClicked" />
+            <Entry Grid.Row="1" x:Name="SearchInput" Placeholder="Search saved foods" TextChanged="SearchChanged"
+                   TextColor="#eef2f1" BackgroundColor="#1a2025" />
+            <CollectionView Grid.Row="2" x:Name="FoodsList" SelectionMode="None">
+                <CollectionView.EmptyView>
+                    <Label x:Name="EmptyLabel" Text="No saved foods yet." TextColor="#9ba9ac" />
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate>
+                        <Border Stroke="#303a40" BackgroundColor="#1a2025" StrokeShape="RoundRectangle 10" Padding="12"
+                                Margin="0,0,0,8">
+                            <VerticalStackLayout Spacing="5">
+                                <Label Text="{Binding Title}" FontAttributes="Bold" TextColor="White" />
+                                <Label Text="{Binding Details}" FontSize="12" TextColor="#9ba9ac" />
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="Edit" Clicked="EditFoodClicked" FontSize="12"
+                                            BackgroundColor="#34413b" TextColor="White" />
+                                    <Button Text="Delete" Clicked="DeleteFoodClicked" FontSize="12"
+                                            BackgroundColor="#5a3335" TextColor="White" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </Grid>
     </Grid>
-  </Grid>
 </ContentPage>

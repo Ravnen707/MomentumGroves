@@ -96,7 +96,8 @@ internal sealed class NutritionLibraryViewModel
     private static NutritionChoice FoodChoice(NutritionFood food)
     {
         return new(food.Id, food.Name,
-            NutritionLine(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), $"per 100 {food.Unit}"), food);
+            NutritionLine(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), $"per 100 {food.Unit}"),
+            food);
     }
 
     /// <summary>

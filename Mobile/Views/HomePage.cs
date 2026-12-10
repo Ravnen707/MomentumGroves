@@ -41,6 +41,7 @@ public sealed class HomePage : ContentPage
         {
             pages.Insert(2, ("Nutrition", services.GetRequiredService<NutritionPage>));
         }
+
         foreach (var (label, resolve) in pages)
         {
             var symbol = label switch
@@ -51,7 +52,8 @@ public sealed class HomePage : ContentPage
             var button = new Button
             {
                 Text = label, BackgroundColor = NutritionLayout.Panel, TextColor = Colors.White,
-                BorderColor = NutritionLayout.Line, BorderWidth = 1, CornerRadius = 13, MinimumHeightRequest = 46, FontSize = 15, Padding = new Thickness(8, 3)
+                BorderColor = NutritionLayout.Line, BorderWidth = 1, CornerRadius = 13, MinimumHeightRequest = 46,
+                FontSize = 15, Padding = new Thickness(8, 3)
             };
             SemanticProperties.SetDescription(button, label);
             buttons.Add(button);

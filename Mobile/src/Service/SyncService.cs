@@ -95,7 +95,8 @@ public sealed class SyncService
         var secret = await GetSecretAsync();
         if (!IsHttpsAddress(address) || secret.Length < 16)
         {
-            throw new InvalidOperationException("Enter your PC's HTTPS address and a sync key of at least 16 characters.");
+            throw new InvalidOperationException(
+                "Enter your PC's HTTPS address and a sync key of at least 16 characters.");
         }
 
         var imported = 0;

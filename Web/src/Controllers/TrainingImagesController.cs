@@ -26,6 +26,7 @@ public sealed class TrainingImagesController(TrainingImageService service) : Con
         {
             return NotFound();
         }
+
         try
         {
             return Ok(await service.ListAsync(token));
@@ -47,8 +48,8 @@ public sealed class TrainingImagesController(TrainingImageService service) : Con
     public async Task<IActionResult> Read(string filename, [FromServices] MobileFoodSyncService sync,
         CancellationToken token)
     {
-        if (!service.UsesCloud || (!IsLocal() && (!Request.IsHttps ||
-            !sync.IsAuthorized(Request.Headers["X-Momentum-Sync-Key"].ToString()))))
+        if (!service.UsesCloud || (!IsLocal() && (!Request.IsHttps || !sync.IsAuthorized(
+                Request.Headers["X-Momentum-Sync-Key"].ToString()))))
         {
             return NotFound();
         }
@@ -73,11 +74,12 @@ public sealed class TrainingImagesController(TrainingImageService service) : Con
     private bool IsLocal()
     {
         return HttpContext.Connection.RemoteIpAddress is { } ip &&
-            IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip) &&
-            (string.Equals(Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
-             (IPAddress.TryParse(Request.Host.Host.Trim('[', ']'), out var host) && IPAddress.IsLoopback(host))) &&
-            !Request.Headers.ContainsKey("Forwarded") && !Request.Headers.ContainsKey("X-Forwarded-For") &&
-            Request.Headers["Sec-Fetch-Site"].ToString() is not ("cross-site" or "same-site");
+               IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip) &&
+               (string.Equals(Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+                (IPAddress.TryParse(Request.Host.Host.Trim('[', ']'), out var host) &&
+                 IPAddress.IsLoopback(host))) && !Request.Headers.ContainsKey("Forwarded") &&
+               !Request.Headers.ContainsKey("X-Forwarded-For") && Request.Headers["Sec-Fetch-Site"].ToString()
+                   is not ("cross-site" or "same-site");
     }
 
     /// <summary>

@@ -107,8 +107,10 @@ public sealed class LocalFoodStore : IFoodStore
             return new List<FoodDto>();
         }
 
-        await using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-        return await JsonSerializer.DeserializeAsync<List<FoodDto>>(stream, cancellationToken: token).ConfigureAwait(false) ?? new List<FoodDto>();
+        await using var stream =
+            new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+        return await JsonSerializer.DeserializeAsync<List<FoodDto>>(stream, cancellationToken: token)
+            .ConfigureAwait(false) ?? new List<FoodDto>();
     }
 
     /// <summary>
@@ -117,7 +119,8 @@ public sealed class LocalFoodStore : IFoodStore
     private async Task WriteAsync(List<FoodDto> foods)
     {
         var temporaryPath = _path + ".tmp";
-        await using (var stream = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+        await using (var stream = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None,
+                         4096, useAsync: true))
         {
             await JsonSerializer.SerializeAsync(stream, foods).ConfigureAwait(false);
         }

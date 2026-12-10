@@ -22,9 +22,10 @@ public sealed partial class MomentumDataService
     public bool IsValidTrainingEditBatch(IReadOnlyList<TrainingWeightEdit>? edits)
     {
         return edits is not null && edits.Count <= MaximumTrainingEdits &&
-            edits.All(edit => edit is not null && edit.ChangeId != Guid.Empty &&
-                !string.IsNullOrWhiteSpace(edit.ExerciseId) && edit.ExerciseId.Length <= MaximumExerciseIdLength &&
-                edit.Kg >= 0 && edit.BaseKg >= 0);
+               edits.All(edit => edit is not null && edit.ChangeId != Guid.Empty &&
+                                 !string.IsNullOrWhiteSpace(edit.ExerciseId) &&
+                                 edit.ExerciseId.Length <= MaximumExerciseIdLength &&
+                                 edit.Kg >= 0 && edit.BaseKg >= 0);
     }
 
     /// <summary>
@@ -35,7 +36,8 @@ public sealed partial class MomentumDataService
     /// <returns>The resulting programmes and the outcome of each edit.</returns>
     public Task<TrainingSyncResult> SyncTrainingAsync(List<TrainingWeightEdit> edits, CancellationToken token)
     {
-        return _repository.WithTrainingAsync<TrainingSyncResult>(edits.Count > 0, (current, legacy) =>
+        return _repository.WithTrainingAsync<TrainingSyncResult>(edits.Count > 0, (current, 
+            legacy) =>
         {
             var programmes = NormalizeTraining(current, legacy);
             var exercises = ExercisesById(programmes);
@@ -44,7 +46,7 @@ public sealed partial class MomentumDataService
             foreach (var edit in edits)
             {
                 if (!exercises.TryGetValue(edit.ExerciseId,
-                    out var exercise) || exercise["type"]?.ToString() == "cardio")
+                        out var exercise) || exercise["type"]?.ToString() == "cardio")
                 {
                     results.Add(new(edit.ChangeId, "missing"));
                     continue;
@@ -89,11 +91,13 @@ public sealed partial class MomentumDataService
 
         return _repository.WithTrainingAsync(true, (currentDocument, legacyDocument) =>
         {
-            var current = ExercisesById(NormalizeTraining(currentDocument, legacyDocument));
+            var current = ExercisesById(
+                NormalizeTraining(currentDocument, legacyDocument));
             var submitted = ExercisesById(incoming);
 
             if (_repository.UsesCloudStorage && save.OriginalWeights.Any(original =>
-                    !submitted.ContainsKey(original.Key) && current.TryGetValue(original.Key, out var exercise) &&
+                    !submitted.ContainsKey(original.Key) &&
+                    current.TryGetValue(original.Key, out var exercise) &&
                     Weight(exercise) != original.Value))
             {
                 throw new TrainingConflictException();
@@ -114,6 +118,7 @@ public sealed partial class MomentumDataService
                     {
                         throw new TrainingConflictException();
                     }
+
                     continue;
                 }
 

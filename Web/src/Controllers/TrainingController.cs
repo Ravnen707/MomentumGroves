@@ -36,7 +36,8 @@ public class TrainingController : Controller
     /// <returns>The saved completion and history maps.</returns>
     [HttpGet("/api/training/completion")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> GetCompletion([FromServices] MomentumDataService data, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetCompletion([FromServices] MomentumDataService data,
+        CancellationToken cancellationToken)
     {
         return Ok(await data.ReadTrainingCompletionAsync(cancellationToken));
     }
@@ -124,7 +125,7 @@ public class TrainingController : Controller
         catch (TrainingConflictException)
         {
             const string message = "A weight changed since this editor loaded. Copy any unsaved edits, " +
-                "then reload programmes and review the latest weight.";
+                                   "then reload programmes and review the latest weight.";
             return Conflict(new { message });
         }
         catch (ArgumentException)

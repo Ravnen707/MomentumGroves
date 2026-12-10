@@ -7,7 +7,8 @@ internal static class TrainingImageFile
     private const int MaxBytes = 8_000_000;
     private const int BufferSize = 32 * 1024;
 
-    public static async Task<bool> SaveAsync(HttpContent content, string mediaType, string path, CancellationToken token)
+    public static async Task<bool> SaveAsync(HttpContent content, string mediaType, string path,
+        CancellationToken token)
     {
         if (content.Headers.ContentLength > MaxBytes)
             return false;
@@ -47,9 +48,16 @@ internal static class TrainingImageFile
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
-            try { File.Delete(temporary); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 

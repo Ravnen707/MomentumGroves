@@ -21,7 +21,8 @@ internal sealed class NutritionOfflineStorage
     /// <param name="session">The existing durable session storage.</param>
     /// <param name="secureStorage">The platform key store.</param>
     /// <param name="configuration">The active cloud project.</param>
-    public NutritionOfflineStorage(SupabaseSessionStorage session, ISecureStorage secureStorage, SupabaseConfiguration configuration)
+    public NutritionOfflineStorage(SupabaseSessionStorage session, ISecureStorage secureStorage,
+        SupabaseConfiguration configuration)
     {
         _session = session;
         _secureStorage = secureStorage;

@@ -57,6 +57,7 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
             {
                 return bytes.AsSpan().SequenceEqual(existing.Bytes) ? "already copied" : "conflict";
             }
+
             throw;
         }
     }
@@ -85,14 +86,17 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
         var token = CancellationToken.None;
         var apply = args[0] == "--apply";
         var web = services.GetRequiredService<IWebHostEnvironment>();
-        var directory = Path.Combine(web.WebRootPath ?? Path.Combine(web.ContentRootPath, "wwwroot"), "TrainingImages");
+        var directory = Path.Combine(web.WebRootPath ?? Path.Combine(web.ContentRootPath, "wwwroot"),
+            "TrainingImages");
         var paths = Directory.Exists(directory) ? Directory.EnumerateFiles(directory).ToArray() : [];
         var store = services.GetRequiredService<SupabaseTrainingImageStore>();
         var migration = new TrainingImageMigration(store);
         try
         {
             var keys = (await store.ListAsync(token)).ToHashSet(StringComparer.Ordinal);
-            keys.UnionWith(paths.Select(Path.GetFileName).OfType<string>().Where(TrainingImageService.IsImageName));
+            keys.UnionWith(paths.Select(Path.GetFileName).OfType<string>()
+                .Where(TrainingImageService.IsImageName));
+            
             var missing = await MissingReferencesAsync(database, keys, token);
             foreach (var image in missing)
             {
@@ -106,10 +110,11 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
                 Console.WriteLine($"{status}: {Path.GetFileName(path)}");
                 failed |= status is "invalid" or "conflict";
             }
+
             return failed ? 1 : 0;
         }
         catch (Exception exception) when (exception is TrainingImageStorageException or IOException or
-                                           HttpRequestException or System.Data.Common.DbException or JsonException)
+                                              HttpRequestException or System.Data.Common.DbException or JsonException)
         {
             Console.Error.WriteLine($"Image copy stopped ({exception.GetType().Name}). Local files were retained.");
             return 1;
@@ -123,7 +128,8 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
     /// <param name="imageNames">The available picture names to compare against training references.</param>
     /// <param name="token">The token used to cancel the operation.</param>
     /// <returns>The original image paths referenced by training but absent from storage.</returns>
-    private static async Task<HashSet<string>> MissingReferencesAsync(PersonalDatabase database, HashSet<string> imageNames, CancellationToken token)
+    private static async Task<HashSet<string>> MissingReferencesAsync(PersonalDatabase database,
+        HashSet<string> imageNames, CancellationToken token)
     {
         var repository = new MomentumDataRepository(database);
         var json = await repository.ReadCurrentTrainingJsonAsync(token);
