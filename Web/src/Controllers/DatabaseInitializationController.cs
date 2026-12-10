@@ -11,7 +11,8 @@ namespace MomentumGroves.Controllers;
 [Route("api/database-initialization")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class DatabaseInitializationController(
-    DatabaseInitializationService initialization, ILogger<DatabaseInitializationController> logger) : Controller
+    DatabaseInitializationService initialization,
+    ILogger<DatabaseInitializationController> logger) : Controller
 {
     /// <summary>
     /// Displays local database setup when an application database is missing.

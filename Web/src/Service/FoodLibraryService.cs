@@ -138,8 +138,10 @@ public sealed class FoodLibraryService
                     : null;
             }
 
-            return new LibraryRecipe(id, name, weight, items, Total(x => x.Kcal), Total(x => x.Protein),
-                Total(x => x.Carbs), Total(x => x.Fat), Total(x => x.Fiber), createdUtc);
+            return new LibraryRecipe(id, name, weight, items, Total(x => x.Kcal),
+                Total(x => x.Protein),
+                Total(x => x.Carbs), Total(x => x.Fat),
+                Total(x => x.Fiber), createdUtc);
         }).ToList();
     }
 
@@ -197,7 +199,8 @@ public sealed class FoodLibraryService
     private static bool HasValidFoodNutrition(SaveLibraryFood food)
     {
         return !string.IsNullOrWhiteSpace(food.Name) && food.Name.Length <= 200 &&
-            new[] { food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber ?? 0 }.All(NutrientValue.IsNonNegative);
+               new[] { food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber ?? 0 }
+                   .All(NutrientValue.IsNonNegative);
     }
 
     /// <summary>
@@ -283,7 +286,8 @@ public sealed class FoodLibraryService
         }
 
         var nutrients = new Nutrients(kcal, protein, carbs, fat, fiber).Scale(serving.Weight / referenceWeight);
-        var result = new ServingNutrition(serving.Name.Trim(), serving.Weight, nutrients.Kcal!.Value, nutrients.Protein!.Value,
+        var result = new ServingNutrition(serving.Name.Trim(), serving.Weight, nutrients.Kcal!.Value,
+            nutrients.Protein!.Value,
             nutrients.Carbs!.Value, nutrients.Fat!.Value, nutrients.Fiber);
         if (!double.IsFinite(result.Kcal) || !double.IsFinite(result.Protein) || !double.IsFinite(result.Carbs) ||
             !double.IsFinite(result.Fat) || result.Fiber is double fibre && !double.IsFinite(fibre))

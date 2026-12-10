@@ -67,14 +67,18 @@
             </label>
             <div class="form-grid">
                 <label>Protein per kg of target weight (g)
-                    <input name="proteinFactor" type="text" inputmode="decimal" min="0.8" max="2.5" step="0.1" value="0"/>
+                    <input name="proteinFactor" type="text" inputmode="decimal" min="0.8" max="2.5" step="0.1"
+                           value="0"/>
                 </label>
                 <label>Calories from fat (%)
                     <input name="fatPercent" type="text" inputmode="decimal" min="15" max="45" step="1" value="0"/>
                 </label>
             </div>
             <button class="btn" type="submit">Save calculation as my targets</button>
-            <p class="muted tiny">Applies from <time id="calculator-effective-date"></time>. Use Selected date above to change the start date.</p>
+            <p class="muted tiny">Applies from
+                <time id="calculator-effective-date"></time>
+                . Use Selected date above to change the start date.
+            </p>
             <p class="muted tiny" id="calculator-message" role="status"></p>
         </form>
     </section>
@@ -96,7 +100,8 @@
         <div class="macro-strip"><span id="macro-protein"></span><span id="macro-carbs"></span><span
                 id="macro-fat"></span>
         </div>
-        <div class="result-box"><small>Estimated initial weekly weight loss</small><strong id="calc-loss">–</strong></div>
+        <div class="result-box"><small>Estimated initial weekly weight loss</small><strong id="calc-loss">–</strong>
+        </div>
         <div id="calculator-bmi" hidden></div>
         <p
             class="muted tiny">These calculations are estimates. Training sessions alone cannot determine your actual

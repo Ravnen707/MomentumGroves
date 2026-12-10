@@ -10,6 +10,7 @@ namespace MomentumGroves.Controllers;
 public sealed class MomentumDataController : ControllerBase
 {
     private readonly MomentumDataService _service;
+
     /// <summary>
     /// Initializes the momentum data controller.
     /// </summary>
@@ -68,7 +69,8 @@ public sealed class MomentumDataController : ControllerBase
                 return NoContent();
             }
 
-            return Conflict(new { message = "Nutrition data changed in another session. Reload before editing again." });
+            return Conflict(new
+                { message = "Nutrition data changed in another session. Reload before editing again." });
         }
         catch (ArgumentException error)
         {

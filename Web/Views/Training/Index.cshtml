@@ -1,7 +1,9 @@
 @{ ViewData["Title"] = "Training"; }
+
 @section Styles {
     <link rel="stylesheet" href="~/css/training.css" asp-append-version="true"/>
 }
+
 <div class="heading">
     <div><p class="eyebrow">TRAINING</p>
         <h1>Your training programmes</h1>
@@ -15,12 +17,13 @@
 <div class="training-program-actions">
     <button type="button" id="training-rename-group" class="btn secondary">Rename group</button>
     <button type="button" id="training-dashboard-group" class="btn secondary"
-        aria-pressed="false">Show this group on dashboard</button>
+            aria-pressed="false">Show this group on dashboard
+    </button>
     <button type="button" id="training-add-box" class="btn secondary">+ Add programme</button>
 </div>
 <div id="training-days" class="training-stack"></div>
-<partial name="~/Views/Training/Modal/_TrainingGroupModal.cshtml" />
-<partial name="~/Views/Training/Modal/_TrainingImageModal.cshtml" />
+<partial name="~/Views/Training/Modal/_TrainingGroupModal.cshtml"/>
+<partial name="~/Views/Training/Modal/_TrainingImageModal.cshtml"/>
 <div class="training-footer">
     <button id="save-workouts" class="btn">Save training programme</button>
     <span class="muted" id="save-message" role="status"></span></div>
@@ -46,7 +49,7 @@
                 <label>Exercise<select id="training-progress-exercise" aria-label="Choose an exercise"></select></label>
             </div>
             <div id="training-progress-strength" class="training-progress-strength muted"
-                aria-live="polite">Choose an exercise to see your progress.
+                 aria-live="polite">Choose an exercise to see your progress.
             </div>
         </section>
     </div>

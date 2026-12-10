@@ -29,7 +29,8 @@ public sealed partial class MomentumDataService
     /// <param name="token">The token used to cancel the update.</param>
     /// <returns>The resulting completion and history maps.</returns>
     /// <exception cref="ArgumentException">The request is incomplete or the programme is outside the saved dashboard group.</exception>
-    public Task<TrainingCompletionSnapshot> SetTrainingCompletionAsync(TrainingCompletionChange? change, CancellationToken token)
+    public Task<TrainingCompletionSnapshot> SetTrainingCompletionAsync(TrainingCompletionChange? change,
+        CancellationToken token)
     {
         if (change?.ProgrammeId is not { } id || string.IsNullOrWhiteSpace(id) ||
             change.Date is not { } date || change.Completed is not { } completed)
@@ -47,19 +48,24 @@ public sealed partial class MomentumDataService
         {
             var training = NormalizeTraining(current, legacy);
             var dashboardGroupId = training["dashboardGroupId"];
-            var dashboardGroup = dashboardGroupId is null ? null : ((JsonArray)training["groups"]!).OfType<JsonObject>()
+            var dashboardGroup = dashboardGroupId is null
+                ? null
+                : ((JsonArray)training["groups"]!).OfType<JsonObject>()
                 .FirstOrDefault(group => JsonNode.DeepEquals(group["id"], dashboardGroupId));
             var programme = (dashboardGroup?["programmes"] as JsonArray)?.OfType<JsonObject>()
                 .FirstOrDefault(candidate => ProgrammeCompletionId(candidate["id"]) == id);
             if (programme is null)
             {
-                throw new ArgumentException("The programme is unavailable in the saved dashboard group. Reload and try again.");
+                throw new ArgumentException(
+                    "The programme is unavailable in the saved dashboard group. Reload and try again.");
             }
 
             var keys = snapshot.Done.Where(entry => IsCompletionTruthy(entry.Value) &&
-                CompletionDatePrefix.IsMatch(entry.Key) && entry.Key.AsSpan(11).SequenceEqual(id.AsSpan()) &&
-                entry.Key.AsSpan(0, 10).SequenceCompareTo(start.AsSpan()) >= 0 &&
-                entry.Key.AsSpan(0, 10).SequenceCompareTo(end.AsSpan()) <= 0).Select(entry => entry.Key).ToArray();
+                                     CompletionDatePrefix.IsMatch(entry.Key) &&
+                                     entry.Key.AsSpan(11).SequenceEqual(id.AsSpan()) &&
+                                     entry.Key.AsSpan(0, 10).SequenceCompareTo(start.AsSpan()) >= 0 &&
+                                     entry.Key.AsSpan(0, 10).SequenceCompareTo(end.AsSpan()) <= 0)
+                .Select(entry => entry.Key).ToArray();
             if (completed == (keys.Length > 0))
             {
                 return false;
@@ -82,7 +88,9 @@ public sealed partial class MomentumDataService
                 {
                     ["date"] = dateText,
                     ["boxId"] = programme["id"]!.DeepClone(),
-                    ["title"] = IsCompletionTruthy(programme["title"]) ? programme["title"]!.DeepClone() : JsonValue.Create(""),
+                    ["title"] = IsCompletionTruthy(programme["title"])
+                        ? programme["title"]!.DeepClone()
+                        : JsonValue.Create(""),
                     ["exercises"] = exercises
                 };
             }
@@ -109,7 +117,8 @@ public sealed partial class MomentumDataService
         return id?.GetValueKind() switch
         {
             JsonValueKind.String when !string.IsNullOrWhiteSpace(id.GetValue<string>()) => id.GetValue<string>(),
-            JsonValueKind.Number when id.GetValue<double>() != 0 => id.GetValue<double>().ToString(CultureInfo.InvariantCulture),
+            JsonValueKind.Number when id.GetValue<double>() != 0 => id.GetValue<double>()
+                .ToString(CultureInfo.InvariantCulture),
             _ => null
         };
     }

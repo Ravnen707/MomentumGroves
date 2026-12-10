@@ -18,9 +18,11 @@ public sealed class DatabaseInitializationService(PersonalDatabase database)
     public DatabaseInitializationStatus GetStatus()
     {
         return new(
-        !database.UsesPostgres && !File.Exists(Path.Combine(database.DirectoryPath, PersonalDatabase.StateFile)),
-        !database.UsesPostgres && !File.Exists(Path.Combine(database.DirectoryPath, PersonalDatabase.LibraryFile)),
-        !File.Exists(Path.Combine(database.DirectoryPath, "frida.db")));
+            !database.UsesPostgres && !File.Exists(Path.Combine(database.DirectoryPath,
+                PersonalDatabase.StateFile)),
+            !database.UsesPostgres && !File.Exists(Path.Combine(database.DirectoryPath,
+                PersonalDatabase.LibraryFile)),
+            !File.Exists(Path.Combine(database.DirectoryPath, "frida.db")));
     }
 
     /// <summary>

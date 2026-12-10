@@ -21,7 +21,8 @@ public sealed class JavaScriptModuleAssets
     {
         var directory = Path.Combine(environment.WebRootPath, "js");
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var file in Directory.EnumerateFiles(directory, "*.js", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (var file in Directory.EnumerateFiles(directory, "*.js",
+                         SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var path = "/" + Path.GetRelativePath(directory, file).Replace('\\', '/');
             var bytes = File.ReadAllBytes(file);
@@ -59,7 +60,8 @@ public sealed class JavaScriptModuleAssets
 
         var isHead = HttpMethods.IsHead(context.Request.Method);
         if ((!isHead && !HttpMethods.IsGet(context.Request.Method)) ||
-            !requestedVersion.StartsWithSegments(_versionPath, StringComparison.Ordinal, out var file) ||
+            !requestedVersion.StartsWithSegments(_versionPath, StringComparison.Ordinal,
+                out var file) ||
             !_files.TryGetValue(file.Value ?? string.Empty, out var bytes))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;

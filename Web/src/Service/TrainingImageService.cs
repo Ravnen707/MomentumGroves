@@ -12,6 +12,7 @@ namespace MomentumGroves.Service;
 public sealed class TrainingImageService(IWebHostEnvironment environment, ITrainingImageStore? cloud = null)
 {
     public const int MaxUploadBytes = 8_000_000;
+
     private readonly string _directory = Path.Combine(environment.WebRootPath ?? Path.Combine
         (environment.ContentRootPath, "wwwroot"), "TrainingImages");
 
@@ -32,7 +33,8 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
 
         var names = await cloud.ListAsync(token);
         return local.Concat(names.Where(IsImageName).Select(Describe))
-            .DistinctBy(image => image.Url).OrderBy(image => image.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            .DistinctBy(image => image.Url).OrderBy(image => image.Name,
+                StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     /// <summary>
@@ -43,8 +45,10 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
     /// <returns>The stored image, or null when absent or cloud storage is unavailable.</returns>
     public Task<StoredTrainingImage?> ReadCloudAsync(string filename, CancellationToken token)
     {
-        return cloud is not null && IsImageName(filename) ? cloud.ReadAsync(filename,
-            token) : Task.FromResult<StoredTrainingImage?>(null);
+        return cloud is not null && IsImageName(filename)
+            ? cloud.ReadAsync(filename,
+                token)
+            : Task.FromResult<StoredTrainingImage?>(null);
     }
 
     /// <summary>
@@ -54,9 +58,11 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
     /// <returns>True when the filename is valid and uses a supported extension.</returns>
     internal static bool IsImageName(string name)
     {
-        return name.Length is > 0 and <= 255 && name.IndexOfAny(['/', '\\', '?', '#',
-            ':']) == -1 && !name.Any(char.IsControl) &&
-            Path.GetExtension(name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp";
+        return name.Length is > 0 and <= 255 && name.IndexOfAny([
+                   '/', '\\', '?', '#',
+                   ':'
+               ]) == -1 && !name.Any(char.IsControl) &&
+               Path.GetExtension(name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp";
     }
 
     /// <summary>
@@ -95,7 +101,7 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
 
         var name = Regex.Replace(Path.GetFileNameWithoutExtension(originalName),
             "[^a-zA-Z0-9]+", "-").Trim('-');
-        
+
         name = name[..Math.Min(name.Length, 80)].TrimEnd('-');
         if (name.Length == 0)
         {
@@ -153,10 +159,12 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
         {
             return ".jpg";
         }
+
         if (data.StartsWith(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }))
         {
             return ".png";
         }
+
         if (data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..].StartsWith("WEBP"u8))
         {
             return ".webp";
@@ -177,6 +185,7 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
         {
             name = name[6..];
         }
+
         if (name.Length > 33 && name[32] == '_' && Guid.TryParseExact(name[..32], "N", out _))
         {
             name = name[33..];

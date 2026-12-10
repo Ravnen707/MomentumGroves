@@ -31,7 +31,8 @@ internal static class MiddlewareExtension
                     var method = context.Request.Method;
                     var syncRequest =
                         (HttpMethods.IsPost(method) && path == "/api/mobile/foods/import") ||
-                        ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) && path == "/api/mobile/training/sync") ||
+                        ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) &&
+                         path == "/api/mobile/training/sync") ||
                         (HttpMethods.IsGet(method) && path.StartsWithSegments("/TrainingImages"));
                     if (!context.Request.IsHttps || !syncRequest)
                     {
@@ -57,7 +58,8 @@ internal static class MiddlewareExtension
             var action = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
             if (action is null ||
                 action.ControllerTypeInfo.AsType() == typeof(DatabaseInitializationController) ||
-                !context.RequestServices.GetRequiredService<DatabaseInitializationService>().GetStatus().RequiresLocalSetup)
+                !context.RequestServices.GetRequiredService<DatabaseInitializationService>().GetStatus()
+                    .RequiresLocalSetup)
             {
                 await next();
                 return;

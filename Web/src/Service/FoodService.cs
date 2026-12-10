@@ -63,7 +63,8 @@ public sealed class FoodService
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "Local Frida SQLite search failed");
-            return new FoodSearchResult(false, Array.Empty<FoodResult>(), "The local food database could not be read.");
+            return new FoodSearchResult(false, Array.Empty<FoodResult>(),
+                "The local food database could not be read.");
         }
     }
 }

@@ -68,7 +68,8 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
     /// <returns>The downloaded image, or null if the object is missing.</returns>
     private async Task<StoredTrainingImage?> DownloadAsync(string name, CancellationToken token)
     {
-        using var request = CreateStorageRequest(HttpMethod.Get, $"object/authenticated/{Bucket}/{Uri.EscapeDataString(name)}");
+        using var request =
+            CreateStorageRequest(HttpMethod.Get, $"object/authenticated/{Bucket}/{Uri.EscapeDataString(name)}");
         using var response = await SendAsync(request, token);
         if (response.StatusCode == HttpStatusCode.NotFound ||
             (response.StatusCode == HttpStatusCode.BadRequest && await HasMissingObjectErrorAsync(response, token)))
@@ -98,12 +99,16 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
         while (true)
         {
             using var request = CreateStorageRequest(HttpMethod.Post, $"object/list/{Bucket}");
-            var pageRequest = new { prefix = "", limit = PageSize, offset = names.Count, sortBy = new { column = "name", order = "asc" } };
+            var pageRequest = new
+            {
+                prefix = "", limit = PageSize, offset = names.Count, sortBy = new { column = "name", order = "asc" }
+            };
             request.Content = JsonContent.Create(pageRequest);
             using var response = await SendAsync(request, token);
             EnsureSuccess(response);
-            var page = await response.Content.ReadFromJsonAsync<List<StorageObjectEntry>>(cancellationToken: token)
-                ?? throw new TrainingImageStorageException("Storage returned an empty gallery response.");
+            var page = await response.Content.ReadFromJsonAsync<List<StorageObjectEntry>>
+                           (cancellationToken: token) ??
+                       throw new TrainingImageStorageException("Storage returned an empty gallery response.");
             names.AddRange(page.Select(entry => entry.Name));
             if (page.Count < PageSize)
             {
@@ -134,6 +139,7 @@ public sealed class SupabaseTrainingImageStore(HttpClient http, IConfiguration c
         {
             request.Headers.Authorization = new("Bearer", key);
         }
+
         return request;
     }
 

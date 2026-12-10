@@ -5,7 +5,9 @@
     <form id="library-recipe-form" class="library-form">
         <label>Recipe name *<input name="name" maxlength="200" required></label>
         <div class="library-actions">
-            <button type="button" class="btn secondary" id="food-manual" aria-haspopup="dialog" aria-controls="food-dialog">+ Manual</button>
+            <button type="button" class="btn secondary" id="food-manual" aria-haspopup="dialog"
+                    aria-controls="food-dialog">+ Manual
+            </button>
         </div>
         <h3>Ingredients</h3>
         <div id="library-recipe-ingredients" class="library-results library-recipe-rows"></div>
@@ -15,7 +17,7 @@
         <div id="library-recipe-food-results" class="library-results"></div>
         <label>Meal weight (g)
             <input name="finishedWeight" type="text" inputmode="decimal" min="0.001" step="any"
-                placeholder="Weight before or after cooking">
+                   placeholder="Weight before or after cooking">
         </label>
         <section class="recipe-live-nutrition" aria-label="Calculated nutrition">
             <h3>Nutrition for selected ingredient amounts</h3>
@@ -32,7 +34,7 @@
                 cooking.</p>
         </section>
         <div class="library-recipe-status"><span>Status</span><span id="library-recipe-preview"
-            class="library-status-badge">Waiting for ingredients and meal weight</span>
+                                                                    class="library-status-badge">Waiting for ingredients and meal weight</span>
         </div>
         <div class="library-actions">
             <button class="btn" type="submit">Save recipe</button>
@@ -43,10 +45,12 @@
     <p id="library-recipe-message" role="status" class="muted"></p>
     <h2>Saved recipes</h2>
     <div id="library-recipe-list" class="library-results"></div>
-    <button class="btn secondary" type="button" id="library-recipe-more" aria-controls="library-recipe-list" hidden>Load more</button>
+    <button class="btn secondary" type="button" id="library-recipe-more" aria-controls="library-recipe-list" hidden>Load
+        more
+    </button>
 </section>
 
-<partial name="~/Views/FoodLibrary/Modal/_ManualRecipeIngredientModal.cshtml" />
+<partial name="~/Views/FoodLibrary/Modal/_ManualRecipeIngredientModal.cshtml"/>
 
 @section Scripts {
     <script type="module" src="@Url.Content(ModuleAssets.EntryUrl("food/food-library.js"))"></script> }

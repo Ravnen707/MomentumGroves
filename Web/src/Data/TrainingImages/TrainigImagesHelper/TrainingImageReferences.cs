@@ -48,8 +48,8 @@ internal static class TrainingImageReferences
             foreach (var property in node.EnumerateObject())
             {
                 if (property.NameEquals("image") && property.Value.ValueKind == JsonValueKind.String &&
-                    property.Value.GetString() is { } path && path.StartsWith(ImagePathPrefix, StringComparison.Ordinal) &&
-                    !imageNames.Contains(Uri.UnescapeDataString(path[ImagePathPrefix.Length..])))
+                    property.Value.GetString() is { } path && path.StartsWith(ImagePathPrefix, StringComparison.Ordinal)
+                    && !imageNames.Contains(Uri.UnescapeDataString(path[ImagePathPrefix.Length..])))
                 {
                     missing.Add(path);
                 }

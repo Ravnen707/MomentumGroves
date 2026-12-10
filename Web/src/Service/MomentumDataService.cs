@@ -70,8 +70,10 @@ public sealed partial class MomentumDataService
         {
             var result = await _repository.ReadAllAsync(cancellationToken);
             result[TrainingKey] = JsonSerializer.SerializeToElement(NormalizeTraining(
-                result.TryGetValue(TrainingKey, out var current) ? JsonNode.Parse(current.GetRawText()) : null,
-                result.TryGetValue(LegacyTrainingKey, out var legacy) ? JsonNode.Parse(legacy.GetRawText()) : null));
+                result.TryGetValue(TrainingKey, out var current) ?
+                    JsonNode.Parse(current.GetRawText()) : null,
+                result.TryGetValue(LegacyTrainingKey, out var legacy) ?
+                    JsonNode.Parse(legacy.GetRawText()) : null));
 
             return result;
         }
@@ -97,14 +99,17 @@ public sealed partial class MomentumDataService
         {
             throw new ArgumentException("Use the training endpoint to save programmes.");
         }
+
         if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey or SickDayKey or CheatDayKey))
         {
             throw new ArgumentException("Reload the page to use the current nutrition save endpoint.");
         }
+
         if (_repository.UsesCloudStorage && (key is TrainingDoneKey or TrainingHistoryKey))
         {
             throw new ArgumentException("Reload the page to use the current training completion endpoint.");
         }
+
         try
         {
             await _repository.SaveAsync(key, value, cancellationToken);
@@ -123,14 +128,16 @@ public sealed partial class MomentumDataService
     /// <param name="changes">The original and proposed values submitted by the browser.</param>
     /// <param name="token">The token used to cancel the save.</param>
     /// <returns>True if the save commits, or false if a stored value changed.</returns>
-    public async Task<bool> SaveNutritionAsync(Dictionary<string, NutritionStateChange> changes, CancellationToken token)
+    public async Task<bool> SaveNutritionAsync(Dictionary<string, NutritionStateChange> changes,
+        CancellationToken token)
     {
         var diary = changes.Count == 1 && changes.ContainsKey(FoodKey);
         var calculator = changes.Count == 2 && changes.ContainsKey(ProfileKey) && changes.ContainsKey(GoalKey);
         var dayFlags = changes.Count == 1 && (changes.ContainsKey(SickDayKey) || changes.ContainsKey(CheatDayKey));
         if (!diary && !calculator && !dayFlags)
         {
-            throw new ArgumentException("Submit a diary change, one day flag map, or the calculator profile and targets together.");
+            throw new ArgumentException(
+                "Submit a diary change, one day flag map, or the calculator profile and targets together.");
         }
 
         foreach (var (key, change) in changes)
@@ -170,7 +177,8 @@ public sealed partial class MomentumDataService
         catch (Exception exception)
             when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
-            _logger.LogError(exception, "Application data operation {Operation} failed", nameof(ImportMissingAsync));
+            _logger.LogError(exception, "Application data operation {Operation} failed",
+                nameof(ImportMissingAsync));
             throw;
         }
     }
