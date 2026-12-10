@@ -31,6 +31,7 @@ internal static class DiaryPortions
             {
                 return false;
             }
+
             item = ingredient;
         }
 
@@ -38,7 +39,7 @@ internal static class DiaryPortions
         {
             "manual" => true,
             null => item["source"]?.ToString() is "Manual entry" or "Manuel registrering" ||
-                (item["source"] is null && item["per100g"] is null),
+                    (item["source"] is null && item["per100g"] is null),
             _ => false
         });
     }
@@ -54,8 +55,11 @@ internal static class DiaryPortions
         {
             return null;
         }
-        return double.TryParse(json.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number)
-            ? number : null;
+
+        return double.TryParse(json.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) &&
+               double.IsFinite(number)
+            ? number
+            : null;
     }
 
     /// <summary>
@@ -67,7 +71,8 @@ internal static class DiaryPortions
     {
         var entries = day.Entries.Select(item => item.Entry).ToArray();
         var fiber = entries.Select(entry => Number(entry["fiber"])).OfType<double>().ToArray();
-        return (new(entries.Sum(entry => Number(entry["kcal"]) ?? 0), entries.Sum(entry => Number(entry["protein"]) ?? 0),
+        return (new(entries.Sum(entry => Number(entry["kcal"]) ?? 0),
+            entries.Sum(entry => Number(entry["protein"]) ?? 0),
             entries.Sum(entry => Number(entry["carbs"]) ?? 0), entries.Sum(entry => Number(entry["fat"]) ?? 0),
             fiber.Length == 0 ? null : fiber.Sum()), fiber.Length > 0 && fiber.Length == entries.Length);
     }
@@ -133,7 +138,8 @@ internal static class DiaryPortions
         }
         else if (source is NutritionServing serving)
         {
-            var basis = serving.Nutrition ?? throw new DataStoreException("This serving no longer has a gram-based food or recipe.");
+            var basis = serving.Nutrition ??
+                        throw new DataStoreException("This serving no longer has a gram-based food or recipe.");
             entry["name"] = serving.Name;
             var item = AddIngredient(entry, "Saved servings", "serving", basis.Weight, "g",
                 new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
@@ -164,7 +170,8 @@ internal static class DiaryPortions
     /// <param name="unit">The selected measurement unit.</param>
     /// <param name="nutrition">Optional entered totals for manual food or per-100 values for other editable sources.</param>
     /// <returns>A full entry suitable for the single-entry RPC.</returns>
-    public static JsonObject Edit(JsonObject original, string name, string notes, double amount, string? unit, Nutrients? nutrition)
+    public static JsonObject Edit(JsonObject original, string name, string notes, double amount, string? unit,
+        Nutrients? nutrition)
     {
         name = name.Trim();
         if (name.Length is < 1 or > 200 || !double.IsFinite(amount) || amount <= 0 || amount > 1e100)
@@ -177,10 +184,12 @@ internal static class DiaryPortions
         {
             entry["name"] = name;
         }
+
         if (notes != (original["notes"]?.ToString() ?? ""))
         {
             entry["notes"] = notes;
         }
+
         var originalAmount = Number(original["grams"]) ?? 0;
         var drink = original["type"]?.ToString() == "drink";
         var hasIngredients = entry["ingredientItems"] is JsonArray { Count: > 0 };
@@ -188,18 +197,21 @@ internal static class DiaryPortions
         var serving = entry["ingredientItems"] is JsonArray { Count: 1 } ? item?["servingBasis"] as JsonObject : null;
         var originalUnit = original["unit"]?.ToString();
         var mixed = hasIngredients && originalUnit is null;
-        if (nutrition is null && amount == (serving is not null ? Number(item?["servingQuantity"]) ?? 1 : mixed ? 1 : originalAmount) &&
+        if (nutrition is null &&
+            amount == (serving is not null ? Number(item?["servingQuantity"]) ?? 1 : mixed ? 1 : originalAmount) &&
             (drink ? Number(entry["ml"]) == originalAmount && entry["per100ml"] is JsonObject : unit == originalUnit) &&
             Number(entry["grams"]) is double storedAmount &&
-            (storedAmount > 0 || mixed) && NutrientKeys.Take(4).All(key => entry[key]?.GetValueKind() == JsonValueKind.Number))
+            (storedAmount > 0 || mixed) &&
+            NutrientKeys.Take(4).All(key => entry[key]?.GetValueKind() == JsonValueKind.Number))
         {
             return entry;
         }
 
         if (drink)
         {
-            var basis = nutrition is not null ? Encode(nutrition) :
-                entry["per100ml"] as JsonObject ?? BasisFromTotals(original, originalAmount);
+            var basis = nutrition is not null
+                ? Encode(nutrition)
+                : entry["per100ml"] as JsonObject ?? BasisFromTotals(original, originalAmount);
             entry["grams"] = amount;
             entry["ml"] = amount;
             entry["per100ml"] = basis.DeepClone();
@@ -214,6 +226,7 @@ internal static class DiaryPortions
                 item = new JsonObject { ["source"] = "Manual entry" };
                 entry["ingredientItems"] = new JsonArray(item);
             }
+
             item["entryMode"] = "manual";
             item["name"] = name;
             item["unit"] = measurement;
@@ -252,6 +265,7 @@ internal static class DiaryPortions
                 {
                     throw new DataStoreException("Enter a whole number of servings.");
                 }
+
                 factor = amount / (Number(item["servingQuantity"]) ?? 1);
             }
 
@@ -267,13 +281,15 @@ internal static class DiaryPortions
             }
 
             entry["grams"] = mixed ? items.OfType<JsonObject>().Where(value => value["unit"]?.ToString() == "g")
-                .Sum(value => Number(value["grams"]) ?? 0) : serving is not null ? (Number(serving["weight"]) ?? 0) * amount : amount;
+                    .Sum(value => Number(value["grams"]) ?? 0) :
+                serving is not null ? (Number(serving["weight"]) ?? 0) * amount : amount;
             entry["ingredients"] = DescribeIngredients(items);
             foreach (var key in NutrientKeys)
             {
                 var values = items.OfType<JsonObject>().Select(value => Number(value[key])).OfType<double>().ToArray();
                 entry[key] = key == "fiber" && values.Length == 0 ? null : RoundPortion(values.Sum());
             }
+
             if (!mixed && unit != "pc")
             {
                 entry["per100g"] = BasisFromTotals(entry, Number(entry["grams"]) ?? 0);
@@ -285,8 +301,9 @@ internal static class DiaryPortions
         }
         else
         {
-            var basis = nutrition is not null ? Encode(nutrition) :
-                entry["per100g"] as JsonObject ?? BasisFromTotals(original, originalAmount);
+            var basis = nutrition is not null
+                ? Encode(nutrition)
+                : entry["per100g"] as JsonObject ?? BasisFromTotals(original, originalAmount);
             entry["unit"] = unit ?? "g";
             entry["grams"] = amount;
             PutTotals(entry, basis, amount / 100);
@@ -308,6 +325,7 @@ internal static class DiaryPortions
                 throw new DataStoreException("Nutrition values must be finite, nonnegative numbers.");
             }
         }
+
         return entry;
     }
 
@@ -333,7 +351,8 @@ internal static class DiaryPortions
     /// <param name="totals">The initial portion nutrition.</param>
     /// <param name="basis">An optional per-100 basis.</param>
     /// <returns>The stored ingredient object.</returns>
-    private static JsonObject AddIngredient(JsonObject entry, string source, string mode, double amount, string unit, Nutrients totals, JsonObject? basis = null)
+    private static JsonObject AddIngredient(JsonObject entry, string source, string mode, double amount, string unit,
+        Nutrients totals, JsonObject? basis = null)
     {
         entry["grams"] = amount;
         entry["unit"] = unit;
@@ -347,6 +366,7 @@ internal static class DiaryPortions
         {
             item["per100g"] = basis.DeepClone();
         }
+
         var items = new JsonArray(item);
         entry["ingredientItems"] = items;
         entry["ingredients"] = DescribeIngredients(items);
@@ -355,6 +375,7 @@ internal static class DiaryPortions
         {
             entry["per100g"] = basis?.DeepClone() ?? BasisFromTotals(entry, amount);
         }
+
         return item;
     }
 
@@ -388,6 +409,7 @@ internal static class DiaryPortions
         {
             PutTotals(item, (JsonObject)item.DeepClone(), factor, round: false);
         }
+
         if (item["ingredientItems"] is JsonArray children)
         {
             foreach (var child in children.OfType<JsonObject>())
@@ -430,7 +452,8 @@ internal static class DiaryPortions
     /// <param name="round">Whether to round stored totals.</param>
     private static void PutTotals(JsonObject destination, JsonObject basis, double factor, bool round = true)
     {
-        var nutrients = new Nutrients(Number(basis["kcal"]) ?? 0, Number(basis["protein"]) ?? 0, Number(basis["carbs"]) ?? 0,
+        var nutrients = new Nutrients(Number(basis["kcal"]) ?? 0, Number(basis["protein"]) ?? 0,
+            Number(basis["carbs"]) ?? 0,
             Number(basis["fat"]) ?? 0, Number(basis["fiber"])).Scale(factor);
         double?[] values = [nutrients.Kcal, nutrients.Protein, nutrients.Carbs, nutrients.Fat, nutrients.Fiber];
         for (var index = 0; index < NutrientKeys.Length; index++)
@@ -446,6 +469,7 @@ internal static class DiaryPortions
             {
                 throw new DataStoreException("Nutrition values must be finite, nonnegative numbers.");
             }
+
             destination[key] = round ? RoundPortion(scaled) : scaled;
         }
     }

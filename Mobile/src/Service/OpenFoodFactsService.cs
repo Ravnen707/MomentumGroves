@@ -40,7 +40,8 @@ public sealed class OpenFoodFactsService
         var name = ReadString(product, "product_name_da") ?? ReadString(product, "product_name");
         if (string.IsNullOrWhiteSpace(name) || !product.TryGetProperty("nutriments", out var nutrients))
         {
-            throw new InvalidOperationException("Open Food Facts is missing the product name or nutrition information.");
+            throw new InvalidOperationException(
+                "Open Food Facts is missing the product name or nutrition information.");
         }
 
         var kcal = ReadNumber(nutrients, "energy-kcal_100g");

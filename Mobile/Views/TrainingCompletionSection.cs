@@ -11,7 +11,10 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
     private readonly SupabaseTrainingStore _store;
     private readonly Label _week = new() { TextColor = Color.FromArgb("#eef2f1"), FontSize = 14 };
     private readonly Label _status = new() { TextColor = Color.FromArgb("#9ba9ac"), FontSize = 13 };
-    private readonly FlexLayout _boxes = new() { Wrap = FlexWrap.Wrap, AlignItems = FlexAlignItems.Stretch, IsEnabled = false };
+
+    private readonly FlexLayout _boxes = new()
+        { Wrap = FlexWrap.Wrap, AlignItems = FlexAlignItems.Stretch, IsEnabled = false };
+
     private CancellationTokenSource? _read;
     private Task? _readTask;
     private DateOnly _weekStart;
@@ -141,7 +144,9 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
             if (!request.IsCancellationRequested)
             {
                 _boxes.Children.Clear();
-                SetStatus(exception is DataStoreException ? exception.Message : "Couldn't load weekly completion. Refresh to try again.");
+                SetStatus(exception is DataStoreException
+                    ? exception.Message
+                    : "Couldn't load weekly completion. Refresh to try again.");
             }
         }
         finally
@@ -163,8 +168,10 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
     /// <returns>The programme's completion box.</returns>
     private Border CreateBox(ProgrammeCompletion programme, DateOnly weekStart)
     {
-        var confirmed = programme.Completed ?? throw new DataStoreException("Supabase did not return programme completion.");
-        var checkBox = new CheckBox { IsChecked = confirmed, Color = Color.FromArgb("#67c79c"), VerticalOptions = LayoutOptions.Center };
+        var confirmed = programme.Completed ??
+                        throw new DataStoreException("Supabase did not return programme completion.");
+        var checkBox = new CheckBox
+            { IsChecked = confirmed, Color = Color.FromArgb("#67c79c"), VerticalOptions = LayoutOptions.Center };
         SemanticProperties.SetDescription(checkBox, $"Weekly completion for {programme.Title}");
 
         var label = new Label
@@ -213,7 +220,8 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
             return;
         }
 
-        if (_saving || _read is { IsCancellationRequested: false } || !_boxes.IsEnabled || !_boxes.Children.Contains(box))
+        if (_saving || _read is { IsCancellationRequested: false } || !_boxes.IsEnabled ||
+            !_boxes.Children.Contains(box))
         {
             _changeNeedsRetry = true;
             SetStatus("");
@@ -241,7 +249,8 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
             }
             else if (_visible && _boxes.Children.Contains(box))
             {
-                apply(result.Completed ?? throw new DataStoreException("Supabase did not return the saved programme completion."));
+                apply(result.Completed ??
+                      throw new DataStoreException("Supabase did not return the saved programme completion."));
                 SetStatus("");
             }
         }

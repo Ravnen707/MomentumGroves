@@ -43,7 +43,8 @@ public static class MauiProgram
             });
             builder.Services.AddSingleton<SupabaseSessionStorage>();
             builder.Services.AddSingleton(services => new SupabaseSessionService(
-                services.GetRequiredService<SupabaseConfiguration>(), services.GetRequiredService<SupabaseSessionStorage>(),
+                services.GetRequiredService<SupabaseConfiguration>(),
+                services.GetRequiredService<SupabaseSessionStorage>(),
                 services.GetRequiredService<HttpClient>()));
             builder.Services.AddSingleton<NutritionOfflineStorage>();
             builder.Services.AddSingleton<SupabaseNutritionStore>();
@@ -57,8 +58,10 @@ public static class MauiProgram
         }
         else
         {
-            builder.Services.AddSingleton<IFoodStore>(services => services.GetRequiredService<LocalFoodStore>());
-            builder.Services.AddSingleton<ITrainingStore>(services => services.GetRequiredService<TrainingSyncService>());
+            builder.Services.AddSingleton<IFoodStore>(services =>
+                services.GetRequiredService<LocalFoodStore>());
+            builder.Services.AddSingleton<ITrainingStore>(services =>
+                services.GetRequiredService<TrainingSyncService>());
         }
 
         builder.Services.AddSingleton<DataSettingsPage>(services => new(

@@ -45,6 +45,7 @@ public sealed class OfflineTrainingPage : ContentPage
             set => SetValue(PictureProperty, value);
         }
     }
+
     private readonly Label _status = Text("", color: "#9ba9ac");
     private readonly Button _discard = Action("Discard unresolved phone edits");
     private readonly Button _editor = Action("Open full editor (online)");
@@ -86,21 +87,26 @@ public sealed class OfflineTrainingPage : ContentPage
             _completionWeekTimer.Interval = TimeSpan.FromMinutes(1);
             _completionWeekTimer.Tick += async (_, _) => await _completion.RefreshIfWeekChangedAsync();
         }
+
         _programmes.ItemTemplate = new DataTemplate(() =>
         {
             var cell = new ContentView { Margin = new Thickness(0, 0, 0, 8) };
             cell.BindingContextChanged += (_, _) =>
             {
                 if (cell.BindingContext is TrainingRow row)
-                    cell.Content = row.Exercise is { } exercise ? ExerciseCard(row, exercise) :
-                        new VerticalStackLayout
+                    cell.Content = row.Exercise is { } exercise
+                        ? ExerciseCard(row, exercise)
+                        : new VerticalStackLayout
                         {
                             Spacing = 4,
                             Children =
                             {
                                 Text(row.Title, 20),
-                                new Label { Text = row.Subtitle, IsVisible = !string.IsNullOrWhiteSpace(row.Subtitle),
-                                    TextColor = Color.FromArgb("#9ba9ac"), FontSize = 14 }
+                                new Label
+                                {
+                                    Text = row.Subtitle, IsVisible = !string.IsNullOrWhiteSpace(row.Subtitle),
+                                    TextColor = Color.FromArgb("#9ba9ac"), FontSize = 14
+                                }
                             }
                         };
                 else
@@ -111,7 +117,8 @@ public sealed class OfflineTrainingPage : ContentPage
         _programmes.Scrolled += (_, args) => LoadVisibleImages(args.FirstVisibleItemIndex, args.LastVisibleItemIndex);
         _discard.Clicked += async (_, _) =>
         {
-            if (_writing || !await DisplayAlert("Discard unresolved weights?", "Unresolved phone edits will be discarded.",
+            if (_writing || !await DisplayAlert("Discard unresolved weights?",
+                    "Unresolved phone edits will be discarded.",
                     "Discard", "Cancel") || !_visible || _writing)
                 return;
 
@@ -152,8 +159,11 @@ public sealed class OfflineTrainingPage : ContentPage
             Children = { Text("Training programmes", 24), _status, refresh, _groups }
         };
         var footer = new VerticalStackLayout { Spacing = 12, Children = { _discard, _editor } };
-        var layout = new Grid { Padding = 16, RowSpacing = 12,
-            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+        var layout = new Grid
+        {
+            Padding = 16, RowSpacing = 12,
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }
+        };
         layout.Add(header, 0, 0);
         layout.Add(_programmes, 0, 1);
         layout.Add(footer, 0, 2);
@@ -281,15 +291,18 @@ public sealed class OfflineTrainingPage : ContentPage
             var groups = state.Programmes?.Groups ?? [];
             if (_reviewDrafts)
             {
-                foreach (var exercise in groups.SelectMany(group => group.Programmes).SelectMany(programme => programme.Exercises))
+                foreach (var exercise in groups.SelectMany(group => group.Programmes)
+                             .SelectMany(programme => programme.Exercises))
                 {
                     if (_drafts.TryGetValue(exercise.Id, out var draft))
                         _drafts[exercise.Id] = (draft.Text, exercise.Kg);
                 }
 
-                foreach (var missing in _imageSources.Where(item => item.Value is null).Select(item => item.Key).ToList())
+                foreach (var missing in _imageSources.Where(item => item.Value is null).Select(item => item.Key)
+                             .ToList())
                     _imageSources.Remove(missing);
             }
+
             _reviewDrafts = false;
 
             var previousPending = new Dictionary<string, WeightEdit>(_pending);
@@ -325,8 +338,8 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             _groups.IsVisible = groups.Count > 0;
             _groups.ItemsSource = groups;
-            _groups.SelectedIndex = groups.Count == 0 ? -1 :
-                Math.Max(0, groups.FindIndex(group => group.Id == _selectedGroup));
+            _groups.SelectedIndex =
+                groups.Count == 0 ? -1 : Math.Max(0, groups.FindIndex(group => group.Id == _selectedGroup));
         }
         finally
         {
@@ -367,12 +380,12 @@ public sealed class OfflineTrainingPage : ContentPage
         var detail = _provider.IsCloud
             ? "Shared training programmes. The full editor still requires the PC."
             : !_sync.IsConfigured
-            ? "Open Settings > PC Settings to pair and download your programmes."
-            : _state.Programmes is null
-                ? "Open Settings > PC Settings and tap Sync now to download your programmes."
-                : _state.Programmes.Groups.Count == 0
-                    ? "No saved programmes yet. Create one in the full editor."
-                    : "Your programmes are saved on this phone.";
+                ? "Open Settings > PC Settings to pair and download your programmes."
+                : _state.Programmes is null
+                    ? "Open Settings > PC Settings and tap Sync now to download your programmes."
+                    : _state.Programmes.Groups.Count == 0
+                        ? "No saved programmes yet. Create one in the full editor."
+                        : "Your programmes are saved on this phone.";
         var pending = _pending.Values.Count(edit => edit.Status is null);
         var conflicts = _pending.Count - pending;
         _status.Text = string.Join("\n", new[]
@@ -401,7 +414,7 @@ public sealed class OfflineTrainingPage : ContentPage
 
         if (previousSelection != _selectedGroup || rows.Count != _rows.Count ||
             !rows.Select(row => (row.Title, Id: row.Exercise?.Id))
-                 .SequenceEqual(_rows.Select(row => (row.Title, Id: row.Exercise?.Id))))
+                .SequenceEqual(_rows.Select(row => (row.Title, Id: row.Exercise?.Id))))
         {
             _images?.Cancel();
             _imageRange = (-1, -1);
@@ -505,12 +518,14 @@ public sealed class OfflineTrainingPage : ContentPage
         content.Children.Add(Text(exercise.Name, 17));
         if (exercise.Image is not null)
         {
-            var picture = new Image { HeightRequest = 140, Aspect = Aspect.AspectFit, IsVisible = model.Picture is not null };
+            var picture = new Image
+                { HeightRequest = 140, Aspect = Aspect.AspectFit, IsVisible = model.Picture is not null };
             picture.SetBinding(Image.SourceProperty, new Binding(nameof(TrainingRow.Picture), source: model));
             picture.SetBinding(IsVisibleProperty, new Binding(nameof(TrainingRow.Picture), source: model,
                 converter: PictureVisibility.Instance));
             content.Children.Add(picture);
         }
+
         content.Children.Add(Text(cardio ? $"{exercise.Minutes} min" : $"{exercise.Sets} sets · {exercise.Reps} reps",
             color: "#9ba9ac"));
         if (!string.IsNullOrWhiteSpace(exercise.Description))
@@ -534,7 +549,8 @@ public sealed class OfflineTrainingPage : ContentPage
             };
             var save = Action(edit?.Status == "conflict" ? "Save this weight" : "Save weight");
             if (edit?.Status == "conflict")
-                content.Children.Add(Text($"PC weight: {exercise.Kg} kg. Save this weight to replace it.", color: "#ecd08c"));
+                content.Children.Add(Text($"PC weight: {exercise.Kg} kg. Save this weight to replace it.",
+                    color: "#ecd08c"));
             else if (_provider.IsCloud && _drafts.ContainsKey(exercise.Id))
                 content.Children.Add(Text($"Saved weight: {exercise.Kg} kg", color: "#ecd08c"));
 
@@ -556,7 +572,8 @@ public sealed class OfflineTrainingPage : ContentPage
                 try
                 {
                     var baseline = edit?.Status != "conflict" && _drafts.TryGetValue(exercise.Id, out var input)
-                        ? input.BaseKg : exercise.Kg;
+                        ? input.BaseKg
+                        : exercise.Kg;
                     var result = await Task.Run(() => _store.SaveWeightAsync(exercise.Id, kg, baseline));
                     if (scope != CurrentScope)
                         return;
@@ -603,8 +620,11 @@ public sealed class OfflineTrainingPage : ContentPage
                     await EndWriteAsync(scope);
                 }
             };
-            var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
-                ColumnSpacing = 8 };
+            var row = new Grid
+            {
+                ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
+                ColumnSpacing = 8
+            };
             row.Add(entry, 0);
             row.Add(Text("kg"), 1);
             row.Add(save, 2);
@@ -623,7 +643,9 @@ public sealed class OfflineTrainingPage : ContentPage
     {
         public static readonly PictureVisibility Instance = new();
 
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not null;
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+            value is not null;
+
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
             throw new NotSupportedException();
     }

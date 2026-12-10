@@ -58,13 +58,14 @@ internal sealed partial class SupabaseNutritionStore
     {
         var name = $"{rpc}-{CalendarDate.ToKey(date)}.json";
         return await ReadWithCacheAsync(name,
-            account => _session.CallNutritionAsync<T>(rpc, new { selected_date = CalendarDate.ToKey(date) }, "ok", token, account), token,
-            value => value switch
-            {
-                DiaryDay day => (T)(object)(day with { IsCached = true }),
-                NutritionSettings settings => (T)(object)(settings with { IsCached = true }),
-                _ => value
-            })
+                account => _session.CallNutritionAsync<T>(rpc, new { selected_date = CalendarDate.ToKey(date) }, "ok",
+                    token, account), token,
+                value => value switch
+                {
+                    DiaryDay day => (T)(object)(day with { IsCached = true }),
+                    NutritionSettings settings => (T)(object)(settings with { IsCached = true }),
+                    _ => value
+                })
             .ConfigureAwait(false);
     }
 
@@ -99,7 +100,8 @@ internal sealed partial class SupabaseNutritionStore
             }
         }
 
-        if (account is not null && await _offline.ReadAsync<T>(account, name, token).ConfigureAwait(false) is { } cached &&
+        if (account is not null &&
+            await _offline.ReadAsync<T>(account, name, token).ConfigureAwait(false) is { } cached &&
             account == await _offline.AccountAsync().ConfigureAwait(false))
         {
             return markCached is null ? cached : markCached(cached);
@@ -154,7 +156,8 @@ internal sealed partial class SupabaseNutritionStore
             return [];
         }
 
-        var queue = await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
+        var queue = await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ??
+                    [];
         return account == await _offline.AccountAsync().ConfigureAwait(false) ? queue : [];
     }
 
@@ -196,7 +199,8 @@ internal sealed partial class SupabaseNutritionStore
                 return;
             }
 
-            var queue = await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
+            var queue =
+                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
             var index = queue.FindIndex(item => item.Id == id);
             if (index < 0)
             {
@@ -218,6 +222,7 @@ internal sealed partial class SupabaseNutritionStore
         {
             _queueGate.Release();
         }
+
         QueueChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -232,10 +237,11 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="arguments">The original payload and concurrency token.</param>
     /// <param name="expected">The required success status.</param>
     /// <returns>The confirmed response when online.</returns>
-    private async Task<T> WriteAsync<T>(string rpc, string resource, DateOnly date, string label, JsonObject arguments, string expected) where T : class
+    private async Task<T> WriteAsync<T>(string rpc, string resource, DateOnly date, string label, JsonObject arguments,
+        string expected) where T : class
     {
         var account = await _offline.AccountAsync().ConfigureAwait(false)
-            ?? throw new DataStoreException("Sign in online before saving nutrition changes.");
+                      ?? throw new DataStoreException("Sign in online before saving nutrition changes.");
         var queueChanged = false;
         await _queueGate.WaitAsync().ConfigureAwait(false);
         try
@@ -245,14 +251,16 @@ internal sealed partial class SupabaseNutritionStore
                 throw new DataStoreException("The Supabase account changed. Reopen Nutrition.");
             }
 
-            var queue = await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
+            var queue =
+                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
             if (queue.Any(item => item.Resource == resource))
             {
                 throw new DataStoreException("This item already has a pending change. Review it in Pending changes.");
             }
 
             var offline = IsOffline;
-            var operation = new PendingNutritionChange(Guid.NewGuid(), rpc, resource, CalendarDate.ToKey(date), label, arguments,
+            var operation = new PendingNutritionChange(Guid.NewGuid(), rpc, resource, CalendarDate.ToKey(date), label,
+                arguments,
                 offline ? "Pending" : "Sending");
             queue.Add(operation);
             await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
@@ -268,7 +276,9 @@ internal sealed partial class SupabaseNutritionStore
             JsonObject result;
             try
             {
-                result = await _session.CallNutritionAsync<JsonObject>(rpc, RpcArguments(arguments), expected, default, account).ConfigureAwait(false);
+                result = await _session
+                    .CallNutritionAsync<JsonObject>(rpc, RpcArguments(arguments), expected, default, account)
+                    .ConfigureAwait(false);
             }
             catch (NutritionConnectionException)
             {
@@ -333,13 +343,15 @@ internal sealed partial class SupabaseNutritionStore
                 return;
             }
 
-            var queue = await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
+            var queue =
+                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
             foreach (var operation in queue.ToArray())
             {
                 if (IsOffline || account != await _offline.AccountAsync().ConfigureAwait(false))
                 {
                     break;
                 }
+
                 if (operation.State is not ("Pending" or "Sending"))
                 {
                     continue;
@@ -351,7 +363,8 @@ internal sealed partial class SupabaseNutritionStore
                 {
                     if (operation.State == "Sending" && IsCreate(operation))
                     {
-                        var day = await _session.CallNutritionAsync<DiaryDay>("mobile_food_diary", new { selected_date = operation.Date }, "ok", default, account)
+                        var day = await _session.CallNutritionAsync<DiaryDay>("mobile_food_diary",
+                                new { selected_date = operation.Date }, "ok", default, account)
                             .ConfigureAwait(false);
                         var created = day.Entries.FirstOrDefault(entry =>
                             entry.Entry["id"]?.ToString() == operation.Arguments["entry"]?["id"]?.ToString());
@@ -368,7 +381,9 @@ internal sealed partial class SupabaseNutritionStore
                         {
                             queue[index] = operation with { State = "Conflict" };
                         }
-                        await CacheConfirmedAsync(account, "mobile_food_diary", operation.Date, day).ConfigureAwait(false);
+
+                        await CacheConfirmedAsync(account, "mobile_food_diary", operation.Date, day)
+                            .ConfigureAwait(false);
                     }
                     else
                     {
@@ -380,7 +395,8 @@ internal sealed partial class SupabaseNutritionStore
                             "mobile_move_food_diary_entry" => "moved",
                             _ => "saved"
                         };
-                        var result = await _session.CallNutritionAsync<JsonObject>(operation.Rpc, RpcArguments(operation.Arguments), status, default, account)
+                        var result = await _session.CallNutritionAsync<JsonObject>(operation.Rpc,
+                                RpcArguments(operation.Arguments), status, default, account)
                             .ConfigureAwait(false);
                         queue.RemoveAt(index);
                         await UpdateCachedMutationAsync(account, operation, result).ConfigureAwait(false);
@@ -429,12 +445,14 @@ internal sealed partial class SupabaseNutritionStore
         {
             if (operation.Rpc == "mobile_save_nutrition_settings")
             {
-                await CacheConfirmedAsync(account, "mobile_nutrition_settings", operation.Date, result).ConfigureAwait(false);
+                await CacheConfirmedAsync(account, "mobile_nutrition_settings", operation.Date, result)
+                    .ConfigureAwait(false);
                 return;
             }
 
             var date = operation.Date;
-            var day = await _offline.ReadAsync<DiaryDay>(account, $"mobile_food_diary-{date}.json").ConfigureAwait(false);
+            var day = await _offline.ReadAsync<DiaryDay>(account, $"mobile_food_diary-{date}.json")
+                .ConfigureAwait(false);
             if (day is not null)
             {
                 var entries = day.Entries;
@@ -442,7 +460,11 @@ internal sealed partial class SupabaseNutritionStore
                 var index = entries.FindIndex(entry => entry.Entry["id"]?.ToString() == entryId);
                 if (operation.Rpc == "mobile_save_nutrition_day_flags")
                 {
-                    day = day with { SickDay = result["sickDay"]!.GetValue<bool>(), CheatDay = result["cheatDay"]!.GetValue<bool>() };
+                    day = day with
+                    {
+                        SickDay = result["sickDay"]!.GetValue<bool>(),
+                        CheatDay = result["cheatDay"]!.GetValue<bool>()
+                    };
                 }
                 else if (operation.Rpc is "mobile_delete_food_diary_entry" or "mobile_move_food_diary_entry")
                 {
@@ -466,9 +488,11 @@ internal sealed partial class SupabaseNutritionStore
                 await CacheConfirmedAsync(account, "mobile_food_diary", date, day).ConfigureAwait(false);
             }
 
-            if (operation.Rpc == "mobile_move_food_diary_entry" && operation.Arguments["destination_date"]?.ToString() is { } destination &&
+            if (operation.Rpc == "mobile_move_food_diary_entry" &&
+                operation.Arguments["destination_date"]?.ToString() is { } destination &&
                 result["entry"] is JsonObject moved && result["version"]?.ToString() is { } movedVersion &&
-                await _offline.ReadAsync<DiaryDay>(account, $"mobile_food_diary-{destination}.json").ConfigureAwait(false) is { } targetDay)
+                await _offline.ReadAsync<DiaryDay>(account, $"mobile_food_diary-{destination}.json")
+                    .ConfigureAwait(false) is { } targetDay)
             {
                 targetDay.Entries.RemoveAll(entry => entry.Entry["id"]?.ToString() == moved["id"]?.ToString());
                 targetDay.Entries.Add(new(moved, movedVersion));

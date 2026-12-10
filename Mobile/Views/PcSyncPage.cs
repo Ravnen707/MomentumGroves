@@ -8,16 +8,20 @@ public sealed class PcSyncPage : ContentPage
 {
     private readonly SyncService _foodSync;
     private readonly TrainingSyncService _trainingSync;
+
     private readonly Entry _address = new()
     {
         Placeholder = "https://pc.example.com:5443", Keyboard = Keyboard.Url, TextColor = Colors.White
     };
+
     private readonly Entry _key = new() { IsPassword = true, TextColor = Colors.White };
     private readonly Entry _fingerprint = new() { TextColor = Colors.White, IsSpellCheckEnabled = false };
+
     private readonly Button _sync = new()
     {
         Text = "Sync now", BackgroundColor = Color.FromArgb("#a6da7e"), TextColor = Color.FromArgb("#101417")
     };
+
     private readonly Label _status = new() { TextColor = Color.FromArgb("#9ba9ac") };
     private bool _busy;
     private readonly bool _canSync;
@@ -45,7 +49,10 @@ public sealed class PcSyncPage : ContentPage
                 {
                     new Label { Text = "PC HTTPS address", TextColor = Colors.White }, _address,
                     new Label { Text = "Sync key", TextColor = Colors.White, IsVisible = _canSync }, _key,
-                    new Label { Text = "Certificate fingerprint (for a private certificate)", TextColor = Colors.White },
+                    new Label
+                    {
+                        Text = "Certificate fingerprint (for a private certificate)", TextColor = Colors.White
+                    },
                     _fingerprint, _sync, _status
                 }
             }
@@ -118,13 +125,15 @@ public sealed class PcSyncPage : ContentPage
                 SyncSectionAsync("Food", async () =>
                 {
                     var result = await _foodSync.TransferAsync();
-                    return result.sent == 0 ? "There were no pending foods."
+                    return result.sent == 0
+                        ? "There were no pending foods."
                         : $"Added {result.imported}. Already on PC: {result.skipped}.";
                 }),
                 SyncSectionAsync("Training", async () =>
                 {
                     var conflicts = await _trainingSync.SyncAsync();
-                    return conflicts == 0 ? "Up to date."
+                    return conflicts == 0
+                        ? "Up to date."
                         : $"Synced. Review {conflicts} unresolved weights in Training.";
                 }));
             _status.Text = string.Join(Environment.NewLine, results);

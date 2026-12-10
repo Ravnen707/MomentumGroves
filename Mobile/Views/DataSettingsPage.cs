@@ -23,7 +23,8 @@ public sealed class DataSettingsPage : ContentPage
     /// <param name="preferences">The app connection preferences.</param>
     /// <param name="session">The factory for the shared authenticated session.</param>
     /// <param name="startNutritionSync">Schedules account-scoped nutrition synchronization after sign-in.</param>
-    internal DataSettingsPage(DataProvider provider, IPreferences preferences, Func<SupabaseSessionService?> session, Action startNutritionSync)
+    internal DataSettingsPage(DataProvider provider, IPreferences preferences, Func<SupabaseSessionService?> session,
+        Action startNutritionSync)
     {
         _provider = provider;
         _session = session;
@@ -40,7 +41,8 @@ public sealed class DataSettingsPage : ContentPage
         _actions.Children.Add(new Label { Text = $"Active data provider: {provider.Name}", TextColor = Colors.White });
         _actions.Children.Add(new Label
         {
-            Text = "The full training editor requires the PC. Cloud training refreshes exercise images from Supabase. Manual PC sync is available in standalone mode.",
+            Text =
+                "The full training editor requires the PC. Cloud training refreshes exercise images from Supabase. Manual PC sync is available in standalone mode.",
             TextColor = Colors.White
         });
         _actions.Children.Add(url);
@@ -48,8 +50,9 @@ public sealed class DataSettingsPage : ContentPage
         AddAction("Use Supabase after restart", () =>
         {
             var config = SupabaseConfiguration.Parse(url.Text ?? "", key.Text ?? "");
-            if (provider.IsCloud && !string.Equals(config.Url, preferences.Get(ProjectUrlKey, ""), StringComparison.Ordinal)
-                && !_signedOut)
+            if (provider.IsCloud && !string.Equals(config.Url, preferences.Get(ProjectUrlKey, ""),
+                                     StringComparison.Ordinal)
+                                 && !_signedOut)
                 throw new DataStoreException("Sign out before switching Supabase projects.");
 
             preferences.Set(ProjectUrlKey, config.Url);

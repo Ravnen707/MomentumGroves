@@ -8,7 +8,10 @@ using MomentumGroves.Mobile.Service.Supabase;
 namespace MomentumGroves.Mobile.Data.Supabase;
 
 internal sealed class SupabaseTrainingImageCache(
-    SupabaseConfiguration configuration, SupabaseSessionService session, HttpClient http, string cacheRoot) : ITrainingImageCache
+    SupabaseConfiguration configuration,
+    SupabaseSessionService session,
+    HttpClient http,
+    string cacheRoot) : ITrainingImageCache
 {
     private const string ReferencePrefix = "/TrainingImages/";
     private const string Bucket = "momentum-training-images";
@@ -35,7 +38,9 @@ internal sealed class SupabaseTrainingImageCache(
             try
             {
                 return File.Exists(path) || await TryDownloadAsync(name, path, identity.Token, requestToken)
-                    .ConfigureAwait(false) ? path : null;
+                    .ConfigureAwait(false)
+                    ? path
+                    : null;
             }
             finally
             {
@@ -60,7 +65,8 @@ internal sealed class SupabaseTrainingImageCache(
                 $"{configuration.Url}/storage/v1/object/authenticated/{Bucket}/{Uri.EscapeDataString(name)}");
             request.Headers.Add("apikey", configuration.Key);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
+                .ConfigureAwait(false);
             var mediaType = response.Content.Headers.ContentType?.MediaType;
             if (!response.IsSuccessStatusCode || mediaType is not ("image/jpeg" or "image/png" or "image/webp"))
                 return false;
@@ -68,7 +74,7 @@ internal sealed class SupabaseTrainingImageCache(
             return await TrainingImageFile.SaveAsync(response.Content, mediaType, path, token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or
-                                           UnauthorizedAccessException)
+                                              UnauthorizedAccessException)
         {
             return false;
         }
@@ -80,9 +86,12 @@ internal sealed class SupabaseTrainingImageCache(
             return null;
         var name = Uri.UnescapeDataString(reference[ReferencePrefix.Length..]);
         return name.Length is > 0 and <= 255 && name.IndexOfAny(['/', '\\', '?', '#', ':']) == -1 &&
-            !name.Any(char.IsControl) &&
-            Path.GetExtension(name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" ? name : null;
+               !name.Any(char.IsControl) &&
+               Path.GetExtension(name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp"
+            ? name
+            : null;
     }
 
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private static string Hash(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }
