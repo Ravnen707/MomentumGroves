@@ -20,7 +20,8 @@ internal sealed class SettingsMenuPage : ContentPage
             Children =
             {
                 Action("Settings", () => OpenAsync(services.GetRequiredService<DataSettingsPage>)),
-                Action("PC Settings", () => OpenAsync(services.GetRequiredService<PcSyncPage>))
+                Action("PC Settings", () => OpenAsync(services.GetRequiredService<PcSyncPage>)),
+                Action("Application Updates", () => OpenAsync(services.GetRequiredService<UpdatesPage>))
             }
         };
     }

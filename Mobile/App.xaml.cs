@@ -33,8 +33,23 @@ public partial class App : Application
         var window = new Window(NutritionLayout.Navigation(_homePage));
         window.Created += (_, _) => StartNutritionSync();
         window.Resumed += (_, _) => StartNutritionSync();
+        var updates = _services.GetRequiredService<ViewModels.UpdateViewModel>();
+        window.Resumed += (_, _) => updates.Resume();
+        window.Activated += async (_, _) =>
+        {
+            if (!_updatesStarted)
+            {
+                _updatesStarted = true;
+                if (updates.Start() is { } notice)
+                {
+                    await _homePage.DisplayAlert("Application Updates", notice, "OK");
+                }
+            }
+        };
         return window;
     }
+
+    private bool _updatesStarted;
 
     /// <summary>
     /// Defers cloud queue replay until after the window becomes active.

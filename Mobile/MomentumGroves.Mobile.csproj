@@ -10,12 +10,14 @@
         <ApplicationTitle>Momentum Groves</ApplicationTitle>
         <ApplicationId>dk.momentumgroves.privatefood</ApplicationId>
         <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-        <ApplicationVersion>1</ApplicationVersion>
+        <ApplicationVersion>4</ApplicationVersion>
         <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
         <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+        <UpdateEndpointFile>$(LOCALAPPDATA)\MomentumGrovesUpdates\endpoint.txt</UpdateEndpointFile>
     </PropertyGroup>
     <ItemGroup>
         <Compile Remove="tests\**" />
+        <EmbeddedResource Include="$(UpdateEndpointFile)" LogicalName="update.endpoint" Condition="Exists('$(UpdateEndpointFile)')" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
     </ItemGroup>
