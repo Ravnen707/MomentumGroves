@@ -1,0 +1,21 @@
+<Project>
+  <!-- Apply after project properties, including Mobile's machine-specific SDK settings. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Deterministic>true</Deterministic>
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
+    <DebugType>portable</DebugType>
+    <!-- A remote repository URL can itself identify the developer. -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+
+  <!-- MAUI 8 XamlC rewrites CodeView with the absolute intermediate PDB path. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(UseMaui)' == 'true'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <!-- Give Roslyn and Source Link the same root even in a source archive without Git metadata. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <SourceRoot Include="$(MSBuildThisFileDirectory)" />
+  </ItemGroup>
+</Project>
