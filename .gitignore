@@ -9,6 +9,13 @@
 [Bb]in/
 [Oo]bj/
 
+# Solution coverage inputs and generated reports
+/artifacts/coverage/
+/docs/Reports/Coverage/Report/
+/docs/Reports/Coverage/.inputs-*/
+**/TestResults/
+coverage.cobertura.xml
+
 # OS-generated files
 .DS_Store
 Thumbs.db

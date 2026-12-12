@@ -358,7 +358,7 @@ The import logic is designed to skip existing food names and acknowledge process
 <details>
 <summary><strong>Testing</strong></summary>
 
-The solution includes two test projects.
+Web has two test projects. See [solution-wide code coverage](../docs/Reports/Coverage/README.md) for the combined report.
 
 - **MomentumGroves.UnitTests** uses NUnit to exercise application services and controllers.
 - **MomentumGroves.PlaywrightTests** is used to learn browser automation by interacting with the web app through its user interface.
@@ -366,7 +366,7 @@ The solution includes two test projects.
 To run the unit test project, use the following command from the repository root.
 
 ```powershell
-dotnet test .\tests\MomentumGroves.UnitTests\MomentumGroves.UnitTests.csproj
+dotnet test .\Web\tests\MomentumGroves.UnitTests\MomentumGroves.UnitTests.csproj
 ```
 
 You can also select the unit test project in your IDE's test runner.
@@ -971,7 +971,7 @@ Importen springer eksisterende madvarenavne over og kvitterer for behandlede pos
 <details>
 <summary><strong>Test</strong></summary>
 
-Løsningen indeholder to testprojekter.
+Web har to testprojekter. Se [kodedækning for hele løsningen](../docs/Reports/Coverage/README.md) for den samlede rapport.
 
 - **MomentumGroves.UnitTests** bruger NUnit til at teste appens services og controllers.
 - **MomentumGroves.PlaywrightTests** bruges til at lære browserautomatisering ved at arbejde med webappen gennem dens brugergrænseflade.
@@ -979,7 +979,7 @@ Løsningen indeholder to testprojekter.
 Kør følgende kommando fra repositoryets rodmappe for at køre unit test-projektet.
 
 ```powershell
-dotnet test .\tests\MomentumGroves.UnitTests\MomentumGroves.UnitTests.csproj
+dotnet test .\Web\tests\MomentumGroves.UnitTests\MomentumGroves.UnitTests.csproj
 ```
 
 Du kan også vælge unit test-projektet i din IDE's testværktøj.
