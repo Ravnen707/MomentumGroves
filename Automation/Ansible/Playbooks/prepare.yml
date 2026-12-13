@@ -1,0 +1,14 @@
+---
+- name: Prepare local batch practice directories
+  hosts: local
+  gather_facts: false
+  vars_files:
+    - ../GroupVars/local.yml
+
+  tasks:
+    - name: Create practice directories
+      # The file module creates missing parents and leaves existing contents alone.
+      ansible.builtin.file:
+        path: "{{ practice_root }}/{{ item }}"
+        state: directory
+      loop: "{{ practice_directories }}"
