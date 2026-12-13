@@ -25,8 +25,8 @@ internal sealed class UpdateViewModel(UpdateService service)
     /// <summary>Gets whether the published build is newer than the installed package.</summary>
     internal bool Available => Latest?.Build > UpdateService.Installed;
 
-    /// <summary>Gets whether configuration, an active operation or an Android handoff prevents another request.</summary>
-    internal bool Blocked => !UpdateService.Configured || Busy || _permission || _requested;
+    /// <summary>Gets whether an active operation or an Android handoff prevents another request.</summary>
+    internal bool Blocked => Busy || _permission || _requested;
 
     /// <summary>Gets whether the downloaded APK passed verification on the last installation attempt.</summary>
     internal bool Ready => _ready;
@@ -35,9 +35,7 @@ internal sealed class UpdateViewModel(UpdateService service)
     internal long? Downloaded { get; private set; }
 
     /// <summary>Gets the current update message displayed to the user.</summary>
-    internal string Status { get; private set; } = UpdateService.Configured
-        ? "Ready to check for updates"
-        : "No update source is configured for this build.";
+    internal string Status { get; private set; } = "Ready to check for updates";
 
     /// <summary>Gets the local time of the last attempted check, or Never before the first check.</summary>
     internal string LastCheck => Preferences.Get(CheckKey, "Never");
@@ -45,15 +43,12 @@ internal sealed class UpdateViewModel(UpdateService service)
     /// <summary>Gets the installed display version and Android build number.</summary>
     internal string Installed => $"{AppInfo.VersionString} ({AppInfo.BuildString})";
 
-    /// <summary>Confirms a requested installation only after a new process sees the expected build.</summary>
+    /// <summary>
+    /// Confirms a requested installation only after a new process sees the expected build.
+    /// </summary>
     /// <returns>Optional startup notice.</returns>
     internal string? Start()
     {
-        if (!UpdateService.Configured)
-        {
-            return null;
-        }
-
         var pending = Preferences.Get(PendingKey, 0);
         Preferences.Remove(PendingKey);
         UpdateService.Cleanup();
@@ -83,7 +78,9 @@ internal sealed class UpdateViewModel(UpdateService service)
         }
     }
 
-    /// <summary>Checks the latest published build on demand.</summary>
+    /// <summary>
+    /// Checks the latest published build on demand.
+    /// </summary>
     /// <returns>Completion of the check.</returns>
     internal Task CheckAsync()
     {
@@ -94,13 +91,16 @@ internal sealed class UpdateViewModel(UpdateService service)
             Preferences.Set(CheckKey, DateTime.Now.ToString("g"));
             Show("Checking for updates…");
             Latest = await service.CheckAsync();
-            Show(Available ? "Update available" :
+            Show(Latest == null ? "No releases available" :
+                Available ? "Update available" :
                 Latest.Build == UpdateService.Installed ? "Application is up to date" :
                 "Published build is older. Keeping installed version.");
         });
     }
 
-    /// <summary>Downloads once and revalidates on every installation attempt.</summary>
+    /// <summary>
+    /// Downloads once and revalidates on every installation attempt.
+    /// </summary>
     /// <param name="confirm">Page confirmation dialog.</param>
     /// <returns>Completion of the handoff or cancellation.</returns>
     internal Task InstallAsync(Func<Task<bool>> confirm)
@@ -115,7 +115,7 @@ internal sealed class UpdateViewModel(UpdateService service)
             if (!_ready || !File.Exists(UpdateService.Package))
             {
                 Downloaded = 0;
-                Show("Downloading update");
+                Show("Downloading update…");
                 var progress = new Progress<long>(bytes =>
                 {
                     if (Downloaded.HasValue)
@@ -153,7 +153,9 @@ internal sealed class UpdateViewModel(UpdateService service)
         });
     }
 
-    /// <summary>Serializes operations and restores usable controls on failure.</summary>
+    /// <summary>
+    /// Serializes operations and restores usable controls on failure.
+    /// </summary>
     /// <param name="operation">Update operation to execute.</param>
     /// <returns>Completion including failure handling.</returns>
     private async Task RunAsync(Func<Task> operation)
@@ -172,14 +174,19 @@ internal sealed class UpdateViewModel(UpdateService service)
         {
             _permission = _requested = _ready = false;
             UpdateService.Cleanup();
-            Status = error switch
+            var stage = Downloaded.HasValue ? "Download failed. " : Latest == null ? "Update check failed. " : "Update failed. ";
+            Status = stage + (error switch
             {
                 HttpRequestException or OperationCanceledException =>
-                    "Update server unavailable. Check Wi-Fi, PC, certificate and server.",
-                InvalidDataException => "Update failed. " + error.Message,
-                IOException => "Update failed. Check free space and connection, then retry.",
-                _ => "Update failed. Check the package and installation permissions, then retry."
-            };
+#if PRIVATE_UPDATES
+                    "Check Wi-Fi, PC, certificate and server.",
+#else
+                    "Cannot reach GitHub. Check your connection and retry.",
+#endif
+                InvalidDataException => error.Message,
+                IOException => "Check free space and connection, then retry.",
+                _ => "Check the release and installation permissions, then retry."
+            });
         }
         finally
         {

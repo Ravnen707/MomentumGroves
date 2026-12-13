@@ -9,7 +9,7 @@
 | 5 | `.\Automation\MobileUpdates\mobile.ps1 deploy -Distribution Private` | Private deployment with the trusted installed signer |
 | 6 | `.\Automation\MobileUpdates\mobile.ps1 publish -Distribution Private` | Private Release publication to the local HTTPS feed |
 
-B and P reserve the next project and saved build number without querying phones. B also considers the local feed. Use **3** first if another computer installed a higher build. A failed build can leave a gap. Both Release profiles share an application ID and production signer. A higher build can replace either production profile. An existing Debug installation requires a separate migration. Never uninstall to switch profiles.
+B and P share a build lock and reserve one more than the highest project, saved and local feed number without querying phones. P also reads all public GitHub release pages, including prereleases, and stops if the published APK numbers cannot be determined. B remains usable offline. A failed build can leave a gap. Both Release profiles share an application ID and production signer. A higher build can replace either production profile. An existing Debug installation requires a separate migration. Never uninstall to switch profiles.
 
 B and P also save a verified copy as `Mobile/bin/<profile>/MomentumGroves-<profile>-<build>.apk`. Find the original signed APK under **Mobile/bin/Private/Release/net10.0-android/** or **Mobile/bin/Public/Release/net10.0-android/**. Keep the profile directory with the APK. Both files have the same Android package name. The launcher checks the signed distribution marker, and the feed accepts only a Private marker. Use only P for future public distribution. Never distribute files from old build directories or a failed build.
 
@@ -63,7 +63,24 @@ Use a protected Windows runner with a trusted checkout. Restore the same product
 
 Use one globally increasing numeric Android ApplicationVersion across both profiles, local builds and CI. Coordinate the next value with the project, saved history, installed and published builds. An isolated runner counter alone can collide with local allocations. Require successful signature, package, marker and version checks before selecting only the intended signed APK. Web packaging and GitHub publishing are outside this workflow.
 
-Public requires only the normal build toolchain and signing key. It embeds no LAN update settings and disables update checks. GitHub Releases is a future source and has no publishing action today. Private requires the local endpoint. Older unmarked packages cannot be newly published through the feed tool.
+Public uses GitHub Releases and embeds no LAN update configuration. Private uses the pinned local endpoint. The in-app installer accepts only its own distribution. To change profiles, transfer a newer verified production APK and open it in Android's file manager. Allow that file manager to install apps if prompted and confirm the update. Keep the existing installation and its data.
+
+## Public updates and release contract
+
+**Physical verification (2026-12-13).** The owner installed Public build 7 (version 1.0) on the Android 15 phone and confirmed that **Check for updates** displayed **No releases available** before the first GitHub release. Download, installation and the subsequent up-to-date check remain unverified until a higher build is published.
+
+Open **Settings → Application Updates → Check for updates** with internet access. Public checks [the latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) anonymously for `Ravnen707/MomentumGroves`. No PC or debugging connection is required. A missing latest release means **No releases available** only when the repository itself is publicly readable. Access failures, throttling and incomplete releases are errors. Wait before retrying a rate-limited check.
+
+For a higher build, choose **Download and install update**. The app checks byte count, SHA-256, distribution marker, package, Android compatibility, version, build and exact current signer. Confirm the prompt and, if needed, allow installs from Momentum Groves, return and tap Install again. Android requests final confirmation. Reopen the app and check again to confirm the installed build. Equal or older builds cannot be downloaded.
+
+Future publication must meet these requirements.
+
+- Use a stable, published release marked latest with a tag of `v` followed by the exact Android display version (two to four numeric components, for example `v1.0`). The tag does not allocate the Android version code.
+- Include exactly one APK, named `MomentumGroves-Public-<build>.apk` with a positive decimal Android version code and no leading zeros. Use the launcher output name for publication even if a copy was renamed for manual transfer. Non-APK assets such as a Windows archive may coexist. Every latest stable release must include Mobile.
+- Upload the verified Public Release APK while the release is a draft. Require GitHub's `uploaded` state, matching byte size and `digest` of `sha256:<64 hex digits>` before publishing. The app reads `published_at` and the asset's repository-scoped `url` and `id`. It requests [binary asset content](https://docs.github.com/en/rest/releases/assets#get-a-release-asset) and permits up to four HTTPS redirects to `release-assets.githubusercontent.com` or `objects.githubusercontent.com`. No token, checksum sidecar or custom manifest is needed.
+- Serialize CD reservations with local builds. Use a single durable high-water mark including local Private and Public reservations, the LAN feed, installed builds and GitHub releases. Share the existing lock and history on one builder or coordinate a common allocator before introducing a second writer. Offline builds cannot discover another writer. Never reuse a number, including after a deleted release. Before publication, reject a build at or below any previously distributed build and recheck the finished APK against its reservation, display version, package, marker, signer and digest. The first release must exceed the manually installed bootstrap build. Keep the production key outside the repository.
+
+The following launcher and server instructions apply to Private distribution.
 
 ## Local setup and daily launcher
 

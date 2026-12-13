@@ -2,7 +2,7 @@
 
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
-See [Wireless deployment, scrcpy and Application Updates](docs/mobile-updates.md) for Public and Private APK builds, private Android installs and the standalone LAN feed. Direct builds default to Public. Both Release profiles require [production signing and key backup](docs/mobile-updates.md#production-signing).
+Public checks [GitHub Releases](docs/mobile-updates.md#public-updates-and-release-contract) from **Settings → Application Updates** without a running PC. Private uses the [local HTTPS feed](docs/mobile-updates.md). Direct builds default to Public. Both Release profiles require [production signing and key backup](docs/mobile-updates.md#production-signing).
 
 <details>
 <summary>English</summary>

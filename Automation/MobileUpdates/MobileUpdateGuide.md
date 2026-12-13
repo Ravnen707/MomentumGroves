@@ -4,9 +4,9 @@
 
 **Signering** — B og P bruger samme produktionsnøgle. Opret en sikkerhedskopi offline. Valg 5 bruger den godkendte signatur. Valg 6 er blokeret, mens telefonen bruger Debug. Afinstaller ikke appen for at omgå kontrollen.
 
-**B** builds Private with the local updater. **P** builds Public without private settings or update checks. Neither deploys or publishes. **5** and **6** are Private only. During first-time setup enter the reserved address and HTTPS port locally. Existing configurations still work. [Commands, output paths and signing caveats](../../Mobile/docs/mobile-updates.md#choose-a-distribution)
+**B** builds Private with the local updater. **P** builds Public with [GitHub Releases updates](../../Mobile/docs/mobile-updates.md#public-updates-and-release-contract) and no private update settings. Neither deploys or publishes. **5** and **6** are Private only. During first-time setup enter the reserved address and HTTPS port locally. Existing configurations still work. [Commands, output paths and signing caveats](../../Mobile/docs/mobile-updates.md#choose-a-distribution)
 
-**B** bygger Private med lokale opdateringer. **P** bygger Public uden private indstillinger eller opdateringskontrol. Ingen af dem installerer eller udgiver appen. **5** og **6** er kun til Private. Ved første opsætning indtastes den reserverede adresse og HTTPS-port lokalt. Eksisterende opsætninger virker fortsat.
+**B** bygger Private med lokale opdateringer. **P** bygger Public med opdateringer fra GitHub Releases uden private opdateringsindstillinger. Ingen af dem installerer eller udgiver appen. **5** og **6** er kun til Private. Ved første opsætning indtastes den reserverede adresse og HTTPS-port lokalt. Eksisterende opsætninger virker fortsat.
 
 [Dansk](#momentum-groves-mobile--dansk) · In Notepad, search for “Mobile — Dansk”.
 

@@ -9,9 +9,11 @@ internal static class UpdateInstaller
 {
     internal static bool Allowed => !OperatingSystem.IsAndroidVersionAtLeast(26) || Context.Context.PackageManager!.CanRequestPackageInstalls();
 
-    /// <summary>Checks the archive against the live package and its current signer.</summary>
-    /// <param name="path">Private APK path.</param>
-    /// <param name="release">Authenticated release metadata.</param>
+    /// <summary>
+    /// Requires a compatible higher build of this package with exactly the installed application's current signer.
+    /// </summary>
+    /// <param name="path">Verified APK in the application cache.</param>
+    /// <param name="release">Expected version and build from the selected feed.</param>
     internal static void Verify(string path, UpdateRelease release)
     {
         var manager = Context.Context.PackageManager!;
@@ -20,7 +22,8 @@ internal static class UpdateInstaller
         var flags = OperatingSystem.IsAndroidVersionAtLeast(28) ? PackageInfoFlags.SigningCertificates : PackageInfoFlags.Signatures;
         var installed = manager.GetPackageInfo(id, flags)!;
         var archive = manager.GetPackageArchiveInfo(path, flags);
-        if (archive == null || archive.PackageName != id || archive.VersionName != release.Version ||
+        if (archive?.ApplicationInfo == null || archive.ApplicationInfo.MinSdkVersion > (int)Android.OS.Build.VERSION.SdkInt ||
+            archive.PackageName != id || archive.VersionName != release.Version ||
             Code(archive) != release.Build || Code(installed) >= release.Build)
         {
             throw new InvalidDataException("Invalid package, wrong application or outdated version.");
@@ -28,7 +31,7 @@ internal static class UpdateInstaller
 
         var current = Signers(installed);
         var proposed = Signers(archive);
-        if (current.Length == 0 || !current.SequenceEqual(proposed))
+        if (current.Length != 1 || !current.SequenceEqual(proposed))
         {
             throw new InvalidDataException("Signing certificates differ. Keep the existing installation.");
         }
