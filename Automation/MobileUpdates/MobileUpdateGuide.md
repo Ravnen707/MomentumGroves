@@ -172,14 +172,14 @@ Skip setup on an already configured PC. These commands run from the repository r
 .\Automation\MobileUpdates\mobile.ps1 init
 ```
 
-- In `%LOCALAPPDATA%\MomentumGrovesUpdates`, keep `server.pfx` private. Restore `signer.txt` from the trusted original PC or provision it with the independently verified SHA-256 digest of the original Android signing certificate in hexadecimal. This is separate from the server certificate. Keep keys, private files and credentials out of Git.
+- In `%LOCALAPPDATA%\MomentumGrovesUpdates`, keep `server.pfx` and `server.password.dpapi` together under the same Windows account. The updated server protects existing certificates automatically. The password depends on the original DPAPI profile. Restore `signer.txt` from the trusted original PC or provision it with the independently verified SHA-256 digest of the original Android signing certificate in hexadecimal. This is separate from the server certificate. Keep keys, private files and credentials out of Git.
 - If Windows blocks incoming connections, run the following once in **Administrator PowerShell** under the same account from the repository root. It creates a restricted inbound rule for the configured network.
 
 ```powershell
 .\Automation\MobileUpdates\mobile.ps1 firewall
 ```
 
-- The app embeds the server address and certificate pin from `endpoint.txt` at build time. If the PC address changes, restore the original address if possible. For a permanent change or expired certificate, stop the server, securely archive the old `server.pfx` and `endpoint.txt` outside the active folder, run `init` again, review the firewall rule, deploy with **5**, then publish with **6**. Keep the Android signing key unchanged.
+- The app embeds the server address and certificate pin from `endpoint.txt` at build time. If the PC address changes, restore the original address if possible. For a permanent change or expired certificate, stop the server, securely archive the old `server.pfx`, `server.password.dpapi` and `endpoint.txt` outside the active folder, run `init` again, review the firewall rule, deploy with **5**, then publish with **6**. Keep the Android signing key unchanged.
 - **5** and **6** reserve one more than the highest project, installed, published and saved build. **5** reads the selected phone. **6** checks online ADB devices and can use local history when disconnected. The project’s `ApplicationVersion` changes automatically. `ApplicationDisplayVersion` stays unchanged. A failed build can leave a gap. Retry without editing the project.
 - **6** publishes the complete signed package before replacing `latest.json`. The app uses that file to locate the download. The server is only needed for checking and downloading.
 
@@ -351,13 +351,13 @@ Spring opsætningen over, hvis pc’en allerede er konfigureret. Kør kommandoer
 .\Automation\MobileUpdates\mobile.ps1 init
 ```
 
-- Beskyt `server.pfx` i `%LOCALAPPDATA%\MomentumGrovesUpdates`. Gendan `signer.txt` fra den oprindelige, betroede pc, eller gem den uafhængigt kontrollerede SHA-256-værdi for det oprindelige Android-signeringscertifikat som hexadecimale tegn i filen. Servercertifikatet er et andet certifikat. Hold nøgler, private filer og loginoplysninger ude af Git.
+- Opbevar `server.pfx` og `server.password.dpapi` sammen under samme Windows-konto i `%LOCALAPPDATA%\MomentumGrovesUpdates`. Den opdaterede server beskytter automatisk det eksisterende certifikat. Adgangskoden kræver den oprindelige DPAPI-profil. Gendan `signer.txt` fra den oprindelige, betroede pc, eller gem den uafhængigt kontrollerede SHA-256-værdi for det oprindelige Android-signeringscertifikat som hexadecimale tegn i filen. Servercertifikatet er et andet certifikat. Hold nøgler, private filer og loginoplysninger ude af Git.
 - Hvis Windows blokerer indgående forbindelser, skal du åbne **PowerShell som administrator** med samme brugerkonto og køre følgende én gang fra projektets rodmappe. Kommandoen opretter en begrænset indgående regel for det valgte netværk.
 
 ```powershell
 .\Automation\MobileUpdates\mobile.ps1 firewall
 ```
 
-- Når appen bygges, indlæses serveradressen og det forventede certifikataftryk fra `endpoint.txt`. Hvis pc’en får en anden adresse, skal du om muligt gendanne den oprindelige. Ved en permanent ændring eller et udløbet certifikat skal du stoppe serveren, arkivere de gamle filer `server.pfx` og `endpoint.txt` sikkert uden for den aktive mappe, køre `init` igen, gennemgå firewallreglen, installere med **5** og derefter udgive med **6**. Behold Android-signeringsnøglen.
+- Når appen bygges, indlæses serveradressen og det forventede certifikataftryk fra `endpoint.txt`. Hvis pc’en får en anden adresse, skal du om muligt gendanne den oprindelige. Ved en permanent ændring eller et udløbet certifikat skal du stoppe serveren, arkivere de gamle filer `server.pfx`, `server.password.dpapi` og `endpoint.txt` sikkert uden for den aktive mappe, køre `init` igen, gennemgå firewallreglen, installere med **5** og derefter udgive med **6**. Behold Android-signeringsnøglen.
 - **5** og **6** lægger én til det højeste kendte buildnummer fra projektet, installerede udgaver, den seneste udgivelse og den lokale historik. **5** læser den valgte telefon. **6** kontrollerer tilsluttede ADB-enheder og kan bruge lokal historik, når telefonen er frakoblet. Projektets `ApplicationVersion` ændres automatisk. `ApplicationDisplayVersion` forbliver uændret. Hvis et build mislykkes, kan et nummer blive sprunget over. Prøv igen uden at redigere projektet.
 - **6** udgiver hele den signerede pakke, før `latest.json` erstattes. Appen bruger filen til at finde opdateringen. Serveren behøver kun at køre, når telefonen søger efter eller henter opdateringer.

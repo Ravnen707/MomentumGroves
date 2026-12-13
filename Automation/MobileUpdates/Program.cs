@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
 using System.Text.Json;
 
 var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MomentumGrovesUpdates");
@@ -20,28 +23,24 @@ if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || !n
     throw new ArgumentException("Select a private LAN IPv4 address.");
 }
 
-var key = Path.Combine(root, "server.pfx");
-if (args[0] == "init" && !File.Exists(key))
+if (!OperatingSystem.IsWindows())
 {
-    using var rsa = RSA.Create(3072);
-    var request = new CertificateRequest("CN=MomentumGroves LAN", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-    var names = new SubjectAlternativeNameBuilder();
-    names.AddIpAddress(address);
-    request.CertificateExtensions.Add(names.Build());
-    using var created = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(3));
-    File.WriteAllBytes(key, created.Export(X509ContentType.Pfx));
+    throw new PlatformNotSupportedException("The private update server requires Windows user-scoped DPAPI.");
 }
 
-using var certificate = X509CertificateLoader.LoadPkcs12FromFile(key, null);
+using var certificate = LoadServerCertificate(root, address, provision);
 var origin = $"https://{address}:{uri.Port}/";
 var endpoint = origin + "|" + certificate.GetCertHashString(HashAlgorithmName.SHA256);
-if (!certificate.MatchesHostname(address.ToString()) || DateTime.Now >= certificate.NotAfter)
+if (!certificate.HasPrivateKey || !certificate.MatchesHostname(address.ToString()) || DateTime.Now >= certificate.NotAfter)
 {
     throw new InvalidOperationException("Restore the original LAN address or provision a new certificate and bootstrap via ADB.");
 }
 if (args[0] == "init")
 {
-    File.WriteAllText(settings, endpoint);
+    if (!File.Exists(settings) || File.ReadAllText(settings) != endpoint)
+    {
+        File.WriteAllText(settings, endpoint);
+    }
     Console.WriteLine("Private HTTPS configuration saved.");
     return;
 }
@@ -129,6 +128,132 @@ catch (IOException)
 {
     Console.Error.WriteLine("Unable to start the private HTTPS listener. Check network and port availability.");
     Environment.ExitCode = 1;
+}
+
+/// <summary>Loads the LAN identity, upgrading a passwordless PFX in place under the current Windows account.</summary>
+/// <param name="directory">Local update configuration directory.</param>
+/// <param name="address">LAN address used when provisioning a new identity.</param>
+/// <param name="provision">Whether explicit initialization permits creating a missing certificate.</param>
+/// <returns>The password-protected server certificate with its private key.</returns>
+[SupportedOSPlatform("windows")]
+static X509Certificate2 LoadServerCertificate(string directory, IPAddress address, bool provision)
+{
+    using var gate = File.Open(Path.Combine(directory, "server.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+    var pfx = new FileInfo(Path.Combine(directory, "server.pfx"));
+    var secret = new FileInfo(Path.Combine(directory, "server.password.dpapi"));
+    using var identity = WindowsIdentity.GetCurrent();
+    var owner = identity.User ?? throw new InvalidOperationException("Cannot identify the Windows account.");
+    var acl = new FileSecurity();
+    acl.SetAccessRuleProtection(true, false);
+    acl.AddAccessRule(new FileSystemAccessRule(owner, FileSystemRights.FullControl, AccessControlType.Allow));
+    if (!pfx.Exists && !provision)
+    {
+        throw new FileNotFoundException("Restore the LAN certificate and its DPAPI password file.");
+    }
+
+    if (pfx.Exists)
+    {
+        pfx.SetAccessControl(acl);
+    }
+    if (secret.Exists)
+    {
+        secret.SetAccessControl(acl);
+    }
+
+    var existingPassword = secret.Exists && pfx.Exists;
+    var bytes = existingPassword
+        ? ProtectedData.Unprotect(File.ReadAllBytes(secret.FullName), null, DataProtectionScope.CurrentUser)
+        : RandomNumberGenerator.GetBytes(32);
+    try
+    {
+        var password = Convert.ToHexString(bytes);
+        if (existingPassword)
+        {
+            try
+            {
+                return X509CertificateLoader.LoadPkcs12FromFile(pfx.FullName, password);
+            }
+            catch (CryptographicException)
+            {
+                // A previous upgrade may have stopped after saving the DPAPI file but before replacing the legacy PFX.
+                // Only a genuinely passwordless original can pass the import below. Never serve it directly.
+            }
+        }
+
+        using var source = pfx.Exists
+            ? X509CertificateLoader.LoadPkcs12FromFile(pfx.FullName, null, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet)
+            : CreateServerCertificate(address);
+        if (!source.HasPrivateKey)
+        {
+            throw new CryptographicException("The LAN certificate has no private key.");
+        }
+        var encrypted = source.ExportPkcs12(Pkcs12ExportPbeParameters.Pbes2Aes256Sha256, password);
+        using var check = X509CertificateLoader.LoadPkcs12(encrypted, password, X509KeyStorageFlags.EphemeralKeySet);
+        if (!check.HasPrivateKey || !check.RawDataMemory.Span.SequenceEqual(source.RawDataMemory.Span))
+        {
+            throw new CryptographicException("The protected LAN certificate did not preserve the original identity.");
+        }
+
+        if (!existingPassword)
+        {
+            WritePrivateFile(secret, ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser), acl);
+            var recovered = ProtectedData.Unprotect(File.ReadAllBytes(secret.FullName), null, DataProtectionScope.CurrentUser);
+            try
+            {
+                if (!CryptographicOperations.FixedTimeEquals(bytes, recovered))
+                {
+                    throw new CryptographicException("Cannot recover the LAN certificate password.");
+                }
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(recovered);
+            }
+        }
+
+        WritePrivateFile(pfx, encrypted, acl);
+        return X509CertificateLoader.LoadPkcs12FromFile(pfx.FullName, password);
+    }
+    finally
+    {
+        CryptographicOperations.ZeroMemory(bytes);
+    }
+}
+
+/// <summary>Stages protected bytes with a user-only ACL before atomically renaming them in the same directory.</summary>
+/// <param name="destination">Credential file to create or replace.</param>
+/// <param name="contents">Encrypted PFX or Windows-protected password bytes.</param>
+/// <param name="acl">Non-inherited permissions for the provisioning user.</param>
+[SupportedOSPlatform("windows")]
+static void WritePrivateFile(FileInfo destination, byte[] contents, FileSecurity acl)
+{
+    var stage = new FileInfo(Path.Combine(destination.DirectoryName!, Path.GetRandomFileName()));
+    try
+    {
+        using (var stream = stage.Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.None, acl))
+        {
+            stream.Write(contents);
+            stream.Flush(true);
+        }
+        File.Move(stage.FullName, destination.FullName, true);
+    }
+    finally
+    {
+        File.Delete(stage.FullName);
+    }
+}
+
+/// <summary>Creates a LAN identity only during explicit initialization without an existing PFX.</summary>
+/// <param name="address">Private IPv4 address to bind to the certificate.</param>
+/// <returns>A self-signed certificate containing the newly generated private key.</returns>
+static X509Certificate2 CreateServerCertificate(IPAddress address)
+{
+    using var rsa = RSA.Create(3072);
+    var request = new CertificateRequest("CN=MomentumGroves LAN", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+    var names = new SubjectAlternativeNameBuilder();
+    names.AddIpAddress(address);
+    request.CertificateExtensions.Add(names.Build());
+    return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(3));
 }
 
 /// <summary>Checks the staged APK against both the production and installed signing identities.</summary>
