@@ -2,7 +2,7 @@
 
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
-See [Wireless deployment, scrcpy and Application Updates](docs/mobile-updates.md) for private Android installs and the standalone LAN feed.
+See [Wireless deployment, scrcpy and Application Updates](docs/mobile-updates.md) for Public and Private APK builds, private Android installs and the standalone LAN feed. Direct builds default to Public.
 
 <details>
 <summary>English</summary>

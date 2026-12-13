@@ -1,5 +1,26 @@
 # Wireless deployment and Application Updates
 
+## Choose a distribution
+
+| Mobile.cmd | PowerShell from the repository root | Result |
+| --- | --- | --- |
+| B | `.\Automation\MobileUpdates\mobile.ps1 build -Distribution Private` | Signed Private Release APK only |
+| P | `.\Automation\MobileUpdates\mobile.ps1 build -Distribution Public` | Signed Public Release APK only |
+| 5 | `.\Automation\MobileUpdates\mobile.ps1 deploy -Distribution Private` | Private Debug deployment in place |
+| 6 | `.\Automation\MobileUpdates\mobile.ps1 publish -Distribution Private` | Private Release publication to the local HTTPS feed |
+
+B and P reserve the next project and saved build number without querying phones. B also considers the local feed. Use **3** first if another computer installed a higher build. A failed build can leave a gap. Both profiles share an application ID and signing setup, so installing a higher signed build replaces the other profile in place. Never uninstall to switch profiles.
+
+B and P also save a verified copy as `Mobile/bin/<profile>/MomentumGroves-<profile>-<build>.apk`. Find the original signed APK under **Mobile/bin/Private/Release/net10.0-android/** or **Mobile/bin/Public/Release/net10.0-android/**. Keep the profile directory with the APK. Both files have the same Android package name. The launcher checks the signed distribution marker, and the feed accepts only a Private marker. Use only P for future public distribution. Existing debug signing is unsuitable for production.
+
+Direct builds and Rider default to Public. For a build without version allocation use the following command, changing Public to Private only for a provisioned build.
+
+~~~powershell
+dotnet build Mobile/MomentumGroves.Mobile.csproj -c Release -p:MobileDistribution=Public -p:AndroidPackageFormats=apk -t:SignAndroidPackage
+~~~
+
+Public requires only the normal build toolchain and signing key. It embeds no LAN update settings and disables update checks. GitHub Releases is a future source and has no publishing action today. Private requires the local endpoint. Older unmarked packages cannot be newly published through the feed tool.
+
 ## Local setup and daily launcher
 
 Double-click **Automation\MobileUpdates\Mobile.cmd**. Choose **1** to pair, connect and check the existing app without installing anything. Enter both addresses locally when prompted. ADB prompts for the pairing code directly. The launcher saves no codes or phone addresses. Android and ADB maintain their own trusted pairing keys.
@@ -55,7 +76,7 @@ Reserve the PC address on your router. Use a private IPv4 /24 LAN. Run init on t
 .\Automation\MobileUpdates\mobile.ps1 firewall
 ```
 
-The server uses the user-private %LOCALAPPDATA%\MomentumGrovesUpdates directory. Protect server.pfx with the profile ACL. Only the public endpoint and certificate pin from endpoint.txt go into the app. A build without that file runs normally but cannot check for updates. The self-signed certificate lasts three years. To rotate it or change the address, archive the old PFX and endpoint outside the feed, rerun init, rebuild and bootstrap via verified ADB again. Never bypass validation. No router port forwarding or public firewall access is needed. Anyone on the allowed subnet who knows the URL can download the package. There is no upload route.
+The server uses the user-private %LOCALAPPDATA%\MomentumGrovesUpdates directory. Protect server.pfx with the profile ACL. During init enter the reserved address and the chosen HTTPS port locally. Only Private embeds the origin and certificate pin from endpoint.txt. Existing provisioned PCs keep their current port and certificate without reinitialization. The self-signed certificate lasts three years. To rotate it or change the address, archive the old PFX and endpoint outside the feed, rerun init, rebuild and bootstrap via verified ADB again. Never bypass validation. No router port forwarding or public firewall access is needed. Anyone on the allowed subnet who knows the URL can download the package. There is no upload route.
 
 ## Deploy and publish
 
@@ -63,7 +84,7 @@ The server uses the user-private %LOCALAPPDATA%\MomentumGrovesUpdates directory.
 2. Run `& $m deploy $phone` for the first configured installation. It builds Debug, verifies both APKs, refuses unknown identities, signer changes and downgrades, then runs adb install -r. Open the app from the launcher. Assemblies are embedded for use away from the PC.
 3. For Rider select **MomentumGroves.Mobile** and the connected phone in the device selector. Use Run or Debug. If absent, verify devices with the same platform-tools, refresh Rider and check its Android SDK path. Rider's own deployment bypasses the script guard. Repeat inspect after changing PCs, keys or phones. Stopping a debugger may stop the process. Reopen normally from the launcher.
 4. Run `& $m publish` for each release. Publication reads the highest installed build for this package across online ADB devices. Deployment uses the selected phone. If the phone is disconnected, publication uses the project, latest.json and %LOCALAPPDATA%\MomentumGrovesUpdates\last-build.txt. Option **3** remembers the inspected build, so use it after installing a newer version from another PC. Direct Rider builds use the current project number. Publication verifies the signed Release APK, stages the complete package, then atomically replaces latest.json. The server may stay running. Remove obsolete hash-named files only while stopped and keep the current file.
-5. Run `& $m serve` in a separate terminal. Stop with Ctrl+C. HTTPS port 8473 serves /latest.json with version, build, size in bytes, released in UTC, relative download path and sha256. No Web or Supabase service is required.
+5. Run `& $m serve` in a separate terminal. Stop with Ctrl+C. The configured HTTPS port serves /latest.json with version, build, size in bytes, released in UTC, relative download path and sha256. No Web or Supabase service is required.
 6. On the phone choose **Settings → Application Updates → Check for updates**. For a newer build choose **Download and install update**. Confirm after verification. If prompted, allow installs from this app, return and tap Install again. Confirm Android's dialog. On older Android versions use the system unknown sources setting if needed. Open the updated app to confirm the build. You can revoke install permission afterward.
 
 If unavailable, check the server console, published metadata, LAN, firewall, PC address, clock and certificate. Retry interrupted transfers after freeing space or reconnecting. If verification fails, rebuild from trusted sources with the original signer and a higher build. Cancellation or an unconfirmed installer return is safe to retry. Check the installed version first. Only the updater's own cache file is cleaned. The PC may be turned off between checks and after downloading.

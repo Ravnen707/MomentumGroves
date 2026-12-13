@@ -14,10 +14,11 @@ internal sealed class UpdateViewModel(UpdateService service)
     internal UpdateRelease? Latest { get; private set; }
     internal bool Busy { get; private set; }
     internal bool Available => Latest?.Build > UpdateService.Installed;
-    internal bool Blocked => Busy || _permission || _requested;
+    internal bool Blocked => !UpdateService.Configured || Busy || _permission || _requested;
     internal bool Ready => _ready;
     internal long? Downloaded { get; private set; }
-    internal string Status { get; private set; } = "Ready to check for updates";
+    internal string Status { get; private set; } = UpdateService.Configured
+        ? "Ready to check for updates" : "No update source is configured for this build.";
     internal string LastCheck => Preferences.Get(CheckKey, "Never");
     internal string Installed => $"{AppInfo.VersionString} ({AppInfo.BuildString})";
 
@@ -25,6 +26,11 @@ internal sealed class UpdateViewModel(UpdateService service)
     /// <returns>Optional startup notice.</returns>
     internal string? Start()
     {
+        if (!UpdateService.Configured)
+        {
+            return null;
+        }
+
         var pending = Preferences.Get(PendingKey, 0);
         Preferences.Remove(PendingKey);
         UpdateService.Cleanup();
@@ -122,7 +128,7 @@ internal sealed class UpdateViewModel(UpdateService service)
     /// <returns>Completion including failure handling.</returns>
     private async Task RunAsync(Func<Task> operation)
     {
-        if (Busy || _permission || _requested)
+        if (Blocked)
         {
             return;
         }
