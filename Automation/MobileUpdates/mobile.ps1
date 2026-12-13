@@ -142,8 +142,11 @@ function Get-PublicReleaseBuild {
         }
         $releases = @($response.Content | ConvertFrom-Json | ForEach-Object { $_ })
         foreach ($release in $releases) {
-            if ($null -eq $release.assets) { throw 'Invalid GitHub release metadata.' }
+            if ($release.assets -isnot [array]) { throw 'Invalid GitHub release metadata.' }
             foreach ($asset in $release.assets) {
+                if ($asset.name -isnot [string] -or [string]::IsNullOrWhiteSpace($asset.name)) {
+                    throw 'Missing GitHub release asset name.'
+                }
                 if ($asset.name -notlike '*.apk') { continue }
                 if ($asset.name -cnotmatch '^MomentumGroves-Public-([1-9][0-9]{0,9})\.apk$') {
                     throw 'Cannot determine the Android build from a published APK name.'
@@ -169,8 +172,10 @@ function Reserve-NextBuild {
         if ("$($metadata.build)" -notmatch '^[1-9]\d*$') { throw 'Invalid build in latest.json.' }
         $published = [long]$metadata.build
     }
-    if ($Distribution -eq 'Public') {
+    try {
         $published = [Math]::Max($published, (Get-PublicReleaseBuild))
+    } catch {
+        throw "Cannot verify published GitHub builds. No build number reserved. $($_.Exception.Message)"
     }
     $saved = Get-SavedBuild
     $highest = [Math]::Max([Math]::Max($installed, $published), [Math]::Max($current, $saved))

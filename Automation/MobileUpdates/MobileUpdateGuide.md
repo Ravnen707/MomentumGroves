@@ -73,7 +73,7 @@ Press one menu key. At a text prompt, type the value and press Enter. Wait for t
 |---|---|
 | 1 | Pairs the PC, connects to the phone and inspects the installed app. It leaves the app unchanged. |
 | 2 | Reconnects a paired phone using its current connection address. |
-| 3 | Checks the installed package, version, build and signer. Remembers the verified build for offline publishing. |
+| 3 | Checks the installed package, version, build and signer. Remembers the verified build for publishing with the phone disconnected. |
 | 4 | Opens scrcpy in a separate window for mouse and keyboard control. |
 | 5 | Builds a compatible Private APK (Android installation package), updates the selected phone in place and checks the installed version. |
 | 6 | Builds and publishes a signed Release APK and update details on the PC. The phone stays unchanged until you install it. |
