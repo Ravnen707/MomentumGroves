@@ -9,10 +9,17 @@ internal sealed class UpdateService
     internal static string Package => Path.Combine(FileSystem.CacheDirectory, "updates", "release.apk");
     internal static int Installed => int.Parse(AppInfo.BuildString);
 
+#if PRIVATE_UPDATES
+    internal static bool Configured => true;
+#else
+    internal static bool Configured => false;
+#endif
+
     /// <summary>Loads the provisioned origin and mandatory certificate pin.</summary>
     /// <returns>A dedicated client independent of PC sync settings.</returns>
     private static HttpClient Connect()
     {
+#if PRIVATE_UPDATES
         using var resource = typeof(UpdateService).Assembly.GetManifestResourceStream("update.endpoint")
             ?? throw new InvalidDataException("Update server not configured. Install a configured build via ADB.");
         using var reader = new StreamReader(resource);
@@ -23,6 +30,9 @@ internal sealed class UpdateService
             throw new InvalidDataException("Invalid update server configuration.");
         }
         return SyncService.CreateClient(address, parts[1], TimeSpan.FromSeconds(15));
+#else
+        throw new InvalidOperationException("No update source is configured.");
+#endif
     }
 
     /// <summary>Validates release metadata before exposing it to Settings.</summary>

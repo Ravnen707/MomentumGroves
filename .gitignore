@@ -20,3 +20,9 @@ coverage.cobertura.xml
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Private Mobile update provisioning (normally outside the repository)
+endpoint.txt
+server.pfx
+signer.txt
+MomentumGrovesUpdates/

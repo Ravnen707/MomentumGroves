@@ -1,5 +1,9 @@
 # Momentum Groves Mobile — English
 
+**B** builds Private with the local updater. **P** builds Public without private settings or update checks. Neither deploys or publishes. **5** and **6** are Private only. During first-time setup enter the reserved address and HTTPS port locally. Existing configurations still work. [Commands, output paths and signing caveats](../../Mobile/docs/mobile-updates.md#choose-a-distribution)
+
+**B** bygger Private med lokale opdateringer. **P** bygger Public uden private indstillinger eller opdateringskontrol. Ingen af dem installerer eller udgiver appen. **5** og **6** er kun til Private. Ved første opsætning indtastes den reserverede adresse og HTTPS-port lokalt. Eksisterende opsætninger virker fortsat.
+
 [Dansk](#momentum-groves-mobile--dansk) · In Notepad, search for “Mobile — Dansk”.
 
 **First time:** pair with **1**, check with **8**, then install with **5**.
@@ -48,10 +52,12 @@ Momentum Groves Mobile
 2. Reconnect over Wi-Fi
 3. Inspect installed app
 4. Mirror phone
-5. Build and deploy in place (automatic build number)
-6. Publish signed release (automatic build number)
+5. Private - build and deploy in place (automatic build number)
+6. Private - publish signed release to LAN (automatic build number)
 7. Start update server in a separate window
 8. List devices
+B. Private - build signed Release APK only
+P. Public - build signed Release APK only
 H. Help / User Guide
 Q. Close
 Choose an action:
@@ -155,8 +161,8 @@ Wireless debugging is needed for wireless pairing, connection, phone inspection,
 Skip setup on an already configured PC. These commands run from the repository root in PowerShell.
 
 - Use the .NET 10 SDK with the MAUI Android workload, JDK 21, Android SDK Platform 36, Build Tools 36.0.0 and Platform Tools. The launcher expects the SDK under `%LOCALAPPDATA%\Android\Sdk`. It prefers `%USERPROFILE%\.dotnet\dotnet.exe`. Install scrcpy for mirroring with `winget install -e --id Genymobile.scrcpy`.
-- Use a trusted **Private** Windows network with a **/24** subnet. Reserve the PC’s IPv4 address on the router. The server listens on that address on HTTPS port **8473** and restricts clients to the same subnet. Do not forward the port to the internet. Other devices on that subnet can download the release.
-- On a new PC, first restore the original Android signing key securely. Run the following initialization command and enter the PC’s private LAN IPv4 address locally, without a port. It creates the server certificate and endpoint configuration.
+- Use a trusted **Private** Windows network with a **/24** subnet. Reserve the PC’s IPv4 address on the router. The server listens on that address on the configured HTTPS port and restricts clients to the same subnet. Do not forward the port to the internet. Other devices on that subnet can download the release.
+- On a new PC, first restore the original Android signing key securely. Run the following initialization command and enter the PC’s private LAN IPv4 address locally and the HTTPS port at the second prompt. Both inputs are masked. It creates the server certificate and endpoint configuration.
 
 ```powershell
 .\Automation\MobileUpdates\mobile.ps1 init
@@ -225,10 +231,12 @@ Momentum Groves Mobile
 2. Reconnect over Wi-Fi
 3. Inspect installed app
 4. Mirror phone
-5. Build and deploy in place (automatic build number)
-6. Publish signed release (automatic build number)
+5. Private - build and deploy in place (automatic build number)
+6. Private - publish signed release to LAN (automatic build number)
 7. Start update server in a separate window
 8. List devices
+B. Private - build signed Release APK only
+P. Public - build signed Release APK only
 H. Help / User Guide
 Q. Close
 Choose an action:
@@ -332,8 +340,8 @@ Du kan nu slå **Trådløs fejlfinding** fra og lukke menuen. Appen kan åbnes u
 Spring opsætningen over, hvis pc’en allerede er konfigureret. Kør kommandoerne i PowerShell fra projektets rodmappe.
 
 - Brug .NET 10 SDK med MAUI Android, JDK 21, Android SDK Platform 36, Build Tools 36.0.0 og Platform Tools. Programmet forventer Android SDK i `%LOCALAPPDATA%\Android\Sdk` og bruger helst `%USERPROFILE%\.dotnet\dotnet.exe`. Installér scrcpy til skærmspejling med `winget install -e --id Genymobile.scrcpy`.
-- Brug et betroet netværk med profilen **Privat** i Windows og et **/24**-undernet. Reservér pc’ens IPv4-adresse på routeren. Serveren lytter på denne adresse på HTTPS-port **8473** og accepterer kun klienter på samme undernet. Undlad at videresende porten til internettet. Andre enheder på undernettet kan hente den udgivne app.
-- På en ny pc skal du først gendanne den oprindelige Android-signeringsnøgle på en sikker måde. Kør kommandoen nedenfor, og indtast pc’ens private IPv4-adresse på lokalnetværket uden portnummer. Kommandoen opretter servercertifikatet og gemmer forbindelsesoplysningerne.
+- Brug et betroet netværk med profilen **Privat** i Windows og et **/24**-undernet. Reservér pc’ens IPv4-adresse på routeren. Serveren lytter på denne adresse på den valgte HTTPS-port og accepterer kun klienter på samme undernet. Undlad at videresende porten til internettet. Andre enheder på undernettet kan hente den udgivne app.
+- På en ny pc skal du først gendanne den oprindelige Android-signeringsnøgle på en sikker måde. Kør kommandoen nedenfor, og indtast pc’ens private IPv4-adresse på lokalnetværket og derefter HTTPS-porten i det næste felt. Kommandoen opretter servercertifikatet og gemmer forbindelsesoplysningerne.
 
 ```powershell
 .\Automation\MobileUpdates\mobile.ps1 init

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -6,7 +7,13 @@ using System.Text.Json;
 var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MomentumGrovesUpdates");
 Directory.CreateDirectory(root);
 var settings = Path.Combine(root, "endpoint.txt");
-var address = IPAddress.Parse(args[1]);
+var provision = args[0] == "init";
+var input = provision ? Console.ReadLine() : File.ReadAllText(settings).Split('|')[0];
+if (!Uri.TryCreate(input, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+    uri.Port < 1 || !IPAddress.TryParse(uri.Host, out var address))
+{
+    throw new ArgumentException("Invalid private HTTPS configuration.");
+}
 if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || !new[] { "192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12" }.Any(range => System.Net.IPNetwork.Parse(range).Contains(address)))
 {
     throw new ArgumentException("Select a private LAN IPv4 address.");
@@ -25,7 +32,7 @@ if (args[0] == "init" && !File.Exists(key))
 }
 
 using var certificate = X509CertificateLoader.LoadPkcs12FromFile(key, null);
-var origin = $"https://{address}:8473/";
+var origin = $"https://{address}:{uri.Port}/";
 var endpoint = origin + "|" + certificate.GetCertHashString(HashAlgorithmName.SHA256);
 if (!certificate.MatchesHostname(address.ToString()) || DateTime.Now >= certificate.NotAfter)
 {
@@ -34,7 +41,7 @@ if (!certificate.MatchesHostname(address.ToString()) || DateTime.Now >= certific
 if (args[0] == "init")
 {
     File.WriteAllText(settings, endpoint);
-    Console.WriteLine(endpoint);
+    Console.WriteLine("Private HTTPS configuration saved.");
     return;
 }
 if (File.ReadAllText(settings) != endpoint)
@@ -46,7 +53,7 @@ var latest = Path.Combine(root, "latest.json");
 if (args[0] == "publish")
 {
     using var publishLock = File.Open(Path.Combine(root, "publish.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
-    var build = int.Parse(args[4]);
+    var build = int.Parse(args[3]);
     if (File.Exists(latest) && JsonDocument.Parse(File.ReadAllBytes(latest)).RootElement.GetProperty("build").GetInt32() >= build)
     {
         Console.Error.WriteLine("The feed already contains this build or a newer one. Run mobile.ps1 publish again to allocate a new build.");
@@ -56,7 +63,17 @@ if (args[0] == "publish")
     var stage = Path.Combine(root, Guid.NewGuid() + ".tmp");
     try
     {
-        File.Copy(args[2], stage);
+        File.Copy(args[1], stage);
+        using (var apk = ZipFile.OpenRead(stage))
+        {
+            var marker = apk.Entries.Single(entry => entry.FullName == "assets/distribution.txt");
+            using var reader = new StreamReader(marker.Open());
+            if (reader.ReadToEnd().Trim() != "Private")
+            {
+                throw new InvalidDataException("Only a Private APK can enter the LAN feed.");
+            }
+        }
+
         using var stream = File.OpenRead(stage);
         var size = stream.Length;
         var sha256 = Convert.ToHexString(SHA256.HashData(stream));
@@ -65,7 +82,7 @@ if (args[0] == "publish")
         File.Move(stage, Path.Combine(root, download), true);
         File.WriteAllBytes(stage, JsonSerializer.SerializeToUtf8Bytes(new
         {
-            version = args[3], build, size, released = DateTimeOffset.UtcNow, download, sha256
+            version = args[2], build, size, released = DateTimeOffset.UtcNow, download, sha256
         }));
         File.Move(stage, latest, true);
     }
@@ -77,7 +94,8 @@ if (args[0] == "publish")
 }
 
 var builder = WebApplication.CreateSlimBuilder(Array.Empty<string>());
-builder.WebHost.ConfigureKestrel(options => options.Listen(address, 8473, listener => listener.UseHttps(certificate)));
+builder.Logging.ClearProviders();
+builder.WebHost.ConfigureKestrel(options => options.Listen(address, uri.Port, listener => listener.UseHttps(certificate)));
 var app = builder.Build();
 app.Use(async (context, next) =>
 {
@@ -100,4 +118,13 @@ app.MapGet("/{hash}.apk", (string hash) =>
     var path = Path.Combine(root, hash + ".apk");
     return File.Exists(path) ? Results.File(path, "application/vnd.android.package-archive") : Results.NotFound();
 });
-app.Run();
+app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine("Private HTTPS update server started."));
+try
+{
+    app.Run();
+}
+catch (IOException)
+{
+    Console.Error.WriteLine("Unable to start the private HTTPS listener. Check network and port availability.");
+    Environment.ExitCode = 1;
+}

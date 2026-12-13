@@ -1,11 +1,16 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('setup','init','pair','connect','devices','inspect','mirror','deploy','publish','serve','firewall')]
+    [Parameter(Mandatory)][ValidateSet('setup','init','pair','connect','devices','inspect','mirror','deploy','build','publish','serve','firewall')]
     [string]$Action,
     [string]$Device,
-    [string]$Address
+    [string]$Address,
+    [ValidateSet('Private','Public')][string]$Distribution
 )
 $ErrorActionPreference = 'Stop'
 $root = "$env:LOCALAPPDATA\MomentumGrovesUpdates"
+if ($Action -eq 'build' -and !$Distribution) { throw 'Select -Distribution Public or Private.' }
+if ($Action -ne 'build' -and $Distribution -eq 'Public') { throw 'Public supports build only.' }
+if (!$Distribution) { $Distribution = 'Private' }
+[IO.Directory]::CreateDirectory($root) | Out-Null
 $localJava = Get-ChildItem "$root\jdk-21*" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($localJava) { $env:JAVA_HOME = $localJava.FullName }
 $mobile = "$PSScriptRoot\..\..\Mobile"
@@ -21,6 +26,12 @@ $history = "$root\last-build.txt"
 
 function Assert-CommandSuccess {
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE). Stopping." }
+}
+
+function Read-PrivateSetting([string]$Prompt) {
+    $value = Read-Host $Prompt -AsSecureString
+    try { return [Net.NetworkCredential]::new('', $value).Password }
+    finally { $value.Dispose() }
 }
 
 function Read-WirelessAddress([string]$Prompt) {
@@ -119,7 +130,7 @@ function Get-SavedBuild {
 }
 
 function Reserve-NextBuild {
-    $installed = Get-InstalledBuild
+    $installed = if ($Action -eq 'build') { 0L } else { Get-InstalledBuild }
     $source = [IO.File]::ReadAllText($project)
     $pattern = [regex]'<ApplicationVersion>\s*(\d+)\s*</ApplicationVersion>'
     $versions = $pattern.Matches($source)
@@ -127,7 +138,7 @@ function Reserve-NextBuild {
     $current = [long]$versions[0].Groups[1].Value
     $published = 0L
     $latest = "$root\latest.json"
-    if (Test-Path -LiteralPath $latest) {
+    if ($Distribution -eq 'Private' -and (Test-Path -LiteralPath $latest)) {
         $metadata = Get-Content -LiteralPath $latest -Raw | ConvertFrom-Json
         if ("$($metadata.build)" -notmatch '^[1-9]\d*$') { throw 'Invalid build in latest.json.' }
         $published = [long]$metadata.build
@@ -217,43 +228,65 @@ switch ($Action) {
         return
     }
     'init' {
-        if (!$Address) { $Address = Read-Host 'Private LAN IPv4 address of this PC' }
-        & $dotnet run --project $server -- init $Address
+        if (!$Address) { $Address = Read-PrivateSetting 'Private LAN IPv4 address of this PC' }
+        $port = Read-PrivateSetting 'Private HTTPS port'
+        if ($port -notmatch '^\d{1,5}$' -or [int]$port -lt 1 -or [int]$port -gt 65535) { throw 'Invalid HTTPS port.' }
+        "https://${Address}:$port/" | & $dotnet run --project $server -- init
         Assert-CommandSuccess
         return
     }
 }
-if ($Action -ne 'deploy') {
-    $Address = ([uri]((Get-Content $endpoint -Raw).Split('|')[0])).Host
+if ($Distribution -eq 'Private' -and !(Test-Path -LiteralPath $endpoint)) {
+    throw 'Missing private update configuration. Run mobile.ps1 init first.'
 }
 if ($Action -in 'serve','firewall') {
-    $adapter = Get-NetIPAddress -IPAddress $Address
+    [uri]$origin = $null
+    if (![uri]::TryCreate(([IO.File]::ReadAllText($endpoint).Split('|')[0]), 'Absolute', [ref]$origin)) {
+        throw 'Invalid private update configuration.'
+    }
+    $Address = $origin.Host
+    $adapter = Get-NetIPAddress -IPAddress $Address -ErrorAction SilentlyContinue
     if ($adapter.PrefixLength -ne 24 -or (Get-NetConnectionProfile -InterfaceIndex $adapter.InterfaceIndex).NetworkCategory -ne 'Private') {
         throw 'Expected the configured private /24 LAN.'
     }
 }
 if ($Action -eq 'firewall') {
     $subnet = ($Address -replace '\.\d+$','.0/24')
-    New-NetFirewallRule -DisplayName 'MomentumGroves LAN updates' -Direction Inbound -Action Allow -Profile Private -Protocol TCP -LocalPort 8473 -LocalAddress $Address -RemoteAddress $subnet -InterfaceAlias $adapter.InterfaceAlias
+    try {
+        New-NetFirewallRule -DisplayName 'MomentumGroves LAN updates' -Direction Inbound -Action Allow -Profile Private -Protocol TCP -LocalPort $origin.Port -LocalAddress $Address -RemoteAddress $subnet -InterfaceAlias $adapter.InterfaceAlias | Out-Null
+    } catch { throw 'Failed to configure the private update firewall rule.' }
     return
 }
 if ($Action -eq 'serve') {
-    & $dotnet run -c Release --project $server -- serve $Address
+    & $dotnet run -c Release --project $server -- serve
     Assert-CommandSuccess
     return
 }
 function Invoke-MobileBuild {
     $next = Reserve-NextBuild
     $configuration = if ($Action -eq 'deploy') { 'Debug' } else { 'Release' }
-    & $dotnet build $project -c $configuration -p:AndroidPackageFormats=apk -t:SignAndroidPackage
+    & $dotnet build $project -c $configuration -p:MobileDistribution=$Distribution -p:AndroidPackageFormats=apk -t:SignAndroidPackage
     Assert-CommandSuccess
-    $apk = "$mobile\bin\$configuration\net10.0-android\$package-Signed.apk"
+    $apk = "$mobile\bin\$Distribution\$configuration\net10.0-android\$package-Signed.apk"
     $candidate = Read-ApkIdentity $apk
-    $candidate | Format-List
-    Assert-ExpectedSigner $candidate
-    $settings = ([xml](Get-Content $project -Raw)).Project.PropertyGroup
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($apk)
+    try {
+        $reader = [IO.StreamReader]::new($archive.GetEntry('assets/distribution.txt').Open())
+        try { $marker = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
+        if ($marker -ne $Distribution) { throw 'Signed APK distribution mismatch.' }
+    } finally { $archive.Dispose() }
+    if ($Distribution -eq 'Private' -or (Test-Path "$root\signer.txt")) { Assert-ExpectedSigner $candidate }
+    $settings = ([xml](Get-Content $project -Raw)).SelectSingleNode('/Project/PropertyGroup[ApplicationVersion]')
     if ($candidate.Build -ne $next -or $candidate.Build -ne [long]$settings.ApplicationVersion -or $candidate.Version -cne $settings.ApplicationDisplayVersion) {
         throw 'APK does not match project version.'
+    }
+    if ($Action -eq 'build') {
+        $output = "MomentumGroves-$Distribution-$next.apk"
+        Copy-Item -LiteralPath $apk -Destination "$mobile\bin\$Distribution\$output" -ErrorAction Stop
+        Write-Host "$Distribution build $next verified. No deployment or publication."
+        Write-Host "Mobile\bin\$Distribution\$output"
+        return
     }
     if ($Action -eq 'deploy') {
         $installed = Read-PhoneIdentity
@@ -270,7 +303,8 @@ function Invoke-MobileBuild {
         Write-Host "Confirmed $package version $($actual.Version) build $($actual.Build). Open it from the phone launcher."
         return
     }
-    & $dotnet run --project $server -- publish $Address $apk $candidate.Version $candidate.Build
+    if ($Action -ne 'publish' -or $Distribution -ne 'Private') { throw 'Invalid publication request.' }
+    & $dotnet run --project $server -- publish $apk $candidate.Version $candidate.Build
     Assert-CommandSuccess
     Write-Host "Published version $($candidate.Version) build $next."
 }
