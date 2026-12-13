@@ -1,0 +1,52 @@
+---
+- name: Check the local MomentumGroves workspace
+  hosts: local
+  gather_facts: false
+  # Ansible automatically discovers group_vars, so load GroupVars explicitly.
+  vars_files:
+    - ../GroupVars/local.yml
+
+  tasks:
+    - name: Check Git in the local shell path
+      ansible.builtin.command: git --version
+      # A version query reads state. Command otherwise reports a change.
+      changed_when: false
+
+    - name: Check for the optional .NET SDKs in WSL
+      ansible.builtin.command: dotnet --list-sdks
+      register: sdks
+      changed_when: false
+      # The exercises also work when development happens in Windows.
+      failed_when: false
+
+    - name: Explain when the Core SDK is unavailable
+      ansible.builtin.debug:
+        msg: "No .NET 10 SDK detected in WSL. Only needed here to build MomentumGroves.Core."
+      # register saves the command result for later tasks.
+      when: sdks.rc != 0 or sdks.stdout is not search('(?m)^10[.]')
+
+    - name: Inspect the expected project directories
+      ansible.builtin.stat:
+        path: "{{ project_root }}/{{ item }}"
+      loop: "{{ project_directories }}"
+      register: directories
+
+    - name: Confirm each path is a directory
+      ansible.builtin.assert:
+        # A missing path has no isdir field. Treat that as false.
+        that:
+          - item.stat.isdir | default(false)
+        fail_msg: "Missing project directory or wrong type: {{ item.item }}"
+      # A registered loop stores one result per path, including the original item.
+      loop: "{{ directories.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    # Training. were set to wrong path, "Congif".
+    - name: Verify the batch configuration directory exists
+      ansible.builtin.file:
+        path: "{{ project_root }}/MomentumGroves.Batch/Configuration"
+        state: directory
+      check_mode: true
+      register: batch_config
+      failed_when: batch_config is changed or batch_config is failed

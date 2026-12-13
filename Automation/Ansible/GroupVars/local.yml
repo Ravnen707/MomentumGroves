@@ -1,0 +1,15 @@
+---
+# playbook_dir points to Playbooks even when the shell starts elsewhere.
+project_root: "{{ playbook_dir }}/../../.."
+practice_root: "{{ playbook_dir }}/../practice"
+
+# Each list entry becomes 'item' in a task loop.
+project_directories:
+  - Automation/Ansible
+  - MomentumGroves.Core
+  - MomentumGroves.Batch
+
+practice_directories:
+  - logs
+  - reports
+  - job-outputs

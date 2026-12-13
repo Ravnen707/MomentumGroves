@@ -26,10 +26,15 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Automation", "Automation", "{F45CE2BE-5538-4675-A43D-AE4D0233AE33}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Ansible", "Ansible", "{F555A3CD-D435-4CDB-A244-6998D1913ED7}"
+	ProjectSection(SolutionItems) = preProject
+		Automation\Ansible\.gitignore = Automation\Ansible\.gitignore
+		Automation\Ansible\ansible.cfg = Automation\Ansible\ansible.cfg
+		Automation\Ansible\README.md = Automation\Ansible\README.md
+	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "GroupVars", "GroupVars", "{26F1FF4F-1FBC-4A3C-961B-5ED4648A27D0}"
 	ProjectSection(SolutionItems) = preProject
-		Automation\Ansible\GroupVars\.gitkeep = Automation\Ansible\GroupVars\.gitkeep
+		Automation\Ansible\GroupVars\local.yml = Automation\Ansible\GroupVars\local.yml
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "HostVars", "HostVars", "{BE515183-50E9-4D93-85B1-A72AC9EE3AEB}"
@@ -39,12 +44,13 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "HostVars", "HostVars", "{BE
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Inventories", "Inventories", "{4FA2332E-8A9F-49E3-857F-60F521912530}"
 	ProjectSection(SolutionItems) = preProject
-		Automation\Ansible\Inventories\.gitkeep = Automation\Ansible\Inventories\.gitkeep
+		Automation\Ansible\Inventories\local.yml = Automation\Ansible\Inventories\local.yml
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Playbooks", "Playbooks", "{A0C0A133-8F33-4A0D-8680-0148EDA318D5}"
 	ProjectSection(SolutionItems) = preProject
-		Automation\Ansible\Playbooks\.gitkeep = Automation\Ansible\Playbooks\.gitkeep
+		Automation\Ansible\Playbooks\prepare.yml = Automation\Ansible\Playbooks\prepare.yml
+		Automation\Ansible\Playbooks\validate.yml = Automation\Ansible\Playbooks\validate.yml
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Roles", "Roles", "{97F3AD16-CFC2-4AE4-BE6C-18DCB9B0A356}"
