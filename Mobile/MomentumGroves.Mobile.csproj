@@ -17,7 +17,7 @@
         <ApplicationTitle>Momentum Groves</ApplicationTitle>
         <ApplicationId>dk.momentumgroves.privatefood</ApplicationId>
         <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-        <ApplicationVersion>4</ApplicationVersion>
+        <ApplicationVersion>6</ApplicationVersion>
         <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
         <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     </PropertyGroup>
