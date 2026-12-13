@@ -130,6 +130,34 @@ function Get-SavedBuild {
     return [long]$number
 }
 
+function Get-PublicReleaseBuild {
+    # Include older releases and prereleases even when GitHub's "latest" designation changes.
+    $highest = 0L
+    $headers = @{ Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2026-03-10' }
+    for ($page = 1; ; $page++) {
+        $uri = "https://api.github.com/repos/Ravnen707/MomentumGroves/releases?per_page=100&page=$page"
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $uri -Headers $headers -UserAgent 'MomentumGroves-Build' -TimeoutSec 30 -MaximumRedirection 0
+        if ($response.StatusCode -ne 200 -or $response.Content.TrimStart()[0] -ne '[') {
+            throw 'Cannot determine the published Android build number.'
+        }
+        $releases = @($response.Content | ConvertFrom-Json | ForEach-Object { $_ })
+        foreach ($release in $releases) {
+            if ($release.assets -isnot [array]) { throw 'Invalid GitHub release metadata.' }
+            foreach ($asset in $release.assets) {
+                if ($asset.name -isnot [string] -or [string]::IsNullOrWhiteSpace($asset.name)) {
+                    throw 'Missing GitHub release asset name.'
+                }
+                if ($asset.name -notlike '*.apk') { continue }
+                if ($asset.name -cnotmatch '^MomentumGroves-Public-([1-9][0-9]{0,9})\.apk$') {
+                    throw 'Cannot determine the Android build from a published APK name.'
+                }
+                $highest = [Math]::Max($highest, [long]$Matches[1])
+            }
+        }
+        if ($releases.Count -lt 100) { return $highest }
+    }
+}
+
 function Reserve-NextBuild {
     $installed = if ($Action -eq 'build') { 0L } else { Get-InstalledBuild }
     $source = [IO.File]::ReadAllText($project)
@@ -139,10 +167,15 @@ function Reserve-NextBuild {
     $current = [long]$versions[0].Groups[1].Value
     $published = 0L
     $latest = "$root\latest.json"
-    if ($Distribution -eq 'Private' -and (Test-Path -LiteralPath $latest)) {
+    if (Test-Path -LiteralPath $latest) {
         $metadata = Get-Content -LiteralPath $latest -Raw | ConvertFrom-Json
         if ("$($metadata.build)" -notmatch '^[1-9]\d*$') { throw 'Invalid build in latest.json.' }
         $published = [long]$metadata.build
+    }
+    try {
+        $published = [Math]::Max($published, (Get-PublicReleaseBuild))
+    } catch {
+        throw "Cannot verify published GitHub builds. No build number reserved. $($_.Exception.Message)"
     }
     $saved = Get-SavedBuild
     $highest = [Math]::Max([Math]::Max($installed, $published), [Math]::Max($current, $saved))

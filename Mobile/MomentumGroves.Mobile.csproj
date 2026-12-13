@@ -17,7 +17,7 @@
         <ApplicationTitle>Momentum Groves</ApplicationTitle>
         <ApplicationId>dk.momentumgroves.privatefood</ApplicationId>
         <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-        <ApplicationVersion>6</ApplicationVersion>
+        <ApplicationVersion>7</ApplicationVersion>
         <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
         <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     </PropertyGroup>
@@ -28,6 +28,8 @@
     <ItemGroup>
         <AndroidAsset Include="Distribution\$(MobileDistribution).txt" LogicalName="distribution.txt" />
         <Compile Remove="tests\**" />
+        <Compile Remove="src\Service\PrivateUpdateSource.cs" Condition="'$(MobileDistribution)' != 'Private'" />
+        <Compile Remove="src\Service\GitHubUpdateSource.cs" Condition="'$(MobileDistribution)' != 'Public'" />
         <EmbeddedResource Include="$(UpdateEndpointFile)" LogicalName="update.endpoint" Condition="'$(MobileDistribution)' == 'Private'" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />

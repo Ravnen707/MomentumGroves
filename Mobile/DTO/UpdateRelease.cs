@@ -5,7 +5,7 @@ namespace MomentumGroves.Mobile.DTO;
 /// <param name="Build">Android version code compared with the installed build.</param>
 /// <param name="Size">Expected APK length in bytes.</param>
 /// <param name="Released">UTC publication time reported by the server.</param>
-/// <param name="Download">Relative APK filename formed from the digest and the .apk extension.</param>
+/// <param name="Download">Source-validated relative APK path or GitHub asset API URL.</param>
 /// <param name="Sha256">Hexadecimal SHA-256 digest used to verify the downloaded bytes.</param>
 internal sealed record UpdateRelease(
     string Version,
