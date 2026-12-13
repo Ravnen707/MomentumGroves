@@ -26,3 +26,14 @@ endpoint.txt
 server.pfx
 signer.txt
 MomentumGrovesUpdates/
+
+# Android release signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.dpapi
+*.pass
+*.pass.backup
+release.sha256
+MomentumGrovesSigning/

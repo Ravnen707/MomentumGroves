@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
@@ -64,6 +65,7 @@ if (args[0] == "publish")
     try
     {
         File.Copy(args[1], stage);
+        VerifyReleaseSigner(stage, root);
         using (var apk = ZipFile.OpenRead(stage))
         {
             var marker = apk.Entries.Single(entry => entry.FullName == "assets/distribution.txt");
@@ -127,4 +129,37 @@ catch (IOException)
 {
     Console.Error.WriteLine("Unable to start the private HTTPS listener. Check network and port availability.");
     Environment.ExitCode = 1;
+}
+
+/// <summary>Checks the staged APK against both the production and installed signing identities.</summary>
+/// <param name="apk">The exact bytes about to enter the feed.</param>
+/// <param name="feed">The local update directory containing the trusted installation record.</param>
+static void VerifyReleaseSigner(string apk, string feed)
+{
+    var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    var production = File.ReadAllText(Path.Combine(local, "MomentumGrovesSigning", "release.sha256")).Trim();
+    var installed = File.ReadAllText(Path.Combine(feed, "signer.txt")).Trim();
+    if (production.Length != 64 || !production.All(Uri.IsHexDigit) ||
+        !production.Equals(installed, StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("The trusted installation is not ready for production releases.");
+    }
+
+    var jar = Path.Combine(local, "Android", "Sdk", "build-tools", "36.0.0", "lib", "apksigner.jar");
+    var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME") ?? throw new InvalidOperationException("Set JAVA_HOME.");
+    var start = new ProcessStartInfo(Path.Combine(javaHome, "bin", "java.exe"))
+    {
+        UseShellExecute = false,
+        RedirectStandardOutput = true,
+        ArgumentList = { "-jar", jar, "verify", "--print-certs", apk }
+    };
+    using var verifier = Process.Start(start) ?? throw new InvalidOperationException("Cannot run APK verification.");
+    var report = verifier.StandardOutput.ReadToEnd();
+    verifier.WaitForExit();
+    var signers = report.Split('\n').Where(line => line.Contains(" certificate SHA-256 digest: ")).ToArray();
+    if (verifier.ExitCode != 0 || signers.Length != 1 ||
+        !signers[0].Trim().Equals($"Signer #1 certificate SHA-256 digest: {production}", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidDataException("Staged APK signature or signer mismatch.");
+    }
 }
