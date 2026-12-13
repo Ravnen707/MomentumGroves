@@ -338,12 +338,15 @@ public sealed class FridaUpdateService
                     continue;
                 }
 
-                var name = reader.GetValue(0)?.ToString()?.Trim();
+                var name = Convert.ToString(reader.GetValue(0));
+                
                 if (string.IsNullOrWhiteSpace(name))
                 {
                     continue;
                 }
 
+                name = name.Trim();
+                
                 var english = reader.GetValue(1)?.ToString();
                 foods.Add(new FridaFoodRow(name, english, Number(reader.GetValue(5)),
                     Number(reader.GetValue(7)), Number(reader.GetValue(11)),

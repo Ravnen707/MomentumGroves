@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Automation/">
+    <Project Path="../Automation/MobileUpdates/MobileUpdates.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MomentumGroves.Mobile.Tests/MomentumGroves.Mobile.Tests.csproj" />
   </Folder>

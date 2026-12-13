@@ -9,7 +9,31 @@
 [Bb]in/
 [Oo]bj/
 
+# Solution coverage inputs and generated reports
+/artifacts/coverage/
+/docs/Reports/Coverage/Report/
+/docs/Reports/Coverage/.inputs-*/
+**/TestResults/
+coverage.cobertura.xml
+
 # OS-generated files
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Private Mobile update provisioning (normally outside the repository)
+endpoint.txt
+server.pfx
+signer.txt
+MomentumGrovesUpdates/
+
+# Android release signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.dpapi
+*.pass
+*.pass.backup
+release.sha256
+MomentumGrovesSigning/

@@ -76,6 +76,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<OfflineTrainingPage>();
         builder.Services.AddSingleton<PcSyncPage>();
         builder.Services.AddTransient<SettingsMenuPage>();
+        builder.Services.AddSingleton<UpdateService>();
+        builder.Services.AddSingleton<ViewModels.UpdateViewModel>();
+        builder.Services.AddTransient<UpdatesPage>();
         builder.Services.AddSingleton<HomePage>();
         return builder.Build();
     }

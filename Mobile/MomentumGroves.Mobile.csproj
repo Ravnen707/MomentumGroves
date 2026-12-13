@@ -1,4 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+    <PropertyGroup>
+        <MobileDistribution Condition="'$(MobileDistribution)' == ''">Public</MobileDistribution>
+        <BaseIntermediateOutputPath>obj\$(MobileDistribution)\</BaseIntermediateOutputPath>
+        <BaseOutputPath>bin\$(MobileDistribution)\</BaseOutputPath>
+        <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
+    </PropertyGroup>
+    <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
     <PropertyGroup>
         <TargetFramework>net10.0-android</TargetFramework>
         <OutputType>Exe</OutputType>
@@ -10,12 +17,18 @@
         <ApplicationTitle>Momentum Groves</ApplicationTitle>
         <ApplicationId>dk.momentumgroves.privatefood</ApplicationId>
         <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-        <ApplicationVersion>1</ApplicationVersion>
+        <ApplicationVersion>6</ApplicationVersion>
         <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
         <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     </PropertyGroup>
+    <PropertyGroup Condition="'$(MobileDistribution)' == 'Private'">
+        <DefineConstants>$(DefineConstants);PRIVATE_UPDATES</DefineConstants>
+        <UpdateEndpointFile>$(LOCALAPPDATA)\MomentumGrovesUpdates\endpoint.txt</UpdateEndpointFile>
+    </PropertyGroup>
     <ItemGroup>
+        <AndroidAsset Include="Distribution\$(MobileDistribution).txt" LogicalName="distribution.txt" />
         <Compile Remove="tests\**" />
+        <EmbeddedResource Include="$(UpdateEndpointFile)" LogicalName="update.endpoint" Condition="'$(MobileDistribution)' == 'Private'" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
     </ItemGroup>
@@ -26,4 +39,40 @@
         <MauiImage Include="Resources\Images\momentum_groves_logo.png" />
         <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#286E58" BaseSize="128,128" />
     </ItemGroup>
+    <Target Name="ValidateMobileDistribution" BeforeTargets="PrepareForBuild">
+        <Error Condition="'$(MobileDistribution)' != 'Public' and '$(MobileDistribution)' != 'Private'"
+               Text="Choose Public or Private for MobileDistribution." />
+        <Error Condition="'$(MobileDistribution)' == 'Private' and !Exists('$(UpdateEndpointFile)')"
+               Text="Private builds require local update provisioning. Run mobile.ps1 init." />
+    </Target>
+    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+        <AndroidPackageFormats>apk</AndroidPackageFormats>
+        <AndroidKeyStore>true</AndroidKeyStore>
+        <AndroidUseApkSigner>true</AndroidUseApkSigner>
+        <AndroidSigningKeyStore>$(MobileSigningDirectory)\release.p12</AndroidSigningKeyStore>
+        <AndroidSigningKeyAlias>momentumgroves</AndroidSigningKeyAlias>
+        <AndroidSigningStorePass>file:$(MobileSigningPasswordFile)</AndroidSigningStorePass>
+        <AndroidSigningKeyPass>file:$(MobileSigningPasswordFile)</AndroidSigningKeyPass>
+    </PropertyGroup>
+    <Target Name="RequireProductionSigning" BeforeTargets="PrepareForBuild;_ResolveAndroidSigningKey"
+            Condition="'$(Configuration)' == 'Release' and '$(DesignTimeBuild)' != 'true'">
+        <Error Condition="'$(AndroidKeyStore)' != 'true' or '$(AndroidUseApkSigner)' != 'true' or
+                          '$(AndroidPackageFormats)' != 'apk' or '$(AndroidSigningPlatformKey)' != '' or
+                          '$(AndroidSigningKeyStore)' != '$(MobileSigningDirectory)\release.p12' or
+                          '$(AndroidSigningStorePass)' != 'file:$(MobileSigningPasswordFile)' or
+                          '$(AndroidSigningKeyPass)' != 'file:$(MobileSigningPasswordFile)'"
+               Text="Release requires the configured production APK signer. Debug signing is forbidden." />
+        <Error Condition="'$(MobileSigningDirectory)' == '' or !Exists('$(AndroidSigningKeyStore)') or
+                          !Exists('$(MobileSigningDirectory)\release.sha256') or !Exists('$(MobileSigningPasswordFile)')"
+               Text="Missing production signing configuration. Use the Mobile launcher or see Mobile/docs/mobile-updates.md." />
+    </Target>
+    <Target Name="IncludeSigningInputs" AfterTargets="_PrepareForSign" Condition="'$(Configuration)' == 'Release'">
+        <PropertyGroup>
+            <_SignInputs>$(_SignInputs);$(AndroidSigningKeyStore);$(MobileSigningPasswordFile)</_SignInputs>
+        </PropertyGroup>
+    </Target>
+    <Target Name="VerifyProductionSignature" AfterTargets="_Sign" Condition="'$(Configuration)' == 'Release'">
+        <Exec Command="powershell.exe -NoProfile -File &quot;$(MSBuildProjectDirectory)\..\Automation\MobileUpdates\release-signing.ps1&quot; Verify -Directory &quot;$(MobileSigningDirectory)&quot; -Apk &quot;$(ApkFileSigned)&quot; -JavaHome &quot;$(JavaSdkDirectory)\.&quot; -SignerJar &quot;$(ApkSignerJar)&quot;" />
+    </Target>
+    <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 </Project>

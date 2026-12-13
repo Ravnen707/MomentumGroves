@@ -4,27 +4,60 @@ namespace MomentumGroves.Core.Nutrition;
 
 public static class NutritionCalculator
 {
+    private static readonly Nutrients UnknownNutrients = new(null, null, null, null, null);
+
     /// <summary>
     /// Calculates the web calculator's targets and optional statistics from validated inputs.
     /// </summary>
     /// <param name="profile">The calculator inputs.</param>
     /// <returns>The targets, energy statistics and macro shares.</returns>
+    /// <exception cref="ArgumentException">The profile or resulting goals are outside the allowed ranges.</exception>
     public static NutritionCalculation Calculate(NutritionProfile profile)
     {
-        if (!InRange(profile.Weight, 20, 500) || !InRange(profile.TargetWeight, 20,
-                500) || !InRange(profile.Height, 100, 250) ||
-            profile.Age is < 18 or > 110 || profile.Sex is not ("male" or "female") ||
-            profile.TrainingDays is < 0 or > 7 ||
-            !double.IsFinite(profile.Deficit) || profile.Deficit < 0 ||
-            !InRange(profile.ProteinFactor, 0.8, 2.5) ||
-            !InRange(profile.FatPercent, 15, 45) ||
-            profile.BodyFatPercent is double bodyFat && !InRange(bodyFat, 0.1, 99.9))
+        ValidateProfile(profile);
+        var maintenance = Round(BasalMetabolicRate(profile) * ActivityFactor(profile));
+        var goals = CalculateGoals(profile, maintenance - profile.Deficit);
+        return Describe(new(profile, goals));
+    }
+
+    /// <summary>Checks the personal measurements and nutrition settings before calculating goals.</summary>
+    /// <param name="profile">The calculator inputs.</param>
+    /// <exception cref="ArgumentException">A profile value is invalid.</exception>
+    private static void ValidateProfile(NutritionProfile profile)
+    {
+        if (!HasValidMeasurements(profile) || !HasValidGoalSettings(profile))
         {
             throw new ArgumentException("Check the calculator inputs and their allowed ranges.");
         }
+    }
 
-        var maintenance = Round(BasalMetabolicRate(profile) * ActivityFactor(profile));
-        var kcal = maintenance - profile.Deficit;
+    /// <summary>Checks the inputs used to estimate metabolism and body composition.</summary>
+    /// <param name="profile">The calculator inputs.</param>
+    /// <returns>Whether all supplied measurements and demographic values are supported.</returns>
+    private static bool HasValidMeasurements(NutritionProfile profile)
+    {
+        return InRange(profile.Weight, 20, 500) && InRange(profile.Height, 100, 250) &&
+               profile.Age is >= 18 and <= 110 && profile.Sex is "male" or "female" &&
+               (profile.BodyFatPercent is not double bodyFat || InRange(bodyFat, 0.1, 99.9));
+    }
+
+    /// <summary>Checks the training schedule and inputs used to set daily targets.</summary>
+    /// <param name="profile">The calculator inputs.</param>
+    /// <returns>Whether the schedule and goal settings are within the calculator's limits.</returns>
+    private static bool HasValidGoalSettings(NutritionProfile profile)
+    {
+        return InRange(profile.TargetWeight, 20, 500) && profile.TrainingDays is >= 0 and <= 7 &&
+               double.IsFinite(profile.Deficit) && profile.Deficit >= 0 &&
+               InRange(profile.ProteinFactor, 0.8, 2.5) && InRange(profile.FatPercent, 15, 45);
+    }
+
+    /// <summary>Allocates daily calories to protein and fat, then assigns the remainder to carbohydrates.</summary>
+    /// <param name="profile">The validated profile.</param>
+    /// <param name="kcal">Daily energy after subtracting the deficit.</param>
+    /// <returns>The daily nutrient goals.</returns>
+    /// <exception cref="ArgumentException">The calorie or carbohydrate target is too low.</exception>
+    private static Nutrients CalculateGoals(NutritionProfile profile, double kcal)
+    {
         var protein = Round(profile.TargetWeight * profile.ProteinFactor);
         var fat = Round(kcal * profile.FatPercent / 100 / 9);
         var carbs = Round((kcal - protein * 4 - fat * 9) / 4);
@@ -33,12 +66,10 @@ public static class NutritionCalculator
             throw new ArgumentException("The target must have at least 1,200 kcal and nonnegative carbohydrates.");
         }
 
-        return Describe(new(profile, new(kcal, protein, carbs, fat, 30)));
+        return new(kcal, protein, carbs, fat, 30);
     }
 
-    /// <summary>
-    /// Computes display statistics for a target using its own saved profile and goals.
-    /// </summary>
+    /// <summary>Computes display statistics using the target's saved profile and goals.</summary>
     /// <param name="target">The applicable target snapshot.</param>
     /// <returns>The target and its derived statistics.</returns>
     public static NutritionCalculation Describe(NutritionTarget target)
@@ -46,30 +77,54 @@ public static class NutritionCalculator
         var profile = target.Profile;
         var rawBmr = BasalMetabolicRate(profile);
         var maintenance = Round(rawBmr * ActivityFactor(profile));
-        var goals = target.Goals;
+        var loss = EstimateWeeklyLoss(profile, target.Goals, maintenance);
+        double? bmi = profile.IncludeBmi ? BodyMassIndex(profile.Weight, profile.Height) : null;
+        return new(target, Round(rawBmr), maintenance, loss, bmi, BmiCategory(bmi), MacroShares(target.Goals));
+    }
+
+    /// <summary>Calculates each macronutrient's percentage of total macronutrient energy.</summary>
+    /// <param name="goals">Daily goals with any missing amounts treated as zero.</param>
+    /// <returns>Rounded percentages in protein, carbohydrate and fat order.</returns>
+    private static double[] MacroShares(Nutrients goals)
+    {
         var macroEnergy = new[] { (goals.Protein ?? 0) * 4, (goals.Carbs ?? 0) * 4, (goals.Fat ?? 0) * 9 };
         var total = macroEnergy.Sum();
-        double? bmi = profile.IncludeBmi ? BodyMassIndex(profile.Weight, profile.Height) : null;
-        double? loss = null;
-        if (profile.BodyFatPercent is double percent && InRange(percent, .1, 99.9)
-                                                     && goals.Kcal is double kcal)
+        return macroEnergy.Select(energy => total > 0 ? Round(100 * energy / total) : 0).ToArray();
+    }
+
+    /// <summary>Classifies an adult's unrounded body mass index.</summary>
+    /// <param name="bmi">The optional body mass index.</param>
+    /// <returns>The weight category, or null when BMI is omitted.</returns>
+    private static string? BmiCategory(double? bmi)
+    {
+        return bmi switch
         {
-            var fatMass = profile.Weight * percent / 100;
-            var fatShare = fatMass / (fatMass + 10.4);
-            loss = (maintenance - kcal) * 7 * 0.004184 / (fatShare * 39.5 + (1 - fatShare) * 7.6);
+            null => null,
+            < 18.5 => "Underweight",
+            < 25 => "Healthy weight",
+            < 30 => "Overweight",
+            < 35 => "Obesity class I",
+            < 40 => "Obesity class II",
+            _ => "Obesity class III"
+        };
+    }
+
+    /// <summary>Estimates weekly weight loss from body composition and the daily energy deficit.</summary>
+    /// <param name="profile">The saved weight and body fat measurements.</param>
+    /// <param name="goals">The saved daily nutrient goals.</param>
+    /// <param name="maintenance">Daily maintenance energy in kilocalories.</param>
+    /// <returns>Estimated kilograms lost per week, or null when required inputs are unavailable.</returns>
+    private static double? EstimateWeeklyLoss(NutritionProfile profile, Nutrients goals, double maintenance)
+    {
+        if (profile.BodyFatPercent is not double percent || !InRange(percent, .1, 99.9) ||
+            goals.Kcal is not double kcal)
+        {
+            return null;
         }
 
-        return new(target, Round(rawBmr), maintenance, loss, bmi,
-            bmi switch
-            {
-                null => null,
-                < 18.5 => "Underweight",
-                < 25 => "Healthy weight",
-                < 30 => "Overweight",
-                < 35 => "Obesity class I",
-                < 40 => "Obesity class II",
-                _ => "Obesity class III"
-            }, macroEnergy.Select(energy => total > 0 ? Round(100 * energy / total) : 0).ToArray());
+        var fatMass = profile.Weight * percent / 100;
+        var fatShare = fatMass / (fatMass + 10.4);
+        return (maintenance - kcal) * 7 * 0.004184 / (fatShare * 39.5 + (1 - fatShare) * 7.6);
     }
 
     /// <summary>
@@ -127,36 +182,61 @@ public static class NutritionCalculator
     /// <param name="assessFiber">Whether fibre tracking is active and the diary is complete.</param>
     /// <returns>The five metric bands with optional assessments.</returns>
     public static IReadOnlyList<NutrientBand> BandsForGoals(double? targetWeight, Nutrients? goals,
-        Nutrients? actual = null,
-        bool paused = false, bool assessFiber = true)
+        Nutrients? actual = null, bool paused = false, bool assessFiber = true)
     {
-        var energy = goals?.Kcal;
-        var protein = goals?.Protein;
-        var fiber = goals?.Fiber;
-        double? proteinFloor = protein is double goal && targetWeight is double weight
-            ? Math.Min(goal, Math.Ceiling(weight * 0.83))
-            : null;
-        double? fiberFloor = fiber is double fiberGoal && energy is double kcal
-            ? Math.Min(fiberGoal, Math.Max(25, Math.Ceiling(kcal * 0.004184 * 3)))
-            : null;
+        goals ??= UnknownNutrients;
+        actual ??= UnknownNutrients;
+        var energy = goals.Kcal;
+        var proteinFloor = ProteinFloor(targetWeight, goals.Protein);
         return
         [
-            Band("Calories", actual?.Kcal, energy, .05, paused),
-            
-            Band("Protein", actual?.Protein, protein, .10, paused, energy * .10 / 4,
-                energy * .20 / 4, proteinFloor),
-            
-            Band("Carbohydrates", actual?.Carbs, goals?.Carbs, .10, paused,
-                energy * .45 / 4, energy * .60 / 4),
-            
-            Band("Fat", actual?.Fat, goals?.Fat, .10, paused, energy * .25 / 9,
-                energy * .40 / 9),
-            
-            new("Fibre", actual?.Fiber, fiber, fiberFloor, null, null,
-                paused || !assessFiber || actual?.Fiber is not double intake ||
-                fiberFloor is not double floor ? null :
-                intake < floor ? "Low" : "In range")
+            Band("Calories", actual.Kcal, energy, .05, paused),
+            Band("Protein", actual.Protein, goals.Protein, .10, paused, energy * .10 / 4, energy * .20 / 4,
+                proteinFloor),
+            Band("Carbohydrates", actual.Carbs, goals.Carbs, .10, paused, energy * .45 / 4, energy * .60 / 4),
+            Band("Fat", actual.Fat, goals.Fat, .10, paused, energy * .25 / 9, energy * .40 / 9),
+            FiberBand(actual.Fiber, goals.Fiber, energy, assessFiber && !paused)
         ];
+    }
+
+    /// <summary>Assesses fibre against a minimum without imposing an upper limit.</summary>
+    /// <param name="actual">Consumed fibre in grams.</param>
+    /// <param name="goal">Daily fibre goal in grams.</param>
+    /// <param name="energy">Daily energy goal in kilocalories.</param>
+    /// <param name="assess">Whether to classify the intake.</param>
+    /// <returns>The fibre threshold and optional assessment.</returns>
+    private static NutrientBand FiberBand(double? actual, double? goal, double? energy, bool assess)
+    {
+        var floor = FiberFloor(goal, energy);
+        string? assessment = null;
+        if (assess && actual is double intake && floor is double minimum)
+        {
+            assessment = intake < minimum ? "Low" : "In range";
+        }
+
+        return new("Fibre", actual, goal, floor, null, null, assessment);
+    }
+
+    /// <summary>Caps the energy-based fibre minimum at the daily goal.</summary>
+    /// <param name="fiber">Daily fibre goal in grams.</param>
+    /// <param name="energy">Daily energy goal in kilocalories.</param>
+    /// <returns>The minimum in grams, or null if either goal is unknown.</returns>
+    private static double? FiberFloor(double? fiber, double? energy)
+    {
+        return fiber is double goal && energy is double kcal
+            ? Math.Min(goal, Math.Max(25, Math.Ceiling(kcal * 0.004184 * 3)))
+            : null;
+    }
+
+    /// <summary>Caps the weight-based protein minimum at the daily goal.</summary>
+    /// <param name="targetWeight">Target weight in kilograms.</param>
+    /// <param name="protein">Daily protein goal in grams.</param>
+    /// <returns>The minimum in grams, or null if either input is unknown.</returns>
+    private static double? ProteinFloor(double? targetWeight, double? protein)
+    {
+        return protein is double goal && targetWeight is double weight
+            ? Math.Min(goal, Math.Ceiling(weight * 0.83))
+            : null;
     }
 
     /// <summary>
@@ -212,10 +292,30 @@ public static class NutritionCalculator
 
         var high = Math.Max(good + 1, Math.Floor(goal * (1 + 2 * tolerance)));
         low = Math.Max(low, minimum ?? low);
-        var assessment = paused || actual is not double value ? null :
-            value < low ? "Low" :
-            value <= good ? "In range" :
-            value <= high ? "High" : "Above target";
+        var assessment = AssessIntake(actual, paused, low, good, high);
         return new(name, actual, target, low, good, high, assessment);
+    }
+
+    /// <summary>Classifies intake using the inclusive limits of the nutrient band.</summary>
+    /// <param name="actual">The amount consumed.</param>
+    /// <param name="paused">Whether assessment is paused.</param>
+    /// <param name="low">The lowest in-range amount.</param>
+    /// <param name="good">The highest in-range amount.</param>
+    /// <param name="high">The highest amount classified as high.</param>
+    /// <returns>The classification, or null for paused or unknown intake.</returns>
+    private static string? AssessIntake(double? actual, bool paused, double low, double good, double high)
+    {
+        if (paused || actual is not double value)
+        {
+            return null;
+        }
+
+        return value switch
+        {
+            _ when value < low => "Low",
+            _ when value <= good => "In range",
+            _ when value <= high => "High",
+            _ => "Above target"
+        };
     }
 }

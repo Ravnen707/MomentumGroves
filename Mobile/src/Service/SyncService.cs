@@ -37,8 +37,16 @@ public sealed class SyncService
 
     public HttpClient CreateClient(TimeSpan timeout)
     {
-        var address = new Uri(Address);
-        var fingerprint = CertificateFingerprint;
+        return CreateClient(new Uri(Address), CertificateFingerprint, timeout);
+    }
+
+    /// <summary>Creates a non-redirecting client for a specific PC endpoint.</summary>
+    /// <param name="address">PC origin.</param>
+    /// <param name="fingerprint">Expected certificate hash or empty for system trust.</param>
+    /// <param name="timeout">Request timeout.</param>
+    /// <returns>A client scoped to the supplied origin.</returns>
+    internal static HttpClient CreateClient(Uri address, string fingerprint, TimeSpan timeout)
+    {
         var handler = new HttpClientHandler { AllowAutoRedirect = false };
         if (fingerprint.Length > 0)
         {
@@ -52,7 +60,7 @@ public sealed class SyncService
                     StringComparison.OrdinalIgnoreCase);
         }
 
-        return new HttpClient(handler) { Timeout = timeout };
+        return new HttpClient(handler) { Timeout = timeout, BaseAddress = address };
     }
 
     public async Task<string> GetSecretAsync()
