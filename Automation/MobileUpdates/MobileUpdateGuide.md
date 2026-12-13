@@ -1,5 +1,9 @@
 # Momentum Groves Mobile — English
 
+**Signing prerequisite** — B and P require the same [production signing setup and offline backup](../../Mobile/docs/mobile-updates.md#production-signing). Option 5 follows the installed trust record. Option 6 is blocked while the phone uses Debug signing. Never uninstall or change the trusted certificate to bypass this safeguard.
+
+**Signering** — B og P bruger samme produktionsnøgle. Opret en sikkerhedskopi offline. Valg 5 bruger den godkendte signatur. Valg 6 er blokeret, mens telefonen bruger Debug. Afinstaller ikke appen for at omgå kontrollen.
+
 **B** builds Private with the local updater. **P** builds Public without private settings or update checks. Neither deploys or publishes. **5** and **6** are Private only. During first-time setup enter the reserved address and HTTPS port locally. Existing configurations still work. [Commands, output paths and signing caveats](../../Mobile/docs/mobile-updates.md#choose-a-distribution)
 
 **B** bygger Private med lokale opdateringer. **P** bygger Public uden private indstillinger eller opdateringskontrol. Ingen af dem installerer eller udgiver appen. **5** og **6** er kun til Private. Ved første opsætning indtastes den reserverede adresse og HTTPS-port lokalt. Eksisterende opsætninger virker fortsat.
@@ -71,7 +75,7 @@ Press one menu key. At a text prompt, type the value and press Enter. Wait for t
 | 2 | Reconnects a paired phone using its current connection address. |
 | 3 | Checks the installed package, version, build and signer. Remembers the verified build for offline publishing. |
 | 4 | Opens scrcpy in a separate window for mouse and keyboard control. |
-| 5 | Builds a signed Debug APK (Android installation package), updates the selected phone in place and checks the installed version. |
+| 5 | Builds a compatible Private APK (Android installation package), updates the selected phone in place and checks the installed version. |
 | 6 | Builds and publishes a signed Release APK and update details on the PC. The phone stays unchanged until you install it. |
 | 7 | Opens the standalone HTTPS server in its own PowerShell window. |
 | 8 | Lists ADB devices and their connection status. |
@@ -250,7 +254,7 @@ Tryk på én tast for at vælge et menupunkt. Når du bliver bedt om at indtaste
 | 2 | Genopretter forbindelsen til en parret telefon med den aktuelle forbindelsesadresse. |
 | 3 | Kontrollerer appens pakke, version, buildnummer og signeringscertifikat. Gemmer det kontrollerede buildnummer til senere udgivelse uden telefonforbindelse. |
 | 4 | Åbner scrcpy i et separat vindue, så du kan styre telefonen med mus og tastatur. |
-| 5 | Bygger en signeret Debug-APK (en installationspakke til Android), opdaterer appen på den valgte telefon og kontrollerer den installerede version. |
+| 5 | Bygger en kompatibel Private-APK (en installationspakke til Android), opdaterer appen på den valgte telefon og kontrollerer den installerede version. |
 | 6 | Bygger og udgiver en signeret Release-APK og oplysninger om opdateringen på pc’en. Telefonens app ændres først, når du installerer opdateringen. |
 | 7 | Starter den selvstændige HTTPS-server i et separat PowerShell-vindue. |
 | 8 | Viser de enheder, som ADB kan se, og deres forbindelsesstatus. |

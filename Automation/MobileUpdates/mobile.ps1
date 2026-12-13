@@ -22,6 +22,7 @@ $tools = "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0"
 $package = 'dk.momentumgroves.privatefood'
 $endpoint = "$root\endpoint.txt"
 $server = "$PSScriptRoot\MobileUpdates.csproj"
+$productionSigner = "$env:LOCALAPPDATA\MomentumGrovesSigning\release.sha256"
 $history = "$root\last-build.txt"
 
 function Assert-CommandSuccess {
@@ -214,7 +215,7 @@ switch ($Action) {
     }
     'inspect' {
         $installed = Read-PhoneIdentity
-        $installed | Format-List
+        $installed | Format-List Package,Version,Build
         Assert-ExpectedSigner $installed
         $buildLock = Open-BuildLock
         try {
@@ -263,10 +264,28 @@ if ($Action -eq 'serve') {
     return
 }
 function Invoke-MobileBuild {
+    $production = if (Test-Path -LiteralPath $productionSigner) { [IO.File]::ReadAllText($productionSigner).Trim() }
+    $configuration = 'Release'
+    if ($Action -ne 'build') {
+        $trusted = [IO.File]::ReadAllText("$root\signer.txt").Trim()
+        if ($trusted -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid installed signer record.' }
+        if ($trusted -ne $production) {
+            if ($Action -eq 'publish') {
+                throw 'Production signing differs from the trusted installation. Publication blocked pending migration.'
+            }
+            $configuration = 'Debug'
+        }
+    }
+    if ($configuration -eq 'Release' -and "$production" -notmatch '^[a-fA-F0-9]{64}$') {
+        throw 'Missing production signer. See Mobile/docs/mobile-updates.md.'
+    }
     $next = Reserve-NextBuild
-    $configuration = if ($Action -eq 'deploy') { 'Debug' } else { 'Release' }
-    & $dotnet build $project -c $configuration -p:MobileDistribution=$Distribution -p:AndroidPackageFormats=apk -t:SignAndroidPackage
-    Assert-CommandSuccess
+    if ($configuration -eq 'Release') {
+        & "$PSScriptRoot\release-signing.ps1" Build -Distribution $Distribution
+    } else {
+        & $dotnet build $project -c Debug -p:MobileDistribution=Private -p:AndroidPackageFormats=apk -t:SignAndroidPackage
+        Assert-CommandSuccess
+    }
     $apk = "$mobile\bin\$Distribution\$configuration\net10.0-android\$package-Signed.apk"
     $candidate = Read-ApkIdentity $apk
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -276,7 +295,10 @@ function Invoke-MobileBuild {
         try { $marker = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
         if ($marker -ne $Distribution) { throw 'Signed APK distribution mismatch.' }
     } finally { $archive.Dispose() }
-    if ($Distribution -eq 'Private' -or (Test-Path "$root\signer.txt")) { Assert-ExpectedSigner $candidate }
+    if ($configuration -eq 'Release' -and $candidate.Certificate -ne $production) {
+        throw 'APK does not match the production certificate.'
+    }
+    if ($Action -ne 'build') { Assert-ExpectedSigner $candidate }
     $settings = ([xml](Get-Content $project -Raw)).SelectSingleNode('/Project/PropertyGroup[ApplicationVersion]')
     if ($candidate.Build -ne $next -or $candidate.Build -ne [long]$settings.ApplicationVersion -or $candidate.Version -cne $settings.ApplicationDisplayVersion) {
         throw 'APK does not match project version.'
@@ -290,7 +312,7 @@ function Invoke-MobileBuild {
     }
     if ($Action -eq 'deploy') {
         $installed = Read-PhoneIdentity
-        $installed | Format-List
+        $installed | Format-List Package,Version,Build
         if ($installed.Certificate -ne $candidate.Certificate -or $candidate.Build -le $installed.Build) {
             throw 'Signer mismatch or installed build changed. Inspect the installation before retrying.'
         }
