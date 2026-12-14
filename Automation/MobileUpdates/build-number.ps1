@@ -27,6 +27,7 @@ function Get-MobileHistory([switch]$ForRelease, [long]$DraftId = 0, [long]$Candi
     $highest = 8L
     $versions = [Collections.Generic.List[string]]::new()
     $versions.Add('1.0')
+    $draftFound = $false
     $prefix = if ($ForRelease) { 'tags/' } else { 'tags/mobile-build-' }
     foreach ($entry in (Get-MobileList "git/matching-refs/$prefix")) {
         if ($entry.ref -cnotmatch '^refs/tags/.+' -or $entry.object.sha -notmatch '^[a-f0-9]{40}$') {
@@ -39,13 +40,27 @@ function Get-MobileHistory([switch]$ForRelease, [long]$DraftId = 0, [long]$Candi
         } elseif ($entry.ref -like 'refs/tags/mobile-build-*') {
             throw 'Invalid Mobile reservation.'
         } elseif ($entry.ref -cmatch '^refs/tags/v([0-9]+(?:\.[0-9]+){1,3})$') {
+            # Only the post-upload check may see our draft's exact tag at the reserved commit.
+            if ($DraftId -gt 0 -and $entry.ref -ceq "refs/tags/v$ReservedVersion") {
+                if ($entry.object.type -cne 'commit' -or $entry.object.sha -cne $env:GITHUB_SHA) {
+                    throw 'Release tag does not point to the reserved commit.'
+                }
+                continue
+            }
             $versions.Add($Matches[1])
         }
     }
     foreach ($release in (Get-MobileList 'releases?per_page=100')) {
         if ($release.id -le 0 -or !$release.tag_name -or $release.draft -isnot [bool] -or
             $release.assets -isnot [array]) { throw 'Invalid GitHub release metadata.' }
-        if ($release.id -eq $DraftId -and $release.draft) { continue }
+        if ($release.id -eq $DraftId) {
+            if (!$release.draft -or $release.prerelease -or $release.tag_name -cne "v$ReservedVersion" -or
+                $release.target_commitish -cne $env:GITHUB_SHA) {
+                throw 'Release draft no longer matches the reservation.'
+            }
+            $draftFound = $true
+            continue
+        }
         $numeric = $release.tag_name -cmatch '^v([0-9]+(?:\.[0-9]+){1,3})$'
         if ($numeric) { $versions.Add($Matches[1]) }
         foreach ($asset in $release.assets) {
@@ -61,6 +76,7 @@ function Get-MobileHistory([switch]$ForRelease, [long]$DraftId = 0, [long]$Candi
             $highest = [Math]::Max($highest, [long]$Matches[1])
         }
     }
+    if ($DraftId -gt 0 -and !$draftFound) { throw 'Release draft missing from GitHub history.' }
     return [pscustomobject]@{ Build = $highest; Versions = $versions }
 }
 
