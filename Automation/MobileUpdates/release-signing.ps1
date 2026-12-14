@@ -42,12 +42,19 @@ function New-SigningDirectory {
     [IO.Directory]::CreateDirectory($Directory, $acl) | Out-Null
 }
 
+function ConvertTo-CertificateFingerprint([string]$Fingerprint) {
+    if ($Fingerprint -cnotmatch '\A[0-9A-Fa-f]{64}\z') {
+        throw 'Expected a 64-character hexadecimal SHA-256 certificate fingerprint.'
+    }
+    return $Fingerprint.ToUpperInvariant()
+}
+
 function Get-SignerDigest([string]$Path, [string]$PasswordFile) {
     $report = & "$JavaHome\bin\keytool.exe" '-J-Duser.language=en' -list -v -keystore $Path -alias momentumgroves '-storepass:file' $PasswordFile
     $digest = @($report | Select-String '^\s*SHA256:\s+([A-Fa-f0-9:]+)$')
     if ($LASTEXITCODE -or $digest.Count -ne 1 -or !($report -match 'PrivateKeyEntry') -or
         !($report -match '^Owner: CN=MomentumGroves Release$')) { throw 'Invalid production key or password.' }
-    return $digest[0].Matches[0].Groups[1].Value.Replace(':','')
+    return ConvertTo-CertificateFingerprint ($digest[0].Matches[0].Groups[1].Value.Replace(':',''))
 }
 
 function Copy-SigningKey($Source, $SourcePass, $Destination, $DestinationPass) {
@@ -56,16 +63,17 @@ function Copy-SigningKey($Source, $SourcePass, $Destination, $DestinationPass) {
         '-destkeystore',$Destination,'-deststoretype','PKCS12','-deststorepass:file',$DestinationPass,
         '-srcalias','momentumgroves','-noprompt')
     & "$JavaHome\bin\keytool.exe" @options > $null
-    if ($LASTEXITCODE -or (Get-SignerDigest $Source $SourcePass) -ne (Get-SignerDigest $Destination $DestinationPass)) {
+    if ($LASTEXITCODE -or (Get-SignerDigest $Source $SourcePass) -cne (Get-SignerDigest $Destination $DestinationPass)) {
         throw 'Keystore copy or certificate verification failed.'
     }
 }
 
 if ($Action -eq 'Verify') {
-    $expected = [IO.File]::ReadAllText($identity).Trim()
+    $expected = ConvertTo-CertificateFingerprint ([IO.File]::ReadAllText($identity).Trim())
     $report = & "$JavaHome\bin\java.exe" -jar $SignerJar verify --print-certs $Apk
     $digests = @($report | Select-String '^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$')
-    if ($LASTEXITCODE -or $digests.Count -ne 1 -or $digests[0].Matches[0].Groups[1].Value -ne $expected -or
+    if ($LASTEXITCODE -or $digests.Count -ne 1 -or
+        (ConvertTo-CertificateFingerprint $digests[0].Matches[0].Groups[1].Value) -cne $expected -or
         !($report -match '^Signer #1 certificate DN: CN=MomentumGroves Release$')) {
         throw 'Release APK signature or production identity mismatch. Do not distribute.'
     }
@@ -79,14 +87,14 @@ try {
         if (!$env:RUNNER_TEMP -or $Directory -ne "$env:RUNNER_TEMP\mobile-signing" -or
             $env:BUILD_NUMBER -notmatch '^[1-9][0-9]{0,9}$' -or
             $env:DISPLAY_VERSION -notmatch '^[0-9]+(\.[0-9]+){1,3}$' -or
-            $env:ANDROID_CERTIFICATE_SHA256 -notmatch '^[0-9a-f]{64}$' -or
             [string]::IsNullOrWhiteSpace($env:ANDROID_KEYSTORE_PASSWORD) -or
             $env:ANDROID_KEYSTORE_PASSWORD -match '[\r\n]') {
             throw 'Invalid runner signing configuration.'
         }
+        $expected = ConvertTo-CertificateFingerprint $env:ANDROID_CERTIFICATE_SHA256
         New-SigningDirectory
         [IO.File]::WriteAllBytes($store, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64))
-        [IO.File]::WriteAllText($identity, $env:ANDROID_CERTIFICATE_SHA256)
+        [IO.File]::WriteAllText($identity, $expected)
         $password = ConvertTo-SecureString $env:ANDROID_KEYSTORE_PASSWORD -AsPlainText -Force
         $env:ANDROID_KEYSTORE_BASE64 = $env:ANDROID_KEYSTORE_PASSWORD = $null
     }
@@ -134,7 +142,8 @@ try {
         Write-Host 'Production signing provisioned. Back up the key before distribution.'
         return
     }
-    if ($digest -ne [IO.File]::ReadAllText($identity).Trim()) { throw 'Production signer mismatch.' }
+    $expected = ConvertTo-CertificateFingerprint ([IO.File]::ReadAllText($identity).Trim())
+    if ($digest -cne $expected) { throw 'Production signer mismatch.' }
     if ($Action -eq 'Backup') {
         Copy-SigningKey $store $temp $BackupPath $backupPass
         return
