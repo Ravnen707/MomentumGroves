@@ -7,10 +7,10 @@ using MomentumGroves.Mobile.DTO;
 namespace MomentumGroves.Mobile.Service;
 
 /// <summary>
-/// Coordinates release discovery, bounded downloads and verification for the selected distribution.
+/// Coordinates release discovery, bounded downloads and verification for GitHub Releases.
 /// </summary>
-/// <param name="source">Transport and metadata reader registered for this build.</param>
-internal sealed class UpdateService(IUpdateSource source)
+/// <param name="source">Transport and metadata reader for GitHub Releases.</param>
+internal sealed class UpdateService(GitHubUpdateSource source)
 {
     internal static string Package => Path.Combine(FileSystem.CacheDirectory, "updates", "release.apk");
     internal static int Installed => int.Parse(AppInfo.BuildString);
@@ -109,11 +109,8 @@ internal sealed class UpdateService(IUpdateSource source)
             throw new InvalidDataException("Missing or invalid APK distribution marker.");
         }
 
-#if PRIVATE_UPDATES
-        const string expected = "Private";
-#else
+        // Existing installations require the signed Public marker on every upgrade.
         const string expected = "Public";
-#endif
         using var marker = markers[0].Open();
         Span<byte> bytes = stackalloc byte[33];
         var count = marker.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);

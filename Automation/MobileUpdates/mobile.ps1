@@ -1,15 +1,10 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('setup','init','pair','connect','devices','inspect','mirror','deploy','build','publish','serve','firewall')]
+    [Parameter(Mandatory)][ValidateSet('setup','pair','connect','devices','inspect','mirror','deploy','build')]
     [string]$Action,
-    [string]$Device,
-    [string]$Address,
-    [ValidateSet('Private','Public')][string]$Distribution
+    [string]$Device
 )
 $ErrorActionPreference = 'Stop'
 $root = "$env:LOCALAPPDATA\MomentumGrovesUpdates"
-if ($Action -eq 'build' -and !$Distribution) { throw 'Select -Distribution Public or Private.' }
-if ($Action -ne 'build' -and $Distribution -eq 'Public') { throw 'Public supports build only.' }
-if (!$Distribution) { $Distribution = 'Private' }
 [IO.Directory]::CreateDirectory($root) | Out-Null
 $localJava = Get-ChildItem "$root\jdk-21*" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($localJava) { $env:JAVA_HOME = $localJava.FullName }
@@ -20,19 +15,11 @@ if (!(Test-Path $dotnet)) { $dotnet = 'dotnet' }
 $env:ADB = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 $tools = "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0"
 $package = 'dk.momentumgroves.privatefood'
-$endpoint = "$root\endpoint.txt"
-$server = "$PSScriptRoot\MobileUpdates.csproj"
 $productionSigner = "$env:LOCALAPPDATA\MomentumGrovesSigning\release.sha256"
 $history = "$root\last-build.txt"
 
 function Assert-CommandSuccess {
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE). Stopping." }
-}
-
-function Read-PrivateSetting([string]$Prompt) {
-    $value = Read-Host $Prompt -AsSecureString
-    try { return [Net.NetworkCredential]::new('', $value).Password }
-    finally { $value.Dispose() }
 }
 
 function Read-WirelessAddress([string]$Prompt) {
@@ -75,32 +62,6 @@ function Assert-ExpectedSigner($Identity) {
     }
 }
 
-function Get-InstalledBuild {
-    if ($Device) {
-        $installed = Read-PhoneIdentity
-        Assert-ExpectedSigner $installed
-        return $installed.Build
-    }
-
-    # Publishing can run offline. Include every online copy of this package.
-    $highest = 0L
-    $rows = & $env:ADB devices
-    Assert-CommandSuccess
-    foreach ($row in $rows) {
-        if ($row -notmatch '^(\S+)\s+device\s*$') { continue }
-        $serial = $Matches[1]
-        $details = & $env:ADB -s $serial shell dumpsys package $package
-        Assert-CommandSuccess
-        foreach ($line in $details) {
-            if ($line -match '^\s*versionCode=(\d+)\b') {
-                $highest = [Math]::Max($highest, [long]$Matches[1])
-            }
-        }
-    }
-    if (!$highest) { Write-Host 'No live installed build found. Using saved build numbers.' }
-    return $highest
-}
-
 function Save-BuildNumber([string]$Path, [string]$Content) {
     $temporary = "$Path.$([guid]::NewGuid()).tmp"
     try {
@@ -119,7 +80,7 @@ function Open-BuildLock {
     try {
         return [IO.File]::Open("$root\build.lock", 'OpenOrCreate', 'Write', 'None')
     } catch [IO.IOException] {
-        throw 'Cannot lock the build directory. Wait for any other deployment or publication to finish and retry.'
+        throw 'Cannot lock the build directory. Wait for any other deployment or build to finish and retry.'
     }
 }
 
@@ -159,21 +120,19 @@ function Get-PublicReleaseBuild {
 }
 
 function Reserve-NextBuild {
-    $installed = if ($Action -eq 'build') { 0L } else { Get-InstalledBuild }
+    $installed = 0L
+    if ($Action -eq 'deploy') {
+        $identity = Read-PhoneIdentity
+        Assert-ExpectedSigner $identity
+        $installed = $identity.Build
+    }
     $source = [IO.File]::ReadAllText($project)
     $pattern = [regex]'<ApplicationVersion>\s*(\d+)\s*</ApplicationVersion>'
     $versions = $pattern.Matches($source)
     if ($versions.Count -ne 1) { throw 'Expected one numeric ApplicationVersion in the mobile project.' }
     $current = [long]$versions[0].Groups[1].Value
-    $published = 0L
-    $latest = "$root\latest.json"
-    if (Test-Path -LiteralPath $latest) {
-        $metadata = Get-Content -LiteralPath $latest -Raw | ConvertFrom-Json
-        if ("$($metadata.build)" -notmatch '^[1-9]\d*$') { throw 'Invalid build in latest.json.' }
-        $published = [long]$metadata.build
-    }
     try {
-        $published = [Math]::Max($published, (Get-PublicReleaseBuild))
+        $published = Get-PublicReleaseBuild
     } catch {
         throw "Cannot verify published GitHub builds. No build number reserved. $($_.Exception.Message)"
     }
@@ -261,41 +220,8 @@ switch ($Action) {
         Write-Host 'Package and signer are compatible. Deploy will automatically select a newer build.'
         return
     }
-    'init' {
-        if (!$Address) { $Address = Read-PrivateSetting 'Private LAN IPv4 address of this PC' }
-        $port = Read-PrivateSetting 'Private HTTPS port'
-        if ($port -notmatch '^\d{1,5}$' -or [int]$port -lt 1 -or [int]$port -gt 65535) { throw 'Invalid HTTPS port.' }
-        "https://${Address}:$port/" | & $dotnet run --project $server -- init
-        Assert-CommandSuccess
-        return
-    }
 }
-if ($Distribution -eq 'Private' -and !(Test-Path -LiteralPath $endpoint)) {
-    throw 'Missing private update configuration. Run mobile.ps1 init first.'
-}
-if ($Action -in 'serve','firewall') {
-    [uri]$origin = $null
-    if (![uri]::TryCreate(([IO.File]::ReadAllText($endpoint).Split('|')[0]), 'Absolute', [ref]$origin)) {
-        throw 'Invalid private update configuration.'
-    }
-    $Address = $origin.Host
-    $adapter = Get-NetIPAddress -IPAddress $Address -ErrorAction SilentlyContinue
-    if ($adapter.PrefixLength -ne 24 -or (Get-NetConnectionProfile -InterfaceIndex $adapter.InterfaceIndex).NetworkCategory -ne 'Private') {
-        throw 'Expected the configured private /24 LAN.'
-    }
-}
-if ($Action -eq 'firewall') {
-    $subnet = ($Address -replace '\.\d+$','.0/24')
-    try {
-        New-NetFirewallRule -DisplayName 'MomentumGroves LAN updates' -Direction Inbound -Action Allow -Profile Private -Protocol TCP -LocalPort $origin.Port -LocalAddress $Address -RemoteAddress $subnet -InterfaceAlias $adapter.InterfaceAlias | Out-Null
-    } catch { throw 'Failed to configure the private update firewall rule.' }
-    return
-}
-if ($Action -eq 'serve') {
-    & $dotnet run -c Release --project $server -- serve
-    Assert-CommandSuccess
-    return
-}
+
 function Invoke-MobileBuild {
     $production = if (Test-Path -LiteralPath $productionSigner) { [IO.File]::ReadAllText($productionSigner).Trim() }
     $configuration = 'Release'
@@ -303,9 +229,6 @@ function Invoke-MobileBuild {
         $trusted = [IO.File]::ReadAllText("$root\signer.txt").Trim()
         if ($trusted -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid installed signer record.' }
         if ($trusted -ne $production) {
-            if ($Action -eq 'publish') {
-                throw 'Production signing differs from the trusted installation. Publication blocked pending migration.'
-            }
             $configuration = 'Debug'
         }
     }
@@ -314,19 +237,19 @@ function Invoke-MobileBuild {
     }
     $next = Reserve-NextBuild
     if ($configuration -eq 'Release') {
-        & "$PSScriptRoot\release-signing.ps1" Build -Distribution $Distribution
+        & "$PSScriptRoot\release-signing.ps1" Build
     } else {
-        & $dotnet build $project -c Debug -p:MobileDistribution=Private -p:AndroidPackageFormats=apk -t:SignAndroidPackage
+        & $dotnet build $project -c Debug -p:AndroidPackageFormats=apk -t:SignAndroidPackage
         Assert-CommandSuccess
     }
-    $apk = "$mobile\bin\$Distribution\$configuration\net10.0-android\$package-Signed.apk"
+    $apk = "$mobile\bin\$configuration\net10.0-android\$package-Signed.apk"
     $candidate = Read-ApkIdentity $apk
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($apk)
     try {
         $reader = [IO.StreamReader]::new($archive.GetEntry('assets/distribution.txt').Open())
         try { $marker = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
-        if ($marker -ne $Distribution) { throw 'Signed APK distribution mismatch.' }
+        if ($marker -cne 'Public') { throw 'Signed APK distribution mismatch.' }
     } finally { $archive.Dispose() }
     if ($configuration -eq 'Release' -and $candidate.Certificate -ne $production) {
         throw 'APK does not match the production certificate.'
@@ -337,31 +260,24 @@ function Invoke-MobileBuild {
         throw 'APK does not match project version.'
     }
     if ($Action -eq 'build') {
-        $output = "MomentumGroves-$Distribution-$next.apk"
-        Copy-Item -LiteralPath $apk -Destination "$mobile\bin\$Distribution\$output" -ErrorAction Stop
-        Write-Host "$Distribution build $next verified. No deployment or publication."
-        Write-Host "Mobile\bin\$Distribution\$output"
+        $output = "MomentumGroves-Public-$next.apk"
+        Copy-Item -LiteralPath $apk -Destination "$mobile\bin\$output" -ErrorAction Stop
+        Write-Host "Release build $next verified. No deployment or publication."
+        Write-Host "Mobile\bin\$output"
         return
     }
-    if ($Action -eq 'deploy') {
-        $installed = Read-PhoneIdentity
-        $installed | Format-List Package,Version,Build
-        if ($installed.Certificate -ne $candidate.Certificate -or $candidate.Build -le $installed.Build) {
-            throw 'Signer mismatch or installed build changed. Inspect the installation before retrying.'
-        }
-        & $env:ADB -s $Device install -r $apk
-        Assert-CommandSuccess
-        $actual = Read-PhoneIdentity
-        if ($actual.Certificate -ne $candidate.Certificate -or $actual.Build -ne $candidate.Build -or $actual.Version -cne $candidate.Version) {
-            throw 'Installation could not be confirmed. Inspect the phone before retrying.'
-        }
-        Write-Host "Confirmed $package version $($actual.Version) build $($actual.Build). Open it from the phone launcher."
-        return
+    $installed = Read-PhoneIdentity
+    $installed | Format-List Package,Version,Build
+    if ($installed.Certificate -ne $candidate.Certificate -or $candidate.Build -le $installed.Build) {
+        throw 'Signer mismatch or installed build changed. Inspect the installation before retrying.'
     }
-    if ($Action -ne 'publish' -or $Distribution -ne 'Private') { throw 'Invalid publication request.' }
-    & $dotnet run --project $server -- publish $apk $candidate.Version $candidate.Build
+    & $env:ADB -s $Device install -r $apk
     Assert-CommandSuccess
-    Write-Host "Published version $($candidate.Version) build $next."
+    $actual = Read-PhoneIdentity
+    if ($actual.Certificate -ne $candidate.Certificate -or $actual.Build -ne $candidate.Build -or $actual.Version -cne $candidate.Version) {
+        throw 'Installation could not be confirmed. Inspect the phone before retrying.'
+    }
+    Write-Host "Confirmed $package version $($actual.Version) build $($actual.Build). Open it from the phone launcher."
 }
 
 $buildLock = Open-BuildLock

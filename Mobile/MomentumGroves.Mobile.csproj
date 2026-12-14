@@ -1,11 +1,4 @@
-<Project>
-    <PropertyGroup>
-        <MobileDistribution Condition="'$(MobileDistribution)' == ''">Public</MobileDistribution>
-        <BaseIntermediateOutputPath>obj\$(MobileDistribution)\</BaseIntermediateOutputPath>
-        <BaseOutputPath>bin\$(MobileDistribution)\</BaseOutputPath>
-        <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
-    </PropertyGroup>
-    <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>net10.0-android</TargetFramework>
         <OutputType>Exe</OutputType>
@@ -17,20 +10,13 @@
         <ApplicationTitle>Momentum Groves</ApplicationTitle>
         <ApplicationId>dk.momentumgroves.privatefood</ApplicationId>
         <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-        <ApplicationVersion>7</ApplicationVersion>
+        <ApplicationVersion>8</ApplicationVersion>
         <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
         <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     </PropertyGroup>
-    <PropertyGroup Condition="'$(MobileDistribution)' == 'Private'">
-        <DefineConstants>$(DefineConstants);PRIVATE_UPDATES</DefineConstants>
-        <UpdateEndpointFile>$(LOCALAPPDATA)\MomentumGrovesUpdates\endpoint.txt</UpdateEndpointFile>
-    </PropertyGroup>
     <ItemGroup>
-        <AndroidAsset Include="Distribution\$(MobileDistribution).txt" LogicalName="distribution.txt" />
+        <AndroidAsset Include="Distribution\Public.txt" LogicalName="distribution.txt" />
         <Compile Remove="tests\**" />
-        <Compile Remove="src\Service\PrivateUpdateSource.cs" Condition="'$(MobileDistribution)' != 'Private'" />
-        <Compile Remove="src\Service\GitHubUpdateSource.cs" Condition="'$(MobileDistribution)' != 'Public'" />
-        <EmbeddedResource Include="$(UpdateEndpointFile)" LogicalName="update.endpoint" Condition="'$(MobileDistribution)' == 'Private'" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
     </ItemGroup>
@@ -41,12 +27,6 @@
         <MauiImage Include="Resources\Images\momentum_groves_logo.png" />
         <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#286E58" BaseSize="128,128" />
     </ItemGroup>
-    <Target Name="ValidateMobileDistribution" BeforeTargets="PrepareForBuild">
-        <Error Condition="'$(MobileDistribution)' != 'Public' and '$(MobileDistribution)' != 'Private'"
-               Text="Choose Public or Private for MobileDistribution." />
-        <Error Condition="'$(MobileDistribution)' == 'Private' and !Exists('$(UpdateEndpointFile)')"
-               Text="Private builds require local update provisioning. Run mobile.ps1 init." />
-    </Target>
     <PropertyGroup Condition="'$(Configuration)' == 'Release'">
         <AndroidPackageFormats>apk</AndroidPackageFormats>
         <AndroidKeyStore>true</AndroidKeyStore>
@@ -76,5 +56,4 @@
     <Target Name="VerifyProductionSignature" AfterTargets="_Sign" Condition="'$(Configuration)' == 'Release'">
         <Exec Command="powershell.exe -NoProfile -File &quot;$(MSBuildProjectDirectory)\..\Automation\MobileUpdates\release-signing.ps1&quot; Verify -Directory &quot;$(MobileSigningDirectory)&quot; -Apk &quot;$(ApkFileSigned)&quot; -JavaHome &quot;$(JavaSdkDirectory)\.&quot; -SignerJar &quot;$(ApkSignerJar)&quot;" />
     </Target>
-    <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 </Project>

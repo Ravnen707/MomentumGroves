@@ -21,7 +21,7 @@ coverage.cobertura.xml
 Thumbs.db
 Desktop.ini
 
-# Private Mobile update provisioning (normally outside the repository)
+# Mobile deployment trust records and legacy credentials (normally outside the repository)
 endpoint.txt
 server.pfx
 signer.txt

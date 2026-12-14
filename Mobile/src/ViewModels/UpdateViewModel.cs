@@ -7,11 +7,46 @@ namespace MomentumGroves.Mobile.ViewModels;
 /// <param name="service">Client that reads the configured feed and downloads the selected APK.</param>
 internal sealed class UpdateViewModel(UpdateService service)
 {
+    private const string RequiredKey = "updates.requiredBuild";
     private const string PendingKey = "updates.requested";
     private const string CheckKey = "updates.checked";
+    private const string SuccessKey = "updates.public.successUtcTicks";
+    private const string FailureKey = "updates.public.failureUtcTicks";
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(5);
     private bool _ready;
     private bool _permission;
     private bool _requested;
+
+    /// <summary>Gets whether a confirmed newer build still prevents normal app navigation.</summary>
+    internal bool Required { get; private set; } = Preferences.Get(RequiredKey, 0) > UpdateService.Installed;
+
+    /// <summary>Checks on the UI lifecycle thread when due, preserving existing update state on network failure.</summary>
+    /// <returns>Completion of the check or an immediate return during cooldown or another operation.</returns>
+    internal Task CheckAutomaticallyAsync()
+    {
+        var now = DateTime.UtcNow.Ticks;
+        if (now - Preferences.Get(SuccessKey, 0L) < CheckInterval.Ticks ||
+            now - Preferences.Get(FailureKey, 0L) < RetryInterval.Ticks)
+        {
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(async () =>
+        {
+            Preferences.Set(CheckKey, DateTime.Now.ToString("g"));
+            Changed?.Invoke();
+            try
+            {
+                await RefreshAsync();
+            }
+            catch (Exception error)
+            {
+                Preferences.Set(FailureKey, DateTime.UtcNow.Ticks);
+                System.Diagnostics.Debug.WriteLine($"Automatic update check failed: {error.GetType().Name}");
+            }
+        });
+    }
 
     /// <summary>Notifies the page when operation state or download progress changes.</summary>
     internal event Action? Changed;
@@ -44,7 +79,7 @@ internal sealed class UpdateViewModel(UpdateService service)
     internal string Installed => $"{AppInfo.VersionString} ({AppInfo.BuildString})";
 
     /// <summary>
-    /// Confirms a requested installation only after a new process sees the expected build.
+    /// Restores the required update message and confirms installation only for the expected build.
     /// </summary>
     /// <returns>Optional startup notice.</returns>
     internal string? Start()
@@ -52,6 +87,12 @@ internal sealed class UpdateViewModel(UpdateService service)
         var pending = Preferences.Get(PendingKey, 0);
         Preferences.Remove(PendingKey);
         UpdateService.Cleanup();
+        if (Required)
+        {
+            Show("Check for updates to retrieve the required download.");
+            return null;
+        }
+
         if (pending == UpdateService.Installed)
         {
             Status = $"Update installed · {Installed}";
@@ -79,23 +120,40 @@ internal sealed class UpdateViewModel(UpdateService service)
     }
 
     /// <summary>
-    /// Checks the latest published build on demand.
+    /// Checks the latest published build on demand regardless of automatic cooldowns.
     /// </summary>
     /// <returns>Completion of the check.</returns>
     internal Task CheckAsync()
     {
         return RunAsync(async () =>
         {
+            Preferences.Set(CheckKey, DateTime.Now.ToString("g"));
             Latest = null;
             _ready = false;
-            Preferences.Set(CheckKey, DateTime.Now.ToString("g"));
             Show("Checking for updates…");
-            Latest = await service.CheckAsync();
-            Show(Latest == null ? "No releases available" :
-                Available ? "Update available" :
-                Latest.Build == UpdateService.Installed ? "Application is up to date" :
-                "Published build is older. Keeping installed version.");
+            await RefreshAsync();
         });
+    }
+
+    /// <summary>Persists the required build until installation or a successful check confirms no newer release.</summary>
+    /// <returns>Completion of the release lookup and status refresh.</returns>
+    private async Task RefreshAsync()
+    {
+        var release = await service.CheckAsync();
+        Required = release?.Build > UpdateService.Installed;
+        Preferences.Set(RequiredKey, Required ? release!.Build : 0);
+        Preferences.Set(SuccessKey, DateTime.UtcNow.Ticks);
+        Preferences.Remove(FailureKey);
+        if (_ready && Latest == release)
+        {
+            return;
+        }
+        _ready = false;
+        Latest = release;
+        Show(Latest == null ? "No releases available" :
+            Available ? "Download and install the update to continue." :
+            Latest.Build == UpdateService.Installed ? "Application is up to date" :
+            "Published build is older. Keeping installed version.");
     }
 
     /// <summary>
@@ -134,7 +192,7 @@ internal sealed class UpdateViewModel(UpdateService service)
             Show("Ready to install");
             if (!await confirm())
             {
-                Show("Installation cancelled. Ready to install.");
+                Show("Installation cancelled. Tap Install to continue.");
                 return;
             }
 
@@ -178,11 +236,7 @@ internal sealed class UpdateViewModel(UpdateService service)
             Status = stage + (error switch
             {
                 HttpRequestException or OperationCanceledException =>
-#if PRIVATE_UPDATES
-                    "Check Wi-Fi, PC, certificate and server.",
-#else
                     "Cannot reach GitHub. Check your connection and retry.",
-#endif
                 InvalidDataException => error.Message,
                 IOException => "Check free space and connection, then retry.",
                 _ => "Check the release and installation permissions, then retry."
