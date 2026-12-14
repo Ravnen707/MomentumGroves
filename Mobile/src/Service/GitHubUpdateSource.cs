@@ -6,8 +6,8 @@ using MomentumGroves.Mobile.DTO;
 
 namespace MomentumGroves.Mobile.Service;
 
-/// <summary>Resolves stable, anonymous GitHub Releases for the Public distribution.</summary>
-internal sealed class GitHubUpdateSource : IUpdateSource
+/// <summary>Resolves stable, anonymous GitHub Releases.</summary>
+internal sealed class GitHubUpdateSource
 {
     private const string Repository = "Ravnen707/MomentumGroves";
     private const string Api = "https://api.github.com/repos/" + Repository;

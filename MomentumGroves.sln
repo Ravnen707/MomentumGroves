@@ -127,8 +127,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MomentumGroves.Browser", "M
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MomentumGroves.Infrastructure.Server", "MomentumGroves.Infrastructure.Server\MomentumGroves.Infrastructure.Server.csproj", "{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MobileUpdates", "Automation\MobileUpdates\MobileUpdates.csproj", "{6B35EFA0-2B6C-451A-A091-69F1E252F677}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -247,18 +245,6 @@ Global
 		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|x64.Build.0 = Release|Any CPU
 		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|x86.ActiveCfg = Release|Any CPU
 		{F7FBBFD3-71EA-4718-BCB6-6F8FE5AD2BCE}.Release|x86.Build.0 = Release|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Debug|x64.Build.0 = Debug|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Debug|x86.Build.0 = Debug|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Release|Any CPU.Build.0 = Release|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Release|x64.ActiveCfg = Release|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Release|x64.Build.0 = Release|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Release|x86.ActiveCfg = Release|Any CPU
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -291,6 +277,5 @@ Global
 		{EC450747-7498-4B7E-91A3-C86E2476B5B0} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
 		{E7717856-C77D-4A55-9AE4-4D5B21B81BEE} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
 		{CA280F67-7329-4922-85BD-636AF68DAE9D} = {D9EDFC57-6B28-4F97-AAFF-A0ABB0AEDE69}
-		{6B35EFA0-2B6C-451A-A091-69F1E252F677} = {F45CE2BE-5538-4675-A43D-AE4D0233AE33}
 	EndGlobalSection
 EndGlobal

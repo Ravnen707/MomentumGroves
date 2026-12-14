@@ -1,5 +1,7 @@
 # Android signing migration
 
+Historical record of the 2026 migration. The two build profiles and LAN updater described below have been retired. For current deployment and migration instructions see [Existing installations](../../Mobile/docs/mobile-updates.md#existing-installations).
+
 ## Physical migration completed on 2026-12-13
 
 The owner separately approved inspection and in-place deployment on Android 15 (API 35). The installed dk.momentumgroves.privatefood 1.0 build 4 matched the archived feed APK byte for byte and verified against the historical certificate. PackageManager screening of 461 installed packages found no other matching current or historical signer identifier or external holder of the AndroidX signature permission. This screen covered only the inspected device.

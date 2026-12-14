@@ -15,7 +15,7 @@ public partial class App : Application
     /// Initializes the application.
     /// </summary>
     /// <param name="homePage">The app home page.</param>
-    /// <param name="services">The app services used for deferred cloud synchronization.</param>
+    /// <param name="services">Services for cloud synchronization and mandatory updates.</param>
     public App(HomePage homePage, IServiceProvider services)
     {
         InitializeComponent();
@@ -24,23 +24,44 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Creates the navigation window and schedules pending cloud replay after launch.
+    /// Restricts navigation to required updates and schedules cloud replay and GitHub checks on launch and resume.
     /// </summary>
     /// <param name="activationState">The platform activation state.</param>
     /// <returns>The application window.</returns>
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        var window = new Window(NutritionLayout.Navigation(_homePage));
+        var updates = _services.GetRequiredService<ViewModels.UpdateViewModel>();
+        var navigation = NutritionLayout.Navigation(_homePage);
+        var window = new Window(navigation);
+        Action enforceUpdate = () =>
+        {
+            if (updates.Required && window.Page == navigation)
+            {
+                window.Page = NutritionLayout.Navigation(_services.GetRequiredService<UpdatesPage>());
+            }
+            else if (!updates.Required && window.Page != navigation)
+            {
+                window.Page = navigation;
+            }
+        };
+        enforceUpdate();
+        updates.Changed += enforceUpdate;
+        window.Destroying += (_, _) => updates.Changed -= enforceUpdate;
         window.Created += (_, _) => StartNutritionSync();
         window.Resumed += (_, _) => StartNutritionSync();
-        var updates = _services.GetRequiredService<ViewModels.UpdateViewModel>();
-        window.Resumed += (_, _) => updates.Resume();
+        window.Resumed += (_, _) =>
+        {
+            updates.Resume();
+            _ = updates.CheckAutomaticallyAsync();
+        };
         window.Activated += async (_, _) =>
         {
             if (!_updatesStarted)
             {
                 _updatesStarted = true;
-                if (updates.Start() is { } notice)
+                var notice = updates.Start();
+                _ = updates.CheckAutomaticallyAsync();
+                if (notice != null)
                 {
                     await _homePage.DisplayAlert("Application Updates", notice, "OK");
                 }

@@ -1,7 +1,6 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Initialize','Build','Verify','Backup','Restore')][string]$Action,
     [string]$Directory = "$env:LOCALAPPDATA\MomentumGrovesSigning",
-    [ValidateSet('Private','Public')][string]$Distribution,
     [string]$Apk, [string]$SignerJar, [string]$BackupPath,
     [string]$JavaHome = $env:JAVA_HOME
 )
@@ -111,10 +110,9 @@ try {
         Copy-SigningKey $store $temp $BackupPath $backupPass
         return
     }
-    if (!$Distribution) { throw 'Choose Private or Public.' }
     $dotnet = "$HOME\.dotnet\dotnet.exe"
     if (!(Test-Path $dotnet)) { $dotnet = 'dotnet' }
-    $options = @('-c','Release',"-p:MobileDistribution=$Distribution",'-p:AndroidPackageFormats=apk',
+    $options = @('-c','Release','-p:AndroidPackageFormats=apk',
         '-t:SignAndroidPackage',"-p:MobileSigningDirectory=$Directory","-p:MobileSigningPasswordFile=$temp")
     & $dotnet build "$PSScriptRoot\..\..\Mobile\MomentumGroves.Mobile.csproj" @options
     if ($LASTEXITCODE) { throw 'Production build failed.' }

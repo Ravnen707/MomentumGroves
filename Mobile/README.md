@@ -2,7 +2,7 @@
 
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
-Public checks [GitHub Releases](docs/mobile-updates.md#public-updates-and-release-contract) from **Settings → Application Updates** without a running PC. Private uses the [local HTTPS feed](docs/mobile-updates.md). Direct builds default to Public. Both Release profiles require [production signing and key backup](docs/mobile-updates.md#production-signing).
+The app checks [GitHub Releases](docs/mobile-updates.md#public-updates-and-release-contract) on launch and resume once 60 minutes have passed since the last successful check. Failed automatic checks delay retries for five minutes. Manual checks are available under **Settings → Application Updates**. When either check detects a newer build, the app requires installation before normal use can continue. Release builds require [production signing and key backup](docs/mobile-updates.md#production-signing).
 
 <details>
 <summary>English</summary>
