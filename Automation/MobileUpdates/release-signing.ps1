@@ -1,8 +1,9 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Initialize','Build','Verify','Backup','Restore')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Initialize','Build','RunnerBuild','Verify','Backup','Restore')][string]$Action,
     [string]$Directory = "$env:LOCALAPPDATA\MomentumGrovesSigning",
     [string]$Apk, [string]$SignerJar, [string]$BackupPath,
-    [string]$JavaHome = $env:JAVA_HOME
+    [string]$JavaHome = $env:JAVA_HOME,
+    [IO.FileStream]$ReservationLock
 )
 $ErrorActionPreference = 'Stop'
 if (!$JavaHome) {
@@ -19,6 +20,17 @@ foreach ($path in $Directory,$BackupPath) {
 $store = Join-Path $Directory 'release.p12'
 $protected = Join-Path $Directory 'password.dpapi'
 $identity = Join-Path $Directory 'release.sha256'
+
+# The standalone Build entry point must reserve exactly once, like menu option B.
+if ($Action -eq 'Build') {
+    if (!$ReservationLock) {
+        & "$PSScriptRoot\mobile.ps1" build -SigningDirectory $Directory -JavaHome $JavaHome
+        return
+    }
+    if (!$ReservationLock.CanWrite -or $ReservationLock.Name -ne "$env:LOCALAPPDATA\MomentumGrovesUpdates\build.lock") {
+        throw 'Expected the active Mobile build lock.'
+    }
+}
 
 function New-SigningDirectory {
     if (Test-Path -LiteralPath $Directory) { throw 'Signing directory exists. Recover the original key instead.' }
@@ -63,6 +75,21 @@ if ($Action -eq 'Verify') {
 $temp = Join-Path $Directory ("session-" + [guid]::NewGuid() + ".pass")
 $backupPass = "$temp.backup"
 try {
+    if ($Action -eq 'RunnerBuild') {
+        if (!$env:RUNNER_TEMP -or $Directory -ne "$env:RUNNER_TEMP\mobile-signing" -or
+            $env:BUILD_NUMBER -notmatch '^[1-9][0-9]{0,9}$' -or
+            $env:DISPLAY_VERSION -notmatch '^[0-9]+(\.[0-9]+){1,3}$' -or
+            $env:ANDROID_CERTIFICATE_SHA256 -notmatch '^[0-9a-f]{64}$' -or
+            [string]::IsNullOrWhiteSpace($env:ANDROID_KEYSTORE_PASSWORD) -or
+            $env:ANDROID_KEYSTORE_PASSWORD -match '[\r\n]') {
+            throw 'Invalid runner signing configuration.'
+        }
+        New-SigningDirectory
+        [IO.File]::WriteAllBytes($store, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64))
+        [IO.File]::WriteAllText($identity, $env:ANDROID_CERTIFICATE_SHA256)
+        $password = ConvertTo-SecureString $env:ANDROID_KEYSTORE_PASSWORD -AsPlainText -Force
+        $env:ANDROID_KEYSTORE_BASE64 = $env:ANDROID_KEYSTORE_PASSWORD = $null
+    }
     if ($Action -in 'Initialize','Restore') {
         if ($Action -eq 'Restore' -and (!$BackupPath -or ![IO.File]::Exists($BackupPath))) {
             throw 'Provide an existing offline backup.'
@@ -73,8 +100,10 @@ try {
         $password = ConvertTo-SecureString ([Convert]::ToBase64String($random)) -AsPlainText -Force
         [IO.File]::WriteAllText($protected, (ConvertFrom-SecureString $password))
     }
-    if (!(Test-Path -LiteralPath $protected)) { throw 'Production signing is not provisioned. See Mobile/docs/mobile-updates.md.' }
-    $password = ConvertTo-SecureString ([IO.File]::ReadAllText($protected))
+    if ($Action -ne 'RunnerBuild') {
+        if (!(Test-Path -LiteralPath $protected)) { throw 'Production signing is not provisioned. See Mobile/docs/mobile-updates.md.' }
+        $password = ConvertTo-SecureString ([IO.File]::ReadAllText($protected))
+    }
     # apksigner consumes one line for the store and another for the private key.
     $credential = [Net.NetworkCredential]::new('', $password)
     [IO.File]::WriteAllLines($temp, [string[]]@($credential.Password, $credential.Password))
@@ -114,6 +143,11 @@ try {
     if (!(Test-Path $dotnet)) { $dotnet = 'dotnet' }
     $options = @('-c','Release','-p:AndroidPackageFormats=apk',
         '-t:SignAndroidPackage',"-p:MobileSigningDirectory=$Directory","-p:MobileSigningPasswordFile=$temp")
+    if ($Action -eq 'RunnerBuild') {
+        $dotnet = 'dotnet'
+        $options += @("-p:ApplicationVersion=$env:BUILD_NUMBER","-p:ApplicationDisplayVersion=$env:DISPLAY_VERSION",
+            "-p:JavaSdkDirectory=$JavaHome","-p:AndroidSdkDirectory=$env:ANDROID_HOME")
+    }
     & $dotnet build "$PSScriptRoot\..\..\Mobile\MomentumGroves.Mobile.csproj" @options
     if ($LASTEXITCODE) { throw 'Production build failed.' }
 } finally {

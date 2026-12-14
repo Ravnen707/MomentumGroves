@@ -1,13 +1,16 @@
 param(
     [Parameter(Mandatory)][ValidateSet('setup','pair','connect','devices','inspect','mirror','deploy','build')]
     [string]$Action,
-    [string]$Device
+    [string]$Device,
+    [string]$SigningDirectory = "$env:LOCALAPPDATA\MomentumGrovesSigning",
+    [string]$JavaHome
 )
 $ErrorActionPreference = 'Stop'
 $root = "$env:LOCALAPPDATA\MomentumGrovesUpdates"
 [IO.Directory]::CreateDirectory($root) | Out-Null
 $localJava = Get-ChildItem "$root\jdk-21*" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($localJava) { $env:JAVA_HOME = $localJava.FullName }
+if ($JavaHome) { $env:JAVA_HOME = $JavaHome }
+elseif ($localJava) { $env:JAVA_HOME = $localJava.FullName }
 $mobile = "$PSScriptRoot\..\..\Mobile"
 $project = "$mobile\MomentumGroves.Mobile.csproj"
 $dotnet = "$HOME\.dotnet\dotnet.exe"
@@ -15,7 +18,7 @@ if (!(Test-Path $dotnet)) { $dotnet = 'dotnet' }
 $env:ADB = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 $tools = "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0"
 $package = 'dk.momentumgroves.privatefood'
-$productionSigner = "$env:LOCALAPPDATA\MomentumGrovesSigning\release.sha256"
+$productionSigner = Join-Path $SigningDirectory 'release.sha256'
 $history = "$root\last-build.txt"
 
 function Assert-CommandSuccess {
@@ -91,33 +94,8 @@ function Get-SavedBuild {
     return [long]$number
 }
 
-function Get-PublicReleaseBuild {
-    # Include older releases and prereleases even when GitHub's "latest" designation changes.
-    $highest = 0L
-    $headers = @{ Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2026-03-10' }
-    for ($page = 1; ; $page++) {
-        $uri = "https://api.github.com/repos/Ravnen707/MomentumGroves/releases?per_page=100&page=$page"
-        $response = Invoke-WebRequest -UseBasicParsing -Uri $uri -Headers $headers -UserAgent 'MomentumGroves-Build' -TimeoutSec 30 -MaximumRedirection 0
-        if ($response.StatusCode -ne 200 -or $response.Content.TrimStart()[0] -ne '[') {
-            throw 'Cannot determine the published Android build number.'
-        }
-        $releases = @($response.Content | ConvertFrom-Json | ForEach-Object { $_ })
-        foreach ($release in $releases) {
-            if ($release.assets -isnot [array]) { throw 'Invalid GitHub release metadata.' }
-            foreach ($asset in $release.assets) {
-                if ($asset.name -isnot [string] -or [string]::IsNullOrWhiteSpace($asset.name)) {
-                    throw 'Missing GitHub release asset name.'
-                }
-                if ($asset.name -notlike '*.apk') { continue }
-                if ($asset.name -cnotmatch '^MomentumGroves-Public-([1-9][0-9]{0,9})\.apk$') {
-                    throw 'Cannot determine the Android build from a published APK name.'
-                }
-                $highest = [Math]::Max($highest, [long]$Matches[1])
-            }
-        }
-        if ($releases.Count -lt 100) { return $highest }
-    }
-}
+. "$PSScriptRoot\build-number.ps1"
+. "$PSScriptRoot\apk-identity.ps1"
 
 function Reserve-NextBuild {
     $installed = 0L
@@ -131,33 +109,12 @@ function Reserve-NextBuild {
     $versions = $pattern.Matches($source)
     if ($versions.Count -ne 1) { throw 'Expected one numeric ApplicationVersion in the mobile project.' }
     $current = [long]$versions[0].Groups[1].Value
-    try {
-        $published = Get-PublicReleaseBuild
-    } catch {
-        throw "Cannot verify published GitHub builds. No build number reserved. $($_.Exception.Message)"
-    }
     $saved = Get-SavedBuild
-    $highest = [Math]::Max([Math]::Max($installed, $published), [Math]::Max($current, $saved))
-    if ($highest -ge 2100000000) { throw 'Android build number limit reached. No build was started.' }
-    $next = $highest + 1
-    Write-Host "Project $current | Installed $installed | Published $published | Saved $saved | Next build $next"
+    $next = New-MobileReservation ([Math]::Max($installed, [Math]::Max($current, $saved)))
+    Write-Host "Project $current | Installed $installed | Saved $saved | Reserved build $next"
     Save-BuildNumber $project ($pattern.Replace($source, "<ApplicationVersion>$next</ApplicationVersion>"))
     Save-BuildNumber $history "$next"
     return $next
-}
-
-function Read-ApkIdentity([string]$Path) {
-    $cert = & "$tools\apksigner.bat" verify --print-certs $Path
-    Assert-CommandSuccess
-    $signers = @($cert | Select-String '^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$')
-    $badging = & "$tools\aapt.exe" dump badging $Path
-    Assert-CommandSuccess
-    if ($signers.Count -ne 1 -or $badging[0] -notmatch "^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'") {
-        throw 'Cannot verify APK identity or single signer.'
-    }
-    $identity = [pscustomobject]@{ Package=$Matches[1]; Build=[long]$Matches[2]; Version=$Matches[3]; Certificate=$signers[0].Matches[0].Groups[1].Value }
-    if ($identity.Package -ne $package) { throw 'Incorrect application ID.' }
-    return $identity
 }
 
 function Read-PhoneIdentity {
@@ -237,20 +194,14 @@ function Invoke-MobileBuild {
     }
     $next = Reserve-NextBuild
     if ($configuration -eq 'Release') {
-        & "$PSScriptRoot\release-signing.ps1" Build
+        & "$PSScriptRoot\release-signing.ps1" Build -Directory $SigningDirectory -ReservationLock $buildLock
     } else {
         & $dotnet build $project -c Debug -p:AndroidPackageFormats=apk -t:SignAndroidPackage
         Assert-CommandSuccess
     }
     $apk = "$mobile\bin\$configuration\net10.0-android\$package-Signed.apk"
     $candidate = Read-ApkIdentity $apk
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $archive = [IO.Compression.ZipFile]::OpenRead($apk)
-    try {
-        $reader = [IO.StreamReader]::new($archive.GetEntry('assets/distribution.txt').Open())
-        try { $marker = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
-        if ($marker -cne 'Public') { throw 'Signed APK distribution mismatch.' }
-    } finally { $archive.Dispose() }
+    Assert-PublicMarker $apk
     if ($configuration -eq 'Release' -and $candidate.Certificate -ne $production) {
         throw 'APK does not match the production certificate.'
     }

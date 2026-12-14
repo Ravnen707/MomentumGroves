@@ -48,9 +48,9 @@ Momentum Groves Mobile
 2. Reconnect over Wi-Fi
 3. Inspect installed app
 4. Mirror phone
-5. Build and deploy in place (automatic build number)
+5. Reserve a GitHub build number and deploy in place
 8. List devices
-B. Build signed Release APK only
+B. Reserve a GitHub build number and build a signed Release APK
 H. Help / User Guide
 Q. Close
 Choose an action:
@@ -93,7 +93,7 @@ Only initial pairing or lost trust requires a code. A changed port normally need
 
 ## 5. Deploy or build
 
-For USB or an Android Studio emulator, skip pairing and use the exact serial from **8**. Choose **3** to inspect an existing installation and **5** to upgrade in place. Choose **B** for a signed APK under Mobile/bin. Both build actions require GitHub access for numbering.
+For USB or an Android Studio emulator, skip pairing and use the exact serial from **8**. Choose **3** to inspect an existing installation and **5** to upgrade in place. Choose **B** for a signed APK under Mobile/bin. Both require authenticated GitHub CLI access to create a permanent `mobile-build-N` tag on remote main before building. Never delete or move it, even after failure. [Reservation details](../../Mobile/docs/mobile-updates.md#mobile-releases).
 
 ## 6. Update on the phone
 
@@ -177,9 +177,9 @@ Momentum Groves Mobile
 2. Reconnect over Wi-Fi
 3. Inspect installed app
 4. Mirror phone
-5. Build and deploy in place (automatic build number)
+5. Reserve a GitHub build number and deploy in place
 8. List devices
-B. Build signed Release APK only
+B. Reserve a GitHub build number and build a signed Release APK
 H. Help / User Guide
 Q. Close
 Choose an action:
@@ -222,7 +222,7 @@ Du skal kun bruge en kode ved første parring, eller hvis parringen er gået tab
 
 ## 5. Installér eller byg
 
-Ved USB eller Android Studio-emulator kan du springe parringen over og bruge serienummeret fra **8**. Kontrollér den eksisterende installation med **3**, og opdatér med **5**. Vælg **B** for at gemme en signeret APK i Mobile/bin. Begge handlinger kræver adgang til GitHub for at vælge buildnummeret.
+Ved USB eller Android Studio-emulator kan du springe parringen over og bruge serienummeret fra **8**. Kontrollér den eksisterende installation med **3**, og opdatér med **5**. Vælg **B** for at gemme en signeret APK i Mobile/bin. Begge kræver, at du er logget ind med GitHub CLI og må oprette et permanent `mobile-build-N`-tag på main på GitHub. Slet eller flyt aldrig tagget, heller ikke ved fejl.
 
 ## 6. Opdatér på telefonen
 
