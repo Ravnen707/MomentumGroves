@@ -1,0 +1,78 @@
+name: Mobile release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Unused Android display version (e.g. 1.1)
+        type: string
+        required: true
+      floor:
+        description: Highest historical build outside GitHub reservations (including installed APKs)
+        type: string
+        required: true
+        default: '8'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'Ravnen707/MomentumGroves' && github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      DISPLAY_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure Android SDK and MAUI
+        run: |
+          dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature
+          if ($LASTEXITCODE) { throw 'SDK selection failed' }
+          dotnet workload install maui-android
+          if ($LASTEXITCODE) { throw 'MAUI installation failed' }
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+          if ($LASTEXITCODE) { throw 'Android SDK installation failed' }
+      - name: Reserve Android build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_FLOOR: ${{ inputs.floor }}
+        run: ./Automation/MobileUpdates/mobile-release.ps1 Reserve
+      - name: Sign Release APK
+        shell: powershell
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_CERTIFICATE_SHA256: ${{ vars.ANDROID_CERTIFICATE_SHA256 }}
+        run: |
+          $directory = "$env:RUNNER_TEMP\mobile-signing"
+          try {
+            ./Automation/MobileUpdates/release-signing.ps1 RunnerBuild -Directory $directory
+          } finally {
+            if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
+          }
+      - name: Ensure signing directory is removed
+        if: always()
+        run: |
+          $directory = "$env:RUNNER_TEMP\mobile-signing"
+          if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
+      - name: Verify APK, validate draft upload and publish latest
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_CERTIFICATE_SHA256: ${{ vars.ANDROID_CERTIFICATE_SHA256 }}
+        run: ./Automation/MobileUpdates/mobile-release.ps1 Publish

@@ -8,9 +8,9 @@ echo 1. Pair, connect and inspect phone
 echo 2. Reconnect over Wi-Fi
 echo 3. Inspect installed app
 echo 4. Mirror phone
-echo 5. Build and deploy in place (automatic build number)
+echo 5. Reserve a GitHub build number and deploy in place
 echo 8. List devices
-echo B. Build signed Release APK only
+echo B. Reserve a GitHub build number and build a signed Release APK
 echo H. Help / User Guide
 echo Q. Close
 choice /c 123458BHQ /n /m "Choose an action: "
