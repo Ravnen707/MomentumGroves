@@ -2,16 +2,6 @@ name: Mobile release
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: Unused Android display version (e.g. 1.1)
-        type: string
-        required: true
-      floor:
-        description: Highest historical build outside GitHub reservations (including installed APKs)
-        type: string
-        required: true
-        default: '8'
 
 permissions:
   contents: write
@@ -26,8 +16,6 @@ jobs:
     environment: production
     runs-on: windows-2025
     timeout-minutes: 60
-    env:
-      DISPLAY_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -47,10 +35,9 @@ jobs:
           if ($LASTEXITCODE) { throw 'MAUI installation failed' }
           & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
           if ($LASTEXITCODE) { throw 'Android SDK installation failed' }
-      - name: Reserve Android build
+      - name: Reserve Mobile version and Android build
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_FLOOR: ${{ inputs.floor }}
         run: ./Automation/MobileUpdates/mobile-release.ps1 Reserve
       - name: Sign Release APK
         shell: powershell

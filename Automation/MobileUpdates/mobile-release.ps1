@@ -3,32 +3,40 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\build-number.ps1"
 . "$PSScriptRoot\apk-identity.ps1"
 
-$version = $env:DISPLAY_VERSION
-if ($version.Length -gt 64 -or $version -notmatch '\A[0-9]+(\.[0-9]+){1,3}\z') {
-    throw 'Expected two to four numeric version components.'
+function Get-NextMobileVersion($History) {
+    $latest = [version]'1.0'
+    foreach ($value in $History.Versions) {
+        $parsed = [version]$value
+        if ($parsed -gt $latest) { $latest = $parsed }
+    }
+    if ($latest.Minor -eq [int]::MaxValue) { throw 'Mobile minor version exhausted.' }
+    return "$($latest.Major).$($latest.Minor + 1)"
 }
-$tag = "v$version"
+
 function Assert-ReleaseTarget {
     if ((Get-MobileMetadata 'git/ref/heads/main').object.sha -cne $env:GITHUB_SHA) {
         throw 'Dispatch again from the current main commit.'
     }
-    $refs = @(Get-MobileMetadata "git/matching-refs/tags/$tag")
-    if ($refs.ref -contains "refs/tags/$tag") { throw 'Version tag already exists.' }
 }
 
 Assert-ReleaseTarget
 if ($Action -eq 'Reserve') {
-    if ($env:BUILD_FLOOR -notmatch '\A[0-9]{1,10}\z') { throw 'Invalid build floor.' }
-    $tags = & gh api --paginate "$api/releases?per_page=100" --jq '.[].tag_name'
-    if ($LASTEXITCODE -or $tags -contains $tag) { throw 'Release lookup failed or version already used.' }
     $project = [xml](Get-Content Mobile/MomentumGroves.Mobile.csproj -Raw)
     $current = $project.SelectSingleNode('/Project/PropertyGroup/ApplicationVersion').InnerText
     if ($current -notmatch '^[1-9][0-9]*$') { throw 'Invalid project build.' }
-    $number = New-MobileReservation ([Math]::Max([long]$current, [long]$env:BUILD_FLOOR))
-    Add-Content -LiteralPath $env:GITHUB_ENV -Value "BUILD_NUMBER=$number"
+    $history = Get-MobileHistory -ForRelease
+    $version = Get-NextMobileVersion $history
+    $number = New-MobileReservation -Floor $current -History $history
+    New-MobileTag "mobile-build-version-$version" $env:GITHUB_SHA
+    Add-Content -LiteralPath $env:GITHUB_ENV -Value @("DISPLAY_VERSION=$version", "BUILD_NUMBER=$number")
     return
 }
 
+$version = $env:DISPLAY_VERSION
+if ($version -notmatch '\A[0-9]+\.[0-9]+\z' -or $env:BUILD_NUMBER -notmatch '\A[1-9][0-9]{0,9}\z') {
+    throw 'Invalid Mobile reservation.'
+}
+$tag = "v$version"
 $number = [long]$env:BUILD_NUMBER
 $tools = "$env:ANDROID_HOME\build-tools\36.0.0"
 $package = 'dk.momentumgroves.privatefood'
@@ -38,8 +46,10 @@ Assert-PublicMarker $apk
 if ($identity.Build -ne $number -or $identity.Version -cne $version -or
     $identity.Certificate -ne $env:ANDROID_CERTIFICATE_SHA256) { throw 'Unexpected production APK.' }
 
-function Assert-Reservation {
-    if ((Get-MobileHighWater -Candidate $number) -ne $number -or
+function Assert-Reservation([long]$DraftId = 0) {
+    $history = Get-MobileHistory -ForRelease -Candidate $number -ReservedVersion $version -DraftId $DraftId
+    if ($history.Build -ne $number -or (Get-NextMobileVersion $history) -cne $version -or
+        (Get-MobileMetadata "git/ref/tags/mobile-build-version-$version").object.sha -cne $env:GITHUB_SHA -or
         (Get-MobileMetadata "git/ref/tags/mobile-build-$number").object.sha -cne $env:GITHUB_SHA) {
         throw 'Stale or missing reservation. Reserve a newer build.'
     }
@@ -65,7 +75,7 @@ if (!$check.draft -or $check.prerelease -or $check.tag_name -cne $tag -or
     $file.digest -cne $digest) { throw 'Draft or uploaded APK failed validation.' }
 
 Assert-ReleaseTarget
-Assert-Reservation
+Assert-Reservation -DraftId $id
 $published = Invoke-RestMethod -Method Patch -Uri "$url/$id" -Headers $headers -ContentType application/json -Body '{"draft":false,"make_latest":"true"}'
 if ($published.draft -or $published.prerelease -or (Get-MobileMetadata 'releases/latest').id -ne $id) {
     throw 'Check release state manually before retrying.'
