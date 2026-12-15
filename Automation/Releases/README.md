@@ -11,13 +11,13 @@ Squash feature PRs into `dev-master` for integration. Promote the repository's o
 | `version:mobile-major` | Major increment for a selected Mobile target |
 | `version:web-major` | Major increment for a selected Web target |
 
-Overlapping targets count once. A major label without its target fails validation, even by itself. **Every request including Web currently fails in full before any reservation or publication.**
+Overlapping targets count once. A major label without its target fails validation for the entire request before any reservation. The workflow holds the existing `mobile-production` concurrency group through both jobs. Shared requests finish Mobile first and require that exact release ID for Web. No Mobile latest means Web stops before reservation. Bootstrap Mobile first or request both.
 
 Each selected application defaults to minor. The shared calculator takes one application's numeric history and baseline per call. From Mobile 1.9 and Web 1.4, shared minor would yield 1.10 and 1.5. Either major label changes only that result to 2.0. Both major labels would yield 2.0 independently. Android build numbers always advance, including across major increments.
 
 ## Mobile recovery
 
-Use **Actions > Production release > Run workflow** on `main` for a new Mobile release. Choose minor or major. Manual dispatch requires the selected commit to remain the current main tip. Automatic runs allow later main commits but reject a merge behind published Mobile history.
+Use **Actions > Production release > Run workflow** on `main` for a new Mobile release. Choose `mobile` and minor or major. Manual dispatch requires the selected commit to remain the current main tip. Automatic runs allow later main commits but reject a merge behind published Mobile history.
 
 Keep the [production environment, signing configuration and reservation rules](../../Mobile/docs/mobile-updates.md#mobile-releases). Never move or remove reservations. Local APK generation and ADB deployment share the existing build-number tags. A local build pointing to the production commit does not claim publication.
 
@@ -25,13 +25,28 @@ The serialized Mobile job uses the permanent `mobile-build-version-M.m` tag at t
 
 After failure or an uncertain publication response, check the release tag, draft and repository latest. If already published, reconcile latest without republishing. If publication failed, leave any draft untouched and start a fresh manual dispatch on current main. Choose minor after a reserved major to stay on that major (for example, failed 2.0 becomes 2.1). Selecting major again requests 3.0.
 
-## Future Web integration
+## Web deployment
 
-Connect a separate Web job to the validated Web increment and pass only Web history to `Get-NextReleaseVersion`. Give Web its own permanent reservations, release tags outside numeric `v` tags and `mobile-build-*`, and application-specific discovery. Keep APKs exclusive to Mobile.
+Label the promotion PR as above or use **Actions > Production release > Run workflow** on current `main`. Choose `web` and minor (default) or major. Dispatch inputs are now `application` and `increment`. Both paths reserve, package, validate and publish automatically. There is no manual upload or version input.
+
+The first production Web version is 1.0 for either choice, following Mobile's first release. Subsequent allocations advance the highest Web version including drafts, prereleases, retained tags and failed reservations. The allocator cross-checks GitHub refs against public Git and creates one permanent lightweight `web-build-version-M.m` ref at the selected SHA without force. An automatic claim or rerun cannot reuse the commit after reservation. A fresh dispatch can recover an unpublished commit. Existing stable releases block another publication at that SHA.
+
+### GitHub configuration
+
+- Under **Settings > Rules > Rulesets > New tag ruleset**, set enforcement to **Active**, include pattern `web-build-version-*`, no exclusions, empty bypass list. Enable **Restrict updates** and **Restrict deletions**. Leave **Restrict creations** off. Protect `web-v*` the same way, allowing Actions to create release tags. No seed tag is needed. Keep Mobile protections unchanged.
+- Keep the public repository, reviewed `main`, production labels and existing `production` environment limited to `main`. Allow Actions to create tags, drafts and assets and update releases with Contents write. Planning uses Contents read. Web needs no signing secrets. Keep Android secrets confined to Mobile signing. Use only these serialized publishers. External edits and tag creation do not share the workflow lock.
+- Windows 2025 and .NET 10 build the unsigned archive. The validator compiles the updater's distribution source directly and checks the final ZIP in temporary storage without starting the app. Packaging uses tracked inputs, an output allowlist and sensitive content checks. Review inputs for embedded credentials and private data before merging. Pattern checks cannot identify every secret.
+
+### Failure and recovery
+
+1. Stop other publications. Retain the run log, SHA, reservation, draft ID, asset size and digest and recorded Mobile identity. Compare the release, tag commit, uploaded asset and anonymous latest with those records. A timeout or cancellation can occur after GitHub accepted a write. Never delete or move a reservation, republish an existing release or complete a failed draft by hand.
+2. If latest changed to this Web release, the workflow attempts to restore the validated prior Mobile ID and fails the run. On interruption, ambiguous state or failed restoration, verify that Mobile APK and PATCH the known Mobile release with `{"make_latest":"true"}`. Confirm anonymous latest again before resuming. GitHub has no transactional latest check across requests. Block deployment if exclusive publication or Mobile compatibility cannot be ensured.
+3. If Web was published correctly, no retry is needed. Otherwise resolve missing history, metadata or protection issues first. For a confirmed unpublished attempt, leave the draft and dispatch **Web only** from current main. A minor after a failed 2.0 reserves 2.1. Do not repeat a successful Mobile release. If Mobile failed first, recover Mobile before dispatching Web.
+4. With separate authorization verify real environment approvals, tag rules, draft digest availability, anonymous release discovery and Mobile latest before and after Web-only and shared publication. Verify standalone startup without .NET, optional update, recovery and restart on Windows and mandatory Public Android updates on a device.
 
 ### Standalone Web release contract
 
-Use the public repository `Ravnen707/MomentumGroves`. Reserve Web versions separately, for example with permanent `web-build-version-M.m` tags. Feed only the Web baseline, Web releases and Web reservations to the shared calculator. Exclude local 0.0, Mobile build numbers, numeric Mobile tags and Mobile reservations. Never reuse a published version. Both components are canonical unsigned decimal integers from 0 to 65534 without padding. Compare major first and then minor, so 1.10 follows 1.9 and 2.0 follows 1.10.
+Use the public repository `Ravnen707/MomentumGroves`. Exclude local 0.0, Mobile build numbers, numeric Mobile tags and Mobile reservations. Never reuse a published version. Both components are canonical unsigned decimal integers from 0 to 65534 without padding. Compare major first and then minor, so 1.10 follows 1.9 and 2.0 follows 1.10.
 
 1. Build the production commit with `Automation/Web/publish.ps1 -Version M.m`. Publish a stable release tagged exactly `web-vM.m`. The display title is informational. Use one asset only, `MomentumGroves-Web-M.m-win-x64.zip` (maximum 512 MiB). No enclosing directory, APK, checksum sidecar or alternate architecture.
 2. Keep the script's self-contained Windows x64 layout and sanitization. Include root `version.json` with string fields `application=Web`, `runtime=win-x64`, `version=M.m`, apphost product version M.m with optional build metadata, and MomentumGroves assembly version M.m.0.0. Include the SDK dependency graph and `distribution.sha256`, UTF-8 lines of uppercase file SHA-256, one space and slash-separated relative path for every other file. Preserve script-generated filenames, runtime DLLs, browser assets, shortcut script and instructions. Regular files only, at most 8192 entries, paths up to 240 characters, up to 1536 MiB expanded.
