@@ -25,7 +25,10 @@ internal static class WindowsHost
 
             var root = Directory.CreateDirectory(Path.Combine(local, "MomentumGroves", "Web")).FullName;
             stage = "locking the profile. Check whether MomentumGroves is already running";
-            using var instance = File.Open(Path.Combine(root, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using var instance = LockProfile(root);
+            var installer = new WebInstaller();
+            stage = "checking update recovery files. Use the original executable location and see Windows.md";
+            installer.CheckStartup(root);
             stage = "loading the profile configuration";
             var launchDirectory = Directory.GetCurrentDirectory();
             Directory.SetCurrentDirectory(AppContext.BaseDirectory);
@@ -39,6 +42,10 @@ internal static class WindowsHost
             stage = "configuring localhost and optional HTTPS synchronization";
             ConfigureListeners(builder);
             builder.Services.AddApplicationServices();
+            builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMinutes(2));
+            builder.Services.AddSingleton(installer);
+            builder.Services.AddSingleton<WebReleaseSource>();
+            builder.Services.AddSingleton<WebUpdateService>();
             var app = builder.Build();
             stage = "initializing the database. Check provider settings and connectivity";
             var problem = PrepareStorage(app, launchDirectory);
@@ -52,15 +59,29 @@ internal static class WindowsHost
             stage = "loading Web assets. Check that the entire ZIP was extracted";
             app.UseApplicationMiddleware();
             app.OpenBrowserOnStartup();
+            var updates = app.Services.GetRequiredService<WebUpdateService>();
+            app.Lifetime.ApplicationStarted.Register(updates.Started);
             stage = "starting the server. Check port 5000, other running instances and any HTTPS certificate settings";
             Console.WriteLine("MomentumGroves Web - press Ctrl+C in this window to stop the server.");
             await app.RunAsync();
+            await updates.CloseAsync();
             return 0;
         }
         catch (Exception exception)
         {
             return Fail($"MomentumGroves failed while {stage} ({exception.GetType().Name}).");
         }
+    }
+
+    /// <summary>
+    /// Serializes instance acquisition with the helper's directory replacement window.
+    /// </summary>
+    /// <param name="root">Private profile shared across installed versions.</param>
+    /// <returns>The profile lock held until the host exits.</returns>
+    private static FileStream LockProfile(string root)
+    {
+        using var gate = WebInstaller.Gate(root);
+        return File.Open(Path.Combine(root, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
     /// <summary>

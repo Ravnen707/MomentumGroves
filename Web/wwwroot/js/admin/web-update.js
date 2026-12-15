@@ -1,0 +1,94 @@
+(() => {
+    'use strict';
+
+    const endpoint = '/Admin/api/web-update';
+    const notice = document.getElementById('web-update-notice');
+    const form = document.getElementById('web-actions');
+    const status = document.getElementById('web-status');
+    const progress = document.getElementById('web-progress');
+    const active = ['checking', 'downloading', 'validating', 'installing'];
+    let latest;
+    let timer;
+    let restarting = false;
+    let retries = 0;
+
+    function display(data) {
+        latest = data.available;
+        if (notice) {
+            notice.hidden = !latest && !data.installation;
+            notice.textContent = latest ? `Web ${latest} available · Open Admin` : data.installation || '';
+            return;
+        }
+
+        document.getElementById('web-version').textContent = data.current;
+        document.getElementById('web-installation').textContent = data.installation || '';
+        status.textContent = data.message;
+        progress.hidden = data.progress == null;
+        progress.value = data.progress || 0;
+        for (const button of form.querySelectorAll('button')) {
+            button.disabled = active.includes(data.state) || data.state === 'disabled';
+            button.hidden = button.value === 'check' ? data.state === 'ready' :
+                button.value === 'download' ? data.state !== 'available' : data.state !== 'ready';
+            if (button.value === 'download') {
+                button.textContent = `Download Web ${latest}`;
+            }
+        }
+    }
+
+    async function refresh() {
+        try {
+            const response = await fetch(endpoint, {cache: 'no-store'});
+            if (!response.ok) {
+                throw new Error();
+            }
+            const data = await response.json();
+            if (restarting && data.state !== 'installing' && data.current !== document.getElementById('web-version').textContent) {
+                location.reload();
+                return;
+            }
+            restarting = data.state === 'installing';
+            display(data);
+            if (active.includes(data.state)) {
+                timer = setTimeout(refresh, 1000);
+            }
+        } catch {
+            if (status) {
+                status.textContent = restarting ? 'Waiting for Web to restart…' : 'Cannot reach Web. Reload to check the update status.';
+                if (restarting && retries++ < 120) {
+                    timer = setTimeout(refresh, 1500);
+                } else if (restarting) {
+                    status.textContent = 'Restart unconfirmed. Check the console and Windows.md before reopening Web.';
+                }
+            }
+        }
+    }
+
+    form?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const command = event.submitter?.value;
+        if (!command || event.submitter.disabled) {
+            return;
+        }
+        clearTimeout(timer);
+        const body = new FormData(form);
+        body.set('command', command);
+        body.set('version', latest || '');
+        form.querySelectorAll('button').forEach(button => button.disabled = true);
+        restarting = command === 'install';
+        try {
+            const response = await fetch(endpoint, {method: 'POST', body});
+            if (!response.ok && response.status !== 409) {
+                status.textContent = 'Request rejected. Reload Admin and try again.';
+                return;
+            }
+        } catch {
+            if (!restarting) {
+                status.textContent = 'Cannot reach Web. Reload Admin to check the status.';
+                return;
+            }
+        }
+        await refresh();
+    });
+
+    refresh();
+})();
