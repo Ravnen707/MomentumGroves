@@ -48,7 +48,9 @@ function Get-WebPlan([string]$Reserved, [long]$DraftId = 0) {
     $refs = @{}
     $reservation = "web-build-version-$Reserved"
     $claimed = $false
-    foreach ($entry in (Get-MobileList 'git/matching-refs/tags/web-')) {
+    $entries = @(Get-MobileList 'git/matching-refs/tags/web-v')
+    $entries += @(Get-MobileList 'git/matching-refs/tags/web-build-version-')
+    foreach ($entry in $entries) {
         if ($entry.object.type -cne 'commit' -or $entry.object.sha -cnotmatch '\A[a-f0-9]{40}\z' -or
             $entry.ref -cnotmatch '\Arefs/tags/(web-(?:build-version-|v)(.+))\z') {
             throw 'Unexpected Web tag or reservation.'
@@ -63,7 +65,7 @@ function Get-WebPlan([string]$Reserved, [long]$DraftId = 0) {
         $versions.Add($value)
     }
     # Cross-check the REST listing against Git's independent, public ref advertisement.
-    $remote = @(git ls-remote --refs "https://github.com/$mobileRepo.git" 'refs/tags/web-*')
+    $remote = @(git ls-remote --refs "https://github.com/$mobileRepo.git" 'refs/tags/web-v*' 'refs/tags/web-build-version-*')
     if ($LASTEXITCODE -or $remote.Count -ne $refs.Count) { throw 'Incomplete Web reservation history.' }
     foreach ($line in $remote) {
         if ($line -cnotmatch '\A([a-f0-9]{40})\trefs/tags/(web-.+)\z' -or $refs[$Matches[2]] -cne $Matches[1]) {
@@ -76,21 +78,25 @@ function Get-WebPlan([string]$Reserved, [long]$DraftId = 0) {
 
     $seen = @{}
     $draftFound = $false
-    $expectedRelease = $null
-    $builds = @{}
-    $highest = 0L
+    $expectedRelease = Get-MobileMetadata 'releases/latest'
+    $mobile = Get-MobileIdentity $expectedRelease
+    $latestBuild = (Get-PublicApk $expectedRelease).Build
+    $latestFound = $false
     $published = 0
     foreach ($release in (Get-MobileList 'releases?per_page=100')) {
         if ([long]$release.id -le 0 -or !$release.tag_name -or $release.draft -isnot [bool] -or
             $release.prerelease -isnot [bool] -or $release.assets -isnot [array]) { throw 'Incomplete release history.' }
         if (!$release.draft) { $published++ }
         $tag = $release.tag_name
-        if ($tag -cmatch '\Av[0-9]+(?:\.[0-9]+){1,3}\z' -and !$release.draft -and !$release.prerelease) {
-            $build = (Get-PublicApk $release).Build
-            $builds.Add($build, $release.id)
-            if ($build -gt $highest) {
-                $highest = $build
-                $expectedRelease = $release
+        if ($release.id -eq $expectedRelease.id) {
+            if ((Get-MobileIdentity $release) -cne $mobile) { throw 'Inconsistent Mobile latest metadata.' }
+            $latestFound = $true
+        } elseif ($tag -cmatch '\Av[0-9]+(?:\.[0-9]+){1,3}\z' -and !$release.draft -and !$release.prerelease) {
+            # Retired assets may be missing. Still reject a stale or ambiguous latest build.
+            foreach ($asset in $release.assets) {
+                if ($asset.name -cmatch '\AMomentumGroves-Public-([1-9][0-9]{0,9})\.apk\z' -and [long]$Matches[1] -ge $latestBuild) {
+                    throw 'Another stable Mobile release advertises the same or a newer build.'
+                }
             }
         }
         if ($tag -notlike 'web-v*') { continue }
@@ -116,8 +122,7 @@ function Get-WebPlan([string]$Reserved, [long]$DraftId = 0) {
         }
     }
     if ($published -ge 9999 -or ($DraftId -and !$draftFound)) { throw 'Unverifiable Web release list.' }
-    if (!$expectedRelease) { throw 'Publish Mobile before Web.' }
-    $mobile = Get-MobileIdentity $expectedRelease
+    if (!$latestFound) { throw 'Mobile latest missing from release history.' }
     if (($env:MOBILE_RELEASE_ID -and $expectedRelease.id.ToString() -cne $env:MOBILE_RELEASE_ID) -or
         ($Reserved -and $mobile -cne $env:MOBILE_IDENTITY)) { throw 'Expected Mobile release unavailable.' }
     $next = if ($versions.Count) { Get-NextReleaseVersion $versions $env:WEB_INCREMENT } else { '1.0' }

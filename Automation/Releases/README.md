@@ -13,6 +13,12 @@ Squash feature PRs into `dev-master` for integration. Promote the repository's o
 
 Overlapping targets count once. A major label without its target fails validation for the entire request before any reservation. The workflow holds the existing `mobile-production` concurrency group through both jobs. Shared requests finish Mobile first and require that exact release ID for Web. No Mobile latest means Web stops before reservation. Bootstrap Mobile first or request both.
 
+On the first promotion that introduces the merge trigger, confirm that **Production release** ran for the resulting merge SHA. Keep main at that SHA until reconciled. If no run started, confirm the updated workflow is available on main and check reservations, drafts and published releases before dispatching missing targets individually, Mobile first.
+
+## Manual dispatch inputs
+
+For GitHub CLI, Ansible or REST, dispatch `mobile-release.yml` at `main`. Set `application` to `mobile` (default) or `web` and `increment` to `minor` or `major`. An omitted or `default` increment uses the legacy `mobile_increment` when supplied, otherwise minor. Leave the legacy field blank for new calls. Only Mobile accepts a nonempty legacy value (`minor` or `major`). Explicit increments must agree. Planning rejects conflicts before either publisher runs.
+
 Each selected application defaults to minor. The shared calculator takes one application's numeric history and baseline per call. From Mobile 1.9 and Web 1.4, shared minor would yield 1.10 and 1.5. Either major label changes only that result to 2.0. Both major labels would yield 2.0 independently. Android build numbers always advance, including across major increments.
 
 ## Mobile recovery
@@ -27,7 +33,9 @@ After failure or an uncertain publication response, check the release tag, draft
 
 ## Web deployment
 
-Label the promotion PR as above or use **Actions > Production release > Run workflow** on current `main`. Choose `web` and minor (default) or major. Dispatch inputs are now `application` and `increment`. Both paths reserve, package, validate and publish automatically. There is no manual upload or version input.
+Label the promotion PR as above or use **Actions > Production release > Run workflow** on current `main`. Choose `web` and minor (default) or major. Both paths reserve, package, validate and publish automatically. There is no manual upload or version input.
+
+Only `web-v*` and `web-build-version-*` participate in Web tag history. Malformed tags in either namespace block allocation. The Mobile gate validates the current latest against release history and both authenticated and anonymous reads. Older releases may lack APKs. Another stable numeric release advertising the same or a higher Public APK build blocks Web until reconciled.
 
 The first production Web version is 1.0 for either choice, following Mobile's first release. Subsequent allocations advance the highest Web version including drafts, prereleases, retained tags and failed reservations. The allocator cross-checks GitHub refs against public Git and creates one permanent lightweight `web-build-version-M.m` ref at the selected SHA without force. An automatic claim or rerun cannot reuse the commit after reservation. A fresh dispatch can recover an unpublished commit. Existing stable releases block another publication at that SHA.
 
@@ -40,7 +48,7 @@ The first production Web version is 1.0 for either choice, following Mobile's fi
 ### Failure and recovery
 
 1. Stop other publications. Retain the run log, SHA, reservation, draft ID, asset size and digest and recorded Mobile identity. Compare the release, tag commit, uploaded asset and anonymous latest with those records. A timeout or cancellation can occur after GitHub accepted a write. Never delete or move a reservation, republish an existing release or complete a failed draft by hand.
-2. If latest changed to this Web release, the workflow attempts to restore the validated prior Mobile ID and fails the run. On interruption, ambiguous state or failed restoration, verify that Mobile APK and PATCH the known Mobile release with `{"make_latest":"true"}`. Confirm anonymous latest again before resuming. GitHub has no transactional latest check across requests. Block deployment if exclusive publication or Mobile compatibility cannot be ensured.
+2. Keep external publishers, tag writers and manual edits paused throughout the run. Changes between draft verification and publication can surface only after publication. If the authenticated recheck identifies this Web release as latest, the workflow attempts to restore the validated prior Mobile ID and fails the run. Cancellation or an API failure can prevent recovery. Reconcile ambiguous state before any write. If restoration is needed, verify the expected Mobile APK and PATCH the known Mobile release with `{"make_latest":"true"}`. Confirm authenticated and anonymous latest again before resuming. GitHub has no transactional latest check across requests. Block deployment if exclusive publication or Mobile compatibility cannot be ensured.
 3. If Web was published correctly, no retry is needed. Otherwise resolve missing history, metadata or protection issues first. For a confirmed unpublished attempt, leave the draft and dispatch **Web only** from current main. A minor after a failed 2.0 reserves 2.1. Do not repeat a successful Mobile release. If Mobile failed first, recover Mobile before dispatching Web.
 4. With separate authorization verify real environment approvals, tag rules, draft digest availability, anonymous release discovery and Mobile latest before and after Web-only and shared publication. Verify standalone startup without .NET, optional update, recovery and restart on Windows and mandatory Public Android updates on a device.
 
