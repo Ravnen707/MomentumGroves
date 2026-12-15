@@ -1,5 +1,7 @@
 # Momentum Groves Mobile
 
+**[Latest Mobile release updates](CURRENT_RELEASE.md)**
+
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
 The app checks [GitHub Releases](docs/mobile-updates.md#public-updates-and-release-contract) on launch and resume once 60 minutes have passed since the last successful check. Failed automatic checks delay retries for five minutes. Manual checks are available under **Settings → Application Updates**. When either check detects a newer build, the app requires installation before normal use can continue. Release builds require [production signing and key backup](docs/mobile-updates.md#production-signing).
