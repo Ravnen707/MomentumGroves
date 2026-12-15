@@ -14,6 +14,7 @@ internal sealed class WebInstaller
     private const uint QueryLimitedInformation = 0x1000;
     private const uint MoveWriteThrough = 0x8;
     private const uint WaitTimeout = 0x102;
+    private static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(30);
     private readonly ProcessStartInfo _start;
     private readonly string _root = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
     private string? _candidateHash;
@@ -158,7 +159,7 @@ internal sealed class WebInstaller
         }
 
         await worker.StandardInput.WriteLineAsync($"{remoteHandle.ToInt64()} {version} {_installedHash} {_candidateHash}");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(HandshakeTimeout);
         while (!File.Exists(Path.Combine(Workspace, "armed")))
         {
             if (worker.HasExited)
@@ -167,6 +168,12 @@ internal sealed class WebInstaller
             }
 
             await Task.Delay(100, timeout.Token);
+        }
+
+        timeout.Token.ThrowIfCancellationRequested();
+        if (worker.HasExited)
+        {
+            throw new IOException();
         }
 
         await worker.StandardInput.WriteLineAsync("commit");
@@ -219,7 +226,14 @@ internal sealed class WebInstaller
             using (Gate(profile))
             {
                 File.Open(Path.Combine(workspace, "armed"), FileMode.CreateNew).Dispose();
-                if (Console.ReadLine() != "commit" || WaitForSingleObject(parent, 180000) != 0 ||
+                // Redirected console reads can block synchronously. Only the worker's main thread can authorize replacement.
+                var commit = Task.Run(Console.ReadLine);
+                if (!commit.Wait(HandshakeTimeout))
+                {
+                    return 1;
+                }
+
+                if (commit.Result != "commit" || WaitForSingleObject(parent, 180000) != 0 ||
                     !GetExitCodeProcess(parent, out var exitCode) || exitCode != 0)
                 {
                     throw new IOException();
