@@ -1,24 +1,68 @@
-name: Mobile release
+name: Production release
 
 on:
+  pull_request:
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
+    inputs:
+      mobile_increment:
+        description: Mobile version increment
+        type: choice
+        options: [minor, major]
+        default: minor
+        required: true
 
 permissions:
-  contents: write
+  contents: read
 
-concurrency:
-  group: mobile-production
-  cancel-in-progress: false
+env:
+  RELEASE_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.pull_request.merge_commit_sha }}
 
 jobs:
-  release:
-    if: github.repository == 'Ravnen707/MomentumGroves' && github.ref == 'refs/heads/main'
+  plan:
+    if: >-
+      github.repository == 'Ravnen707/MomentumGroves' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+        github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' &&
+        github.event.pull_request.head.repo.id == github.event.repository.id &&
+        github.event.pull_request.head.ref == 'dev-master' && github.event.pull_request.merge_commit_sha))
+    runs-on: ubuntu-latest
+    outputs:
+      mobile: ${{ steps.plan.outputs.mobile }}
+      web: ${{ steps.plan.outputs.web }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        shell: pwsh
+        env:
+          MOBILE_INCREMENT: ${{ inputs.mobile_increment }}
+        run: ./Automation/Releases/plan.ps1
+
+  mobile:
+    needs: plan
+    if: needs.plan.outputs.mobile != ''
+    permissions:
+      contents: write
+    concurrency:
+      group: mobile-production
+      cancel-in-progress: false
+      queue: max
+    env:
+      MOBILE_INCREMENT: ${{ needs.plan.outputs.mobile }}
     environment: production
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
