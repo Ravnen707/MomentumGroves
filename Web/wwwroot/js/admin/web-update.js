@@ -42,11 +42,12 @@
                 throw new Error();
             }
             const data = await response.json();
-            if (restarting && data.state !== 'installing' && data.current !== document.getElementById('web-version').textContent) {
+            if (form && restarting && data.state !== 'installing' && data.current !== document.getElementById('web-version').textContent) {
                 location.reload();
                 return;
             }
             restarting = data.state === 'installing';
+            retries = 0;
             display(data);
             if (active.includes(data.state)) {
                 timer = setTimeout(refresh, 1000);
@@ -54,11 +55,11 @@
         } catch {
             if (status) {
                 status.textContent = restarting ? 'Waiting for Web to restart…' : 'Cannot reach Web. Reload to check the update status.';
-                if (restarting && retries++ < 120) {
-                    timer = setTimeout(refresh, 1500);
-                } else if (restarting) {
-                    status.textContent = 'Restart unconfirmed. Check the console and Windows.md before reopening Web.';
-                }
+            }
+            if (restarting && retries++ < 120) {
+                timer = setTimeout(refresh, 1500);
+            } else if (restarting && status) {
+                status.textContent = 'Restart unconfirmed. Check the console and Windows.md before reopening Web.';
             }
         }
     }

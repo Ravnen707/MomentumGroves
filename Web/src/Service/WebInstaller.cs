@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
 using MomentumGroves.Models;
 
 namespace MomentumGroves.Service;
@@ -7,6 +10,10 @@ internal sealed class WebInstaller
 {
     private const string Suffix = ".web-update";
     private const string Worker = "worker";
+    private const uint Synchronize = 0x00100000;
+    private const uint QueryLimitedInformation = 0x1000;
+    private const uint MoveWriteThrough = 0x8;
+    private const uint WaitTimeout = 0x102;
     private readonly ProcessStartInfo _start;
     private readonly string _root = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
     private string? _candidateHash;
@@ -142,7 +149,15 @@ internal sealed class WebInstaller
         }
 
         using var worker = Process.Start(_start) ?? throw new IOException();
-        await worker.StandardInput.WriteLineAsync($"{Environment.ProcessId} {version} {_installedHash} {_candidateHash}");
+        using var host = Process.GetCurrentProcess();
+        if (!DuplicateHandle(host.SafeHandle, host.SafeHandle, worker.SafeHandle, out var remoteHandle,
+                Synchronize | QueryLimitedInformation, false, 0))
+        {
+            worker.StandardInput.Close();
+            throw new IOException();
+        }
+
+        await worker.StandardInput.WriteLineAsync($"{remoteHandle.ToInt64()} {version} {_installedHash} {_candidateHash}");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         while (!File.Exists(Path.Combine(Workspace, "armed")))
         {
@@ -190,10 +205,13 @@ internal sealed class WebInstaller
             CheckLocation(root, profile);
             WebDistribution.CheckParents(helper);
             var fields = Console.ReadLine()!.Split(' ');
-            using var parent = Process.GetProcessById(int.Parse(fields[0]));
+            using var parent = new SafeProcessHandle(new IntPtr(long.Parse(fields[0])), ownsHandle: true);
             var version = Version.Parse(fields[1]);
+            var image = new StringBuilder(32768);
+            var length = image.Capacity;
             if (fields.Length != 4 || version <= RunningVersion() || version.Build != -1 ||
-                !string.Equals(parent.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase))
+                parent.IsInvalid || !QueryFullProcessImageNameW(parent, 0, image, ref length) ||
+                !string.Equals(image.ToString(), executable, StringComparison.OrdinalIgnoreCase) || WaitForSingleObject(parent, 0) != WaitTimeout)
             {
                 return 1;
             }
@@ -201,7 +219,8 @@ internal sealed class WebInstaller
             using (Gate(profile))
             {
                 File.Open(Path.Combine(workspace, "armed"), FileMode.CreateNew).Dispose();
-                if (Console.ReadLine() != "commit" || !parent.WaitForExit(180000) || parent.ExitCode != 0)
+                if (Console.ReadLine() != "commit" || WaitForSingleObject(parent, 180000) != 0 ||
+                    !GetExitCodeProcess(parent, out var exitCode) || exitCode != 0)
                 {
                     throw new IOException();
                 }
@@ -244,6 +263,60 @@ internal sealed class WebInstaller
     }
 
     /// <summary>
+    /// Gives the worker a restricted handle to the exact host process before it can shut down.
+    /// </summary>
+    /// <param name="source">Process owning the original handle.</param>
+    /// <param name="handle">Host process handle to duplicate.</param>
+    /// <param name="target">Newly launched worker.</param>
+    /// <param name="duplicate">Handle value valid only in the worker.</param>
+    /// <param name="access">Wait and limited query rights.</param>
+    /// <param name="inherit">Whether descendants can inherit the duplicate.</param>
+    /// <param name="options">Zero to apply the requested rights.</param>
+    /// <returns>Whether the worker received the handle.</returns>
+    [DllImport("kernel32.dll")]
+    private static extern bool DuplicateHandle(SafeProcessHandle source, SafeProcessHandle handle, SafeProcessHandle target,
+        out IntPtr duplicate, uint access, bool inherit, uint options);
+
+    /// <summary>
+    /// Reads the executable path through the same handle used to confirm host exit.
+    /// </summary>
+    /// <param name="process">Duplicated host handle.</param>
+    /// <param name="flags">Zero for a Windows path.</param>
+    /// <param name="image">Destination for the full executable path.</param>
+    /// <param name="length">Buffer capacity on entry and character count on success.</param>
+    /// <returns>Whether the path was retrieved.</returns>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, StringBuilder image, ref int length);
+
+    /// <summary>
+    /// Checks host liveness or waits for shutdown without resolving a process ID.
+    /// </summary>
+    /// <param name="process">Duplicated host handle.</param>
+    /// <param name="milliseconds">Maximum wait, or zero to poll.</param>
+    /// <returns>Zero on exit, WAIT_TIMEOUT while running, or a failure code.</returns>
+    [DllImport("kernel32.dll")]
+    private static extern uint WaitForSingleObject(SafeProcessHandle process, uint milliseconds);
+
+    /// <summary>
+    /// Reads the terminated host's exit status before replacement.
+    /// </summary>
+    /// <param name="process">Signalled host handle.</param>
+    /// <param name="code">Host exit code on success.</param>
+    /// <returns>Whether Windows supplied the exit code.</returns>
+    [DllImport("kernel32.dll")]
+    private static extern bool GetExitCodeProcess(SafeProcessHandle process, out uint code);
+
+    /// <summary>
+    /// Publishes the flushed transaction record by same-directory rename without replacing an existing record.
+    /// </summary>
+    /// <param name="source">Closed pending receipt.</param>
+    /// <param name="destination">Stable receipt path.</param>
+    /// <param name="flags">Write-through move flag.</param>
+    /// <returns>Whether the rename completed.</returns>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern bool MoveFileExW(string source, string destination, uint flags);
+
+    /// <summary>
     /// Shows a local recovery diagnostic even when the previous host console has closed.
     /// </summary>
     /// <param name="owner">Optional parent window.</param>
@@ -271,6 +344,19 @@ internal sealed class WebInstaller
             throw new InvalidDataException();
         }
 
+        // Publish the complete transaction record before either directory can change names.
+        var pending = Path.Combine(workspace, "pending");
+        using (var receipt = File.Open(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            receipt.Write(Encoding.ASCII.GetBytes($"{version} {RunningVersion()} {oldHash} {newHash}"));
+            receipt.Flush(true);
+        }
+
+        if (!MoveFileExW(pending, Path.Combine(workspace, "installed"), MoveWriteThrough))
+        {
+            throw new IOException();
+        }
+
         Directory.Move(root, previous);
         try
         {
@@ -279,10 +365,6 @@ internal sealed class WebInstaller
             {
                 throw new InvalidDataException();
             }
-
-            using var receipt = File.Open(Path.Combine(workspace, "installed"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            receipt.Write(System.Text.Encoding.ASCII.GetBytes($"{version} {RunningVersion()} {oldHash} {newHash}"));
-            receipt.Flush(true);
         }
         catch
         {
@@ -348,6 +430,7 @@ internal sealed class WebInstaller
             var started = Path.Combine(Workspace, "started");
             var acknowledged = Path.Combine(Workspace, "acknowledged");
             File.Open(started, FileMode.OpenOrCreate).Dispose();
+            var workerReleased = false;
             for (var attempt = 0; attempt < 50; attempt++)
             {
                 if (!File.Exists(acknowledged))
@@ -359,12 +442,18 @@ internal sealed class WebInstaller
                 try
                 {
                     using var access = File.Open(Path.Combine(Helper, WebDistribution.Executable), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    workerReleased = true;
                     break;
                 }
                 catch (IOException)
                 {
                     Thread.Sleep(100);
                 }
+            }
+
+            if (!workerReleased)
+            {
+                return "Web started. Recovery files retained because worker shutdown was not confirmed. See Windows.md.";
             }
 
             Directory.Delete(Previous, true);
