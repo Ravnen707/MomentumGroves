@@ -1,9 +1,8 @@
 name: Production release
 
 on:
-  pull_request:
+  push:
     branches: [main]
-    types: [closed]
   workflow_dispatch:
     inputs:
       application:
@@ -33,17 +32,17 @@ concurrency:
   queue: max
 
 env:
-  RELEASE_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.pull_request.merge_commit_sha }}
+  RELEASE_SHA: ${{ github.sha }}
 
 jobs:
   plan:
     if: >-
       github.repository == 'Ravnen707/MomentumGroves' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'pull_request' && github.event.action == 'closed' &&
-        github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' &&
-        github.event.pull_request.head.repo.id == github.event.repository.id &&
-        github.event.pull_request.head.ref == 'dev-master' && github.event.pull_request.merge_commit_sha))
+       (github.event_name == 'push' && !github.event.deleted && !github.event.forced))
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     outputs:
       mobile: ${{ steps.plan.outputs.mobile }}
@@ -57,6 +56,7 @@ jobs:
       - id: plan
         shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           APPLICATION: ${{ inputs.application }}
           INCREMENT: ${{ inputs.increment }}
           LEGACY_MOBILE_INCREMENT: ${{ inputs.mobile_increment }}
