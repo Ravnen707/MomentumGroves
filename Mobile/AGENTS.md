@@ -18,6 +18,14 @@ Follow the existing .NET MAUI Android architecture. Keep pages focused on presen
 
 Keep JSON serialization, Supabase queries and RPC calls, and Secure Storage details behind their existing boundaries. Maintain dependency injection through `MauiProgram.cs` and use constructor injection where appropriate.
 
+### C# accessibility and inheritance
+
+- Declare top-level application types explicitly as `public`. Omitting the modifier makes them `internal`.
+- Use `public` for members intended for other classes and `private` for implementation details used only within the declaring type.
+- Do not introduce `internal` or `sealed` on application types or members. Use `public class` for ordinary classes.
+- Review existing declarations individually before changing them. Changing `internal` to `public` can expand the accessible API, and removing `sealed` can allow inheritance or further overrides. Check callers, exposed types and intended boundaries. Do not bulk-replace modifiers or change unrelated declarations.
+- Use `static` independently of accessibility when no instance state is needed. Preserve access modifiers required by framework overrides.
+
 ---
 
 ## 2. File and Folder Organization
@@ -720,7 +728,7 @@ This requirement applies to:
 ### Correct — when within the right margin
 
 ```csharp
-public sealed class TrainingPage(ITrainingStore trainingStore, TrainingSyncService syncService) : ContentPage
+public class TrainingPage(ITrainingStore trainingStore, TrainingSyncService syncService) : ContentPage
 {
 }
 ```
@@ -728,7 +736,7 @@ public sealed class TrainingPage(ITrainingStore trainingStore, TrainingSyncServi
 ### Incorrect — when the declaration fits on a single line
 
 ```csharp
-public sealed class TrainingPage(
+public class TrainingPage(
     ITrainingStore trainingStore,
     TrainingSyncService syncService) : ContentPage
 {
