@@ -3,6 +3,9 @@ using MomentumGroves.Data;
 using MomentumGroves.Configuration;
 using Microsoft.AspNetCore.DataProtection;
 
+#if STANDALONE_WEB
+Environment.ExitCode = await WindowsHost.RunAsync();
+#else
 MomentumGroves.Helper.DotEnvLoader.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
 var migrate = args.FirstOrDefault() == "migrate-sqlite";
 var migrateImages = args.FirstOrDefault() == "migrate-training-images";
@@ -33,3 +36,4 @@ app.UseApplicationMiddleware();
 app.OpenBrowserOnStartup();
 
 app.Run();
+#endif

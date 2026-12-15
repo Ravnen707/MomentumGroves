@@ -30,11 +30,18 @@ internal static class ApplicationStartupExtension
         {
             app.Lifetime.ApplicationStarted.Register(() =>
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                try
                 {
-                    FileName = "http://localhost:5000",
-                    UseShellExecute = true
-                });
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "http://localhost:5000",
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    Console.Error.WriteLine("Browser launch failed. Open http://localhost:5000 manually.");
+                }
             });
         }
     }

@@ -1,0 +1,48 @@
+# MomentumGroves Web for Windows x64
+
+## Install for one Windows user
+
+Extract the complete ZIP into a stable directory such as `%LOCALAPPDATA%\Programs\MomentumGroves Web`. Keep the executable, runtime libraries, assets and version.json together. The unsigned console application needs no administrator rights, Rider or separate .NET installation.
+
+**Fresh installation:** Open `MomentumGroves.exe`. No configuration is required. The Windows host creates `momentum.db` and `food_and_recipes.db` with the existing SQLite schemas under `%LOCALAPPDATA%\MomentumGroves\Web\src\Data` before opening the browser. The private profile is `%LOCALAPPDATA%\MomentumGroves\Web`. Keep the entire profile across application replacements.
+
+**FRIDA** stays in a separate local `src\Data\frida.db` for both SQLite and PostgreSQL. Use Admin to check for updates and install the dataset. Installation creates the populated database. Startup never downloads the dataset or creates an empty substitute.
+
+**Existing development data:** Follow the transfer steps below before first launch. Startup checks for Web projects with settings, personal databases or backups near the executable and working directory and in common MomentumGroves checkout locations under the user profile, Desktop, Documents, Documents\GitHub, source\repos and RiderProjects. Detection cannot cover arbitrary checkout locations. A detected checkout blocks automatic creation. Only select `WebStorage=NewSQLite` in the profile `.env` if you intentionally want an independent empty profile.
+
+**Existing profile:** Both personal files are reused together. If one is missing or prior storage remains without the pair, startup stops for recovery. Keep the `sqlite.initialized` and `supabase.configured` markers when present. They prevent accidental recreation or fallback if files or configuration disappear.
+
+## Optional persistent provider configuration
+
+With the host stopped, create or edit the profile's private `.env` file, one setting per line. Restart after changes.
+
+- For PostgreSQL/Supabase set `WebStorage=Supabase` and `ConnectionStrings__Supabase` to your own verified PostgreSQL connection string. Confirm the target and permissions before launch. Normal schema initialization and scheduled local backups apply. Missing or inconsistent settings block startup. Existing SQLite data stays in place.
+- To use an existing local pair after transfer or return from cloud storage, set `WebStorage=ExistingSQLite` and unset the Supabase connection in all configuration sources. Changing providers does not transfer data.
+
+## Transfer only with the data owner's approval
+
+1. Decide which installation will own future writes. Stop all hosts and retain verified consistent backups. No automatic import, merge or two-way synchronization occurs. Never initialize blank databases as a substitute for missing history.
+2. For SQLite copy consistent snapshots of `Web\src\Data\momentum.db` (nutrition, training and settings) and `food_and_recipes.db` (custom library) to `src\Data` beneath the profile. Use SQLite backup tooling if journals or WAL files remain. Keep Frida local in either mode. Preserve `frida.db` and its backups there or reinstall via Admin.
+3. Preserve `Web\Backups` separately before transferring any backups to profile `Backups`. The active Supabase snapshot `momentum-backup.db` refreshes on its existing schedule. Transfer personal pictures from `Web\wwwroot\TrainingImages` to profile `TrainingImages`. Bundled examples ship with Web. Never overwrite existing destinations. Resolve differences offline first.
+4. Review development `Web\.env`, environment variables and .NET User Secrets privately. Re-enter required values in the profile or user environment. Profile dotenv entries override existing environment variables. Production does not load development User Secrets. Preserve route API settings, `MobileDataApi__Enabled`, `TrainingImages__SupabaseUrl`, `TrainingImages__ServerKey` and sync credentials as applicable. Restrict access to this plaintext profile. Keep certificates outside application files.
+5. The desktop listener uses loopback on port 5000. For existing private mobile sync retain `MobileSync__Key`, `MobileSync__Port`, `Kestrel__Endpoints__MobileSync__Url` (HTTPS with the matching port and a specific private LAN IP) and the existing certificate Path and Password under `Kestrel__Endpoints__MobileSync__Certificate`. Use an absolute certificate path. Omit development hosting settings. Keep the same browser profile and localhost origin for browser storage. Sign in again if required.
+
+## Run and stop
+
+Open `MomentumGroves.exe`. The browser opens at http://localhost:5000 after startup. Keep the console open. Press Ctrl+C there and wait for exit before replacing files. Closing a tab leaves the server running. A second launch cannot acquire the profile lock. Reopen the URL for the running instance. Resolve port conflicts by stopping the conflicting host.
+
+For a shortcut run `.\CreateShortcut.ps1` from the extracted directory in PowerShell, or use Explorer's Send to desktop shortcut on the executable. Keep the same full executable path across replacements. Replace only the application directory while stopped.
+
+## Development and publication
+
+Rider and `dotnet run` from Web retain project data, development configuration and migration commands. Retire the old writable copy after transfer. Running it again can diverge from the installed profile. Never point development and installed hosts at different writable copies of the same history.
+
+From the repository root on Windows with Git and .NET 10 SDK (user .dotnet installation or PATH), run the following in PowerShell.
+
+```powershell
+.\Automation\Web\publish.ps1
+```
+
+The script uses working copies of Git-indexed inputs. Include new code and reviewed assets in the index before publishing. It builds in an isolated tree under `artifacts/web/<run>/`. Distribute only `MomentumGroves-Web-0.0-win-x64.zip`. Inspect the ZIP for private content before sharing. The script checks filenames and common credential and path patterns. Review changes to tracked source and images separately.
+
+Local version 0.0 is a development placeholder. Future CD should pass `-Version M.m` from the shared release calculator using only Web history. Local publication never reserves or increments versions. Future update logic should compare numeric components in version.json, retain the stable executable path and leave the profile untouched. Web release orchestration remains disabled.
