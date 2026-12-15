@@ -8,11 +8,21 @@ git merge-base --is-ancestor HEAD refs/remotes/origin/main
 if ($LASTEXITCODE) { throw 'Production commit is outside main.' }
 
 if ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch') {
-    if ($env:RELEASE_SHA -cne $env:GITHUB_SHA -or $env:MOBILE_INCREMENT -cnotin @('minor','major')) {
+    $increment = $env:INCREMENT
+    $legacy = $env:LEGACY_MOBILE_INCREMENT
+    if ($env:RELEASE_SHA -cne $env:GITHUB_SHA -or $env:APPLICATION -cnotin @('mobile','web') -or
+        $increment -cnotin @('default','minor','major')) {
         throw 'Invalid manual release request.'
     }
-    $labels = @('release:mobile')
-    if ($env:MOBILE_INCREMENT -ceq 'major') { $labels += 'version:mobile-major' }
+    if ($legacy) {
+        if ($env:APPLICATION -cne 'mobile' -or $legacy -cnotin @('minor','major') -or
+            ($increment -cne 'default' -and $increment -cne $legacy)) {
+            throw 'Invalid or conflicting legacy Mobile increment.'
+        }
+        $increment = $legacy
+    }
+    $labels = @("release:$env:APPLICATION")
+    if ($increment -ceq 'major') { $labels += "version:$($env:APPLICATION)-major" }
 } else {
     $pr = $event.pull_request
     if ($env:GITHUB_EVENT_NAME -cne 'pull_request' -or $event.action -cne 'closed' -or $pr.merged -ne $true -or
@@ -34,7 +44,6 @@ foreach ($app in 'mobile','web') {
     if ($major -and !$selected) { throw "Major increment requires a $app release target." }
     if ($selected) { $increments[$app] = if ($major) { 'major' } else { 'minor' } }
 }
-if ($increments.ContainsKey('web')) { throw 'Web publication is unavailable. The entire release request was rejected.' }
 foreach ($app in $increments.Keys) {
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "$app=$($increments[$app])"
 }
