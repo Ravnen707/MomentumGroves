@@ -19,7 +19,11 @@ public sealed class FoodService
     {
         _repository = new FridaRepository(Path.Combine(environment.ContentRootPath, "src", "Data", "frida.db"));
         _logger = logger;
+#if STANDALONE_WEB
+        var fiberPath = Path.Combine(AppContext.BaseDirectory, "src", "Data", "frida-fiber.json");
+#else
         var fiberPath = Path.Combine(environment.ContentRootPath, "src", "Data", "frida-fiber.json");
+#endif
         try
         {
             _fiber = File.Exists(fiberPath)

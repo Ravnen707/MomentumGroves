@@ -1,0 +1,211 @@
+using System.Net;
+using MomentumGroves.Helper;
+using MomentumGroves.Service;
+
+namespace MomentumGroves.Configuration;
+
+internal static class WindowsHost
+{
+    private const string DesktopUrl = "http://127.0.0.1:5000";
+
+    /// <summary>
+    /// Holds exclusive access to the Windows profile until the local server finishes shutting down.
+    /// </summary>
+    /// <returns>Zero after orderly shutdown or a nonzero exit code for a startup failure.</returns>
+    internal static async Task<int> RunAsync()
+    {
+        var stage = "opening the local user profile";
+        try
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(local))
+            {
+                return Fail("Windows Local AppData is unavailable.");
+            }
+
+            var root = Directory.CreateDirectory(Path.Combine(local, "MomentumGroves", "Web")).FullName;
+            stage = "locking the profile. Check whether MomentumGroves is already running";
+            using var instance = File.Open(Path.Combine(root, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            stage = "loading the profile configuration";
+            var launchDirectory = Directory.GetCurrentDirectory();
+            Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+            DotEnvLoader.Load(Path.Combine(root, ".env"));
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ContentRootPath = root,
+                WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot"),
+                EnvironmentName = Environments.Production
+            });
+            stage = "configuring localhost and optional HTTPS synchronization";
+            ConfigureListeners(builder);
+            builder.Services.AddApplicationServices();
+            var app = builder.Build();
+            stage = "initializing the database. Check provider settings and connectivity";
+            var problem = PrepareStorage(app, launchDirectory);
+            if (problem is not null)
+            {
+                return Fail($"{problem} See Windows.md before continuing.");
+            }
+
+            app.InitializeApplicationDatabase();
+            Directory.CreateDirectory(Path.Combine(root, "TrainingImages"));
+            stage = "loading Web assets. Check that the entire ZIP was extracted";
+            app.UseApplicationMiddleware();
+            app.OpenBrowserOnStartup();
+            stage = "starting the server. Check port 5000, other running instances and any HTTPS certificate settings";
+            Console.WriteLine("MomentumGroves Web - press Ctrl+C in this window to stop the server.");
+            await app.RunAsync();
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            return Fail($"MomentumGroves failed while {stage} ({exception.GetType().Name}).");
+        }
+    }
+
+    /// <summary>
+    /// Initializes personal databases only for a fresh SQLite profile and prevents implicit provider fallback.
+    /// </summary>
+    /// <param name="app">The production host with the effective provider configuration.</param>
+    /// <param name="launchDirectory">The original working directory to check for development data.</param>
+    /// <returns>A recovery message when startup must stop, otherwise null.</returns>
+    private static string? PrepareStorage(WebApplication app, string launchDirectory)
+    {
+        var root = app.Environment.ContentRootPath;
+        var mode = app.Configuration["WebStorage"];
+        var cloud = !string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("Supabase"));
+        var cloudMarker = Path.Combine(root, "supabase.configured");
+        if (mode == "Supabase" && cloud)
+        {
+            if (!File.Exists(cloudMarker))
+            {
+                File.Open(cloudMarker, FileMode.CreateNew).Dispose();
+            }
+
+            return null;
+        }
+
+        if (cloud || mode is not (null or "NewSQLite" or "ExistingSQLite") || (mode is null && File.Exists(cloudMarker)))
+        {
+            return "Check WebStorage and ConnectionStrings__Supabase. No provider switch was made.";
+        }
+
+        var setup = app.Services.GetRequiredService<DatabaseInitializationService>();
+        var status = setup.GetStatus();
+        var marker = Path.Combine(root, "sqlite.initialized");
+        if (status.RequiresLocalSetup)
+        {
+            string[] directories = [Path.Combine(root, "Backups"), Path.Combine(root, "TrainingImages"), Path.Combine(root, "src", "Data")];
+            if (mode == "ExistingSQLite" || !status.MomentumMissing || !status.FoodsMissing || File.Exists(marker) || File.Exists(cloudMarker) ||
+                directories.Any(path => Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any()))
+            {
+                return "Existing profile detected. Restore the complete SQLite pair or check the provider configuration.";
+            }
+
+            if (mode is null && HasDevelopmentData(launchDirectory))
+            {
+                return "Development data detected. Choose a transfer plan or explicitly select NewSQLite for a separate profile.";
+            }
+
+            setup.InitializeLocalDatabases();
+        }
+
+        if (!File.Exists(marker))
+        {
+            File.Open(marker, FileMode.CreateNew).Dispose();
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Looks for existing Web data near the executable, launch directory and common checkout locations without reading credentials.
+    /// </summary>
+    /// <param name="launchDirectory">The working directory supplied by the launching process.</param>
+    /// <returns>True when a known checkout contains private settings, personal databases or backups.</returns>
+    private static bool HasDevelopmentData(string launchDirectory)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string[] locations =
+        [
+            launchDirectory, AppContext.BaseDirectory, Path.Combine(home, "MomentumGroves"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "MomentumGroves"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MomentumGroves"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GitHub", "MomentumGroves"),
+            Path.Combine(home, "source", "repos", "MomentumGroves"), Path.Combine(home, "RiderProjects", "MomentumGroves")
+        ];
+        foreach (var location in locations)
+        {
+            for (var directory = new DirectoryInfo(location); directory is not null; directory = directory.Parent)
+            {
+                var web = directory.Name.Equals("Web", StringComparison.OrdinalIgnoreCase) ? directory.FullName : Path.Combine(directory.FullName, "Web");
+                if (File.Exists(Path.Combine(web, "MomentumGroves.csproj")) &&
+                    (File.Exists(Path.Combine(web, ".env")) || Directory.Exists(Path.Combine(web, "Backups")) ||
+                     File.Exists(Path.Combine(web, "src", "Data", "momentum.db")) || File.Exists(Path.Combine(web, "src", "Data", "food_and_recipes.db"))))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Pins desktop traffic to loopback and allows only the configured port-filtered mobile HTTPS listener.
+    /// </summary>
+    /// <param name="builder">The host builder containing the user's Kestrel settings.</param>
+    /// <exception cref="InvalidOperationException">An endpoint could bypass the local or mobile access boundary.</exception>
+    private static void ConfigureListeners(WebApplicationBuilder builder)
+    {
+        var configuration = builder.Configuration;
+        configuration["Kestrel:Endpoints:Desktop:Url"] = DesktopUrl;
+        configuration["preferHostingUrls"] = "false";
+        foreach (var endpoint in configuration.GetSection("Kestrel:Endpoints").GetChildren())
+        {
+            if (endpoint.Key.Equals("Desktop", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!endpoint.Key.Equals("MobileSync", StringComparison.OrdinalIgnoreCase) ||
+                !Uri.TryCreate(endpoint["Url"], UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps ||
+                url.Port == 0 || url.Port != configuration.GetValue<int?>("MobileSync:Port") ||
+                !IPAddress.TryParse(url.Host, out var address) || !IsPrivateAddress(address))
+            {
+                throw new InvalidOperationException("Invalid mobile synchronization endpoint.");
+            }
+
+            configuration["Kestrel:Endpoints:MobileSync:Url"] = new UriBuilder(Uri.UriSchemeHttps, address.ToString(), url.Port).Uri.GetLeftPart(UriPartial.Authority);
+        }
+
+        builder.WebHost.ConfigureKestrel(options => options.Configure(configuration.GetSection("Kestrel"), reloadOnChange: false));
+    }
+
+    /// <summary>
+    /// Allows specific private LAN addresses while excluding wildcard and public listeners.
+    /// </summary>
+    /// <param name="address">The literal synchronization interface address.</param>
+    /// <returns>True for a private IPv4 or unique local IPv6 address.</returns>
+    private static bool IsPrivateAddress(IPAddress address)
+    {
+        return address.IsIPv6UniqueLocal || address.GetAddressBytes() is [10, _, _, _] or [172, >= 16 and <= 31, _, _] or [192, 168, _, _];
+    }
+
+    /// <summary>
+    /// Keeps startup diagnostics visible when the executable is opened from Explorer.
+    /// </summary>
+    /// <param name="message">A user-facing diagnostic without configuration values.</param>
+    /// <returns>The process failure code.</returns>
+    private static int Fail(string message)
+    {
+        Console.Error.WriteLine(message);
+        if (!Console.IsInputRedirected)
+        {
+            Console.Error.WriteLine("Press Enter to close.");
+            Console.ReadLine();
+        }
+
+        return 1;
+    }
+}

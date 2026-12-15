@@ -15,6 +15,9 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
 
     private readonly string _directory = Path.Combine(environment.WebRootPath ?? Path.Combine
         (environment.ContentRootPath, "wwwroot"), "TrainingImages");
+#if STANDALONE_WEB
+    private readonly string _uploads = Path.Combine(environment.ContentRootPath, "TrainingImages");
+#endif
 
     public bool UsesCloud => cloud is not null;
 
@@ -76,9 +79,14 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
             return [];
         }
 
-        return Directory.EnumerateFiles(_directory)
+        var files = Directory.EnumerateFiles(_directory);
+#if STANDALONE_WEB
+        files = files.Concat(Directory.EnumerateFiles(_uploads));
+#endif
+        return files
             .Where(path => Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp")
             .Select(path => Describe(Path.GetFileName(path)))
+            .DistinctBy(image => image.Url)
             .OrderBy(image => image.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
@@ -116,13 +124,18 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
             return Describe(filename);
         }
 
-        Directory.CreateDirectory(_directory);
-        var temporaryPath = Path.Combine(_directory, filename + ".tmp");
+#if STANDALONE_WEB
+        var directory = _uploads;
+#else
+        var directory = _directory;
+#endif
+        Directory.CreateDirectory(directory);
+        var temporaryPath = Path.Combine(directory, filename + ".tmp");
         try
         {
             await File.WriteAllBytesAsync(temporaryPath, data, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, Path.Combine(_directory, filename));
+            File.Move(temporaryPath, Path.Combine(directory, filename));
         }
         finally
         {

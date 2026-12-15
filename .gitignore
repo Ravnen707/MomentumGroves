@@ -37,3 +37,5 @@ MomentumGrovesUpdates/
 *.pass.backup
 release.sha256
 MomentumGrovesSigning/
+
+/artifacts/web/

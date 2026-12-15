@@ -3,13 +3,20 @@
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
-      <UserSecretsId>7093571f-ea5e-4374-b707-b23fa560dfeb</UserSecretsId>
-  </PropertyGroup>
+        <UserSecretsId>7093571f-ea5e-4374-b707-b23fa560dfeb</UserSecretsId>
+        <ApplicationIcon>MomentumGroves.ico</ApplicationIcon>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(StandaloneWeb)' == 'true'">
+        <DefineConstants>$(DefineConstants);STANDALONE_WEB</DefineConstants>
+        <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+        <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure.Server\MomentumGroves.Infrastructure.Server.csproj" />
-        <ProjectReference Include="..\MomentumGroves.Browser\MomentumGroves.Browser.csproj" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="..\MomentumGroves.Browser\MomentumGroves.Browser.csproj" ReferenceOutputAssembly="false"
+                          GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSelfContained" />
         <PackageReference Include="ExcelDataReader" Version="3.7.0" />
     </ItemGroup>
     <ItemGroup>
