@@ -1,5 +1,9 @@
 # MomentumGroves
 
+**[Latest Web release updates](CURRENT_RELEASE.md)**
+
+[Standalone Windows publication, installation and data transfer](docs/Windows.md)
+
 <details>
 <summary><strong>English README</strong></summary>
 

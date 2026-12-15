@@ -27,6 +27,22 @@
             <h1>Databases</h1>
             <p>Manage the DTU Frida dataset. Your personal momentum.db is unaffected.</p>
         </header>
+        @if (Context.RequestServices.GetService<MomentumGroves.Service.WebUpdateService>() is { } updates)
+        {
+            <section id="web-update" class="admin-card" aria-labelledby="web-heading">
+                <h2 id="web-heading">MomentumGroves Web <span id="web-version">@updates.Snapshot().Current</span></h2>
+                <p id="web-installation" role="status"></p>
+                <p id="web-status" class="status" role="status"></p>
+                <progress id="web-progress" aria-label="Download progress" max="100" hidden></progress>
+                <form id="web-actions" class="button-row" method="post" action="/Admin/api/web-update">
+                    @Html.AntiForgeryToken()
+                    <button class="button secondary" type="submit" value="check" disabled>Check for updates</button>
+                    <button class="button primary" type="submit" value="download" hidden>Download</button>
+                    <button class="button primary" type="submit" value="install" hidden>Install and restart</button>
+                </form>
+            </section>
+            <script src="~/js/admin/web-update.js" asp-append-version="true" defer></script>
+        }
         <section class="admin-card" aria-labelledby="technical-status-heading">
             <h2 id="technical-status-heading">Technical status</h2>
             <dl id="technical-status" class="technical-status">

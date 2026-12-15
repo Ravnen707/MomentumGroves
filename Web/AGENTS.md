@@ -34,6 +34,14 @@ Every responsibility MUST be placed in its appropriate architectural layer.
 
 Maintain dependency injection and use constructor injection where appropriate.
 
+### C# accessibility and inheritance
+
+- Declare top-level application types explicitly as `public`. Omitting the modifier makes them `internal`.
+- Use `public` for members intended for other classes and `private` for implementation details used only within the declaring type.
+- Do not introduce `internal` or `sealed` on application types or members. Use `public class` for ordinary classes.
+- Review existing declarations individually before changing them. Changing `internal` to `public` can expand the accessible API, and removing `sealed` can allow inheritance or further overrides. Check callers, exposed types and intended boundaries. Do not bulk-replace modifiers or change unrelated declarations.
+- Use `static` independently of accessibility when no instance state is needed. Preserve access modifiers required by framework overrides.
+
 ---
 
 ## 2. File and Folder Organization
@@ -770,6 +778,8 @@ Do not modify Git history, force-push, reset branches or discard existing change
 
 ## 22. Documentation and Comments
 
+Follow the [rolling release policy](../Automation/Releases/README.md#rolling-release-notes) for every major and minor production release. Replace each selected application's `CURRENT_RELEASE.md` with all relevant changes since its own previous production release. Update both files for shared releases and leave unselected applications' notes untouched. Never clear a file without replacement or append release history.
+
 Keep project documentation consistent with the actual implementation.
 
 Update relevant README files and setup documentation when changes affect:
@@ -896,7 +906,7 @@ This requirement applies to:
 ### Correct — when within the right margin
 
 ```csharp
-public sealed class DatabaseInitializationController(DatabaseInitializationService initialization, ILogger<DatabaseInitializationController> logger) : Controller
+public class DatabaseInitializationController(DatabaseInitializationService initialization, ILogger<DatabaseInitializationController> logger) : Controller
 {
 }
 ```
@@ -904,7 +914,7 @@ public sealed class DatabaseInitializationController(DatabaseInitializationServi
 ### Incorrect — when the declaration fits on a single line
 
 ```csharp
-public sealed class DatabaseInitializationController(
+public class DatabaseInitializationController(
     DatabaseInitializationService initialization,
     ILogger<DatabaseInitializationController> logger) : Controller
 {

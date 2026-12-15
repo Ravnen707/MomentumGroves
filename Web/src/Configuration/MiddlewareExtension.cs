@@ -51,6 +51,22 @@ internal static class MiddlewareExtension
 
         var modules = app.Services.GetRequiredService<JavaScriptModuleAssets>();
         app.Use(modules.ServeAsync);
+#if STANDALONE_WEB
+        var uploads = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.Combine(app.Environment.ContentRootPath, "TrainingImages"));
+        app.Lifetime.ApplicationStopped.Register(uploads.Dispose);
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = uploads,
+            RequestPath = "/TrainingImages",
+            ContentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [".jpg"] = "image/jpeg",
+                [".jpeg"] = "image/jpeg",
+                [".png"] = "image/png",
+                [".webp"] = "image/webp"
+            })
+        });
+#endif
         app.UseStaticFiles();
         app.UseRouting();
         app.Use(async (context, next) =>

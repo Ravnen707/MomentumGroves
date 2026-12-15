@@ -1,5 +1,9 @@
 # MomentumGroves
 
+## Latest release updates
+
+**[Web release updates](Web/CURRENT_RELEASE.md)** · **[Mobile release updates](Mobile/CURRENT_RELEASE.md)**
+
 <details>
 <summary>English</summary>
 

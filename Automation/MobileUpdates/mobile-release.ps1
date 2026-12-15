@@ -2,22 +2,9 @@ param([Parameter(Mandatory)][ValidateSet('Reserve','Publish')][string]$Action)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\build-number.ps1"
 . "$PSScriptRoot\apk-identity.ps1"
+. "$PSScriptRoot\..\Releases\version.ps1"
 
-function Get-NextMobileVersion($History) {
-    $latest = [version]'1.0'
-    foreach ($value in $History.Versions) {
-        $parsed = [version]$value
-        if ($parsed -gt $latest) { $latest = $parsed }
-    }
-    if ($latest.Minor -eq [int]::MaxValue) { throw 'Mobile minor version exhausted.' }
-    return "$($latest.Major).$($latest.Minor + 1)"
-}
-
-function Assert-ReleaseTarget {
-    if ((Get-MobileMetadata 'git/ref/heads/main').object.sha -cne $env:GITHUB_SHA) {
-        throw 'Dispatch again from the current main commit.'
-    }
-}
+. "$PSScriptRoot\..\Releases\target.ps1"
 
 Assert-ReleaseTarget
 if ($Action -eq 'Reserve') {
@@ -25,9 +12,10 @@ if ($Action -eq 'Reserve') {
     $current = $project.SelectSingleNode('/Project/PropertyGroup/ApplicationVersion').InnerText
     if ($current -notmatch '^[1-9][0-9]*$') { throw 'Invalid project build.' }
     $history = Get-MobileHistory -ForRelease
-    $version = Get-NextMobileVersion $history
-    $number = New-MobileReservation -Floor $current -History $history
-    New-MobileTag "mobile-build-version-$version" $env:GITHUB_SHA
+    $version = Get-NextReleaseVersion $history.Versions $env:MOBILE_INCREMENT
+    $number = New-MobileReservation -Floor $current -History $history -Sha $env:RELEASE_SHA
+    # The protected display reservation doubles as the merge claim under mobile-production concurrency.
+    New-MobileTag "mobile-build-version-$version" $env:RELEASE_SHA
     Add-Content -LiteralPath $env:GITHUB_ENV -Value @("DISPLAY_VERSION=$version", "BUILD_NUMBER=$number")
     return
 }
@@ -48,9 +36,9 @@ if ($identity.Build -ne $number -or $identity.Version -cne $version -or
 
 function Assert-Reservation([long]$DraftId = 0) {
     $history = Get-MobileHistory -ForRelease -Candidate $number -ReservedVersion $version -DraftId $DraftId
-    if ($history.Build -ne $number -or (Get-NextMobileVersion $history) -cne $version -or
-        (Get-MobileMetadata "git/ref/tags/mobile-build-version-$version").object.sha -cne $env:GITHUB_SHA -or
-        (Get-MobileMetadata "git/ref/tags/mobile-build-$number").object.sha -cne $env:GITHUB_SHA) {
+    if ($history.Build -ne $number -or (Get-NextReleaseVersion $history.Versions $env:MOBILE_INCREMENT) -cne $version -or
+        (Get-MobileMetadata "git/ref/tags/mobile-build-version-$version").object.sha -cne $env:RELEASE_SHA -or
+        (Get-MobileMetadata "git/ref/tags/mobile-build-$number").object.sha -cne $env:RELEASE_SHA) {
         throw 'Stale or missing reservation. Reserve a newer build.'
     }
 }
@@ -60,7 +48,7 @@ $size = (Get-Item -LiteralPath $apk).Length
 $digest = 'sha256:' + (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
 $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
 $url = "https://api.github.com/$api/releases"
-$body = @{ tag_name=$tag; target_commitish=$env:GITHUB_SHA; name="MomentumGroves $tag"; draft=$true; prerelease=$false }
+$body = @{ tag_name=$tag; target_commitish=$env:RELEASE_SHA; name="MomentumGroves $tag"; draft=$true; prerelease=$false }
 $draft = Invoke-RestMethod -Method Post -Uri $url -Headers $headers -ContentType application/json -Body ($body | ConvertTo-Json)
 $id = [long]$draft.id
 if ($id -le 0 -or !$draft.draft -or $draft.tag_name -cne $tag) { throw 'Unexpected release draft.' }
@@ -69,7 +57,7 @@ $asset = Invoke-RestMethod -Method Post -Uri $upload -Headers $headers -InFile $
 $check = Get-MobileMetadata "releases/$id"
 $file = $check.assets[0]
 if (!$check.draft -or $check.prerelease -or $check.tag_name -cne $tag -or
-    $check.target_commitish -cne $env:GITHUB_SHA -or $check.assets.Count -ne 1 -or
+    $check.target_commitish -cne $env:RELEASE_SHA -or $check.assets.Count -ne 1 -or
     $file.id -le 0 -or $file.id -ne $asset.id -or $file.url -cne "$url/assets/$($file.id)" -or
     $file.state -cne 'uploaded' -or $file.name -cne $name -or $file.size -ne $size -or
     $file.digest -cne $digest) { throw 'Draft or uploaded APK failed validation.' }
@@ -81,3 +69,4 @@ if ($published.draft -or $published.prerelease -or (Get-MobileMetadata 'releases
     throw 'Check release state manually before retrying.'
 }
 Write-Host "Published $tag build $number."
+Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "release_id=$id"

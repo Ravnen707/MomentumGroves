@@ -114,6 +114,51 @@ public sealed class AdminController : Controller
         return Ok(await _updates.InstallAsync(request, cancellationToken));
     }
 
+#if STANDALONE_WEB
+    /// <summary>
+    /// Reads the standalone updater status for the desktop browser only.
+    /// </summary>
+    /// <returns>Current status or a local access error.</returns>
+    [HttpGet("api/web-update")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult WebStatus()
+    {
+        if (!IsDesktop())
+        {
+            return NotFound();
+        }
+
+        return Ok(HttpContext.RequestServices.GetRequiredService<WebUpdateService>().Snapshot());
+    }
+
+    /// <summary>
+    /// Submits an antiforgery-protected desktop action against the displayed version.
+    /// </summary>
+    /// <param name="command">Requested operation.</param>
+    /// <param name="version">Version confirmed in Admin.</param>
+    /// <returns>Accepted or conflicting operation status.</returns>
+    [ValidateAntiForgeryToken]
+    [HttpPost("api/web-update")]
+    public IActionResult WebAction([FromForm] string command, [FromForm] string? version)
+    {
+        if (!IsDesktop() || Request.Headers.Origin != "http://" + Request.Host.Value)
+        {
+            return NotFound();
+        }
+
+        return HttpContext.RequestServices.GetRequiredService<WebUpdateService>().Start(command, version) ? Accepted() : Conflict();
+    }
+
+    /// <summary>
+    /// Limits updates to the fixed desktop origin and rejects rebound host names.
+    /// </summary>
+    /// <returns>Whether the request arrived over the local desktop listener.</returns>
+    private bool IsDesktop()
+    {
+        return IsLocalRequest() && HttpContext.Connection.LocalPort == 5000 && Request.Host.Value is "localhost:5000" or "127.0.0.1:5000";
+    }
+#endif
+
     /// <summary>
     /// Determines whether the request originates from a loopback address.
     /// </summary>

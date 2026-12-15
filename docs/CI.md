@@ -1,0 +1,52 @@
+# Pull request validation
+
+[CI](../.github/workflows/ci.yml) validates PRs into `dev-master` and `main` when opened, reopened, synchronized or retargeted. New validations cancel older runs for that PR. Metadata-only edits create a separate run with all jobs skipped and a distinct aggregate name, preserving active validation and the required check. Manual dispatch validates the selected ref independently. No push, tag, label or path triggers. Open a draft PR for early feature feedback.
+
+Two GitHub-hosted jobs run in parallel with read-only repository access, no persisted checkout credentials, environments or secret inputs. Review workflow changes before approving fork runs. Never use a personal runner or supply production configuration.
+
+- **Web and tests** uses Ubuntu 24.04, .NET 10, Node 24 and PowerShell 7. Debug and Release builds include Core, Browser, Infrastructure and Infrastructure.Server. Debug tests run once each in order, portable Mobile NUnit, Web NUnit, .NET Playwright and TypeScript Playwright. Both Playwright installers use the shared Chromium cache. The existing Testing hosts use ephemeral loopback ports, temporary SQLite data and empty Supabase settings. TypeScript requires the Debug Web binary. No k6 or device tests run.
+- **Android Debug** uses Windows Server 2025, .NET 10, MAUI Android, Temurin 21, Android platform 36 and build tools 36.0.0. Debug requires no production key. Release signing stays exclusively in the existing release process.
+
+Both runners select the latest installed .NET 10 feature band. Builds restore NuGet dependencies automatically. An additional Web Release build compiles standalone production code. CI never publishes, reserves versions or invokes CD. The existing label-controlled release workflow remains independent after a production merge.
+
+## Reading a run
+
+Open the failing step for build, installation or test diagnostics. Reporting and upload start only after successful preparation. After a test failure, later suites can still run and reporting summarizes available results, marking missing coverage unavailable. The original failure remains blocking. Missing results, missing coverage attachments or reporting errors also fail an otherwise successful run.
+
+The job summary and seven-day `ci-summary` artifact contain suite totals and merged line and branch counts. Missing results identify suites that could not report. Only fixed labels and numeric metrics are exported. Raw TRX, JUnit, Cobertura, source HTML, configuration, databases, screenshots and traces stay off the artifact. Early failures or cancellation can leave partial or absent reports.
+
+Coverlet collects the two Web .NET runs. The existing ReportGenerator script imports those files once. There is no percentage threshold. Zero hits with a positive denominator means uncovered. Missing instrumentation means unmeasured, including browser WebAssembly and execution outside the instrumented hosts. TypeScript contributes no .NET coverage. **Android application coverage is unmeasured.** Portable NUnit links Mobile sources without instrumenting the Android assembly.
+
+## Ruleset rollout
+
+1. Before enabling enforcement, verify actual PR runs on both targets, including the hosted SDK installs, Linux paths, isolated Chromium hosts, all four suite totals and sanitized artifact. Verify build/test failures, skipped dependencies and cancellation cannot produce a green gate. Confirm a superseding run replaces the cancelled result.
+2. In Settings → Rules → Rulesets, target each permanent branch by exact name. Require a pull request and require status checks to pass. Select the observed **CI / Required** job from GitHub Actions on both branches. The workflow name is also CI. Verify the exact check context in the picker before activation. Only this aggregate is required. It always evaluates both job results and accepts only two successes.
+3. Keep squash merges into `dev-master` and regular merge commits from `dev-master` into `main`. Retain existing release protections and labels. CI does not enforce source branch or choose a release. No merge queue trigger is configured.
+
+## Local equivalents
+
+Use a clean disposable checkout without credentials, personal data or environment files. From the repository root with .NET 10 selected, run these PowerShell commands for compilation only.
+
+```powershell
+dotnet build Web/MomentumGroves.csproj -c Debug
+dotnet build Web/MomentumGroves.csproj -c Release
+dotnet build Web/MomentumGroves.csproj -c Release -p:StandaloneWeb=true
+dotnet build Web/tests/MomentumGroves.UnitTests -c Debug
+dotnet build Web/tests/MomentumGroves.PlaywrightTests -c Debug
+dotnet build Mobile/tests/MomentumGroves.Mobile.Tests -c Debug
+dotnet workload install maui-android
+& "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
+dotnet build Mobile/MomentumGroves.Mobile.csproj -c Debug "-p:JavaSdkDirectory=$env:JAVA_HOME" "-p:AndroidSdkDirectory=$env:ANDROID_HOME"
+```
+
+Only with explicit local test permission, use the following after compilation. The coverage command runs both Web .NET suites itself. Do not run them separately. CI uses import mode instead to retain test counts.
+
+```powershell
+$ts = 'Web/tests/MomentumGroves.PlaywrightTypescriptTests'
+npm ci --prefix $ts
+pwsh -File Web/tests/MomentumGroves.PlaywrightTests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
+npm exec --prefix $ts -- playwright install chromium
+dotnet test Mobile/tests/MomentumGroves.Mobile.Tests --no-build -c Debug
+./docs/Reports/Coverage/GenerateCoverageReport.ps1 -Collect -NoOpen
+npm test --prefix $ts -- --forbid-only
+```

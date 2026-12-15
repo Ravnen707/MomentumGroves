@@ -1,24 +1,84 @@
-name: Mobile release
+name: Production release
 
 on:
+  pull_request:
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
+    inputs:
+      application:
+        description: Release application
+        type: choice
+        options: [mobile, web]
+        default: mobile
+        required: false
+      increment:
+        description: Version increment (default uses minor unless supplied by a legacy caller)
+        type: choice
+        options: [default, minor, major]
+        default: default
+        required: false
+      mobile_increment:
+        description: Legacy Mobile increment (leave blank for new dispatches)
+        type: string
+        required: false
 
 permissions:
-  contents: write
+  contents: read
 
+# Hold the same lock across both jobs, including the handoff after Mobile.
 concurrency:
   group: mobile-production
   cancel-in-progress: false
+  queue: max
+
+env:
+  RELEASE_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.pull_request.merge_commit_sha }}
 
 jobs:
-  release:
-    if: github.repository == 'Ravnen707/MomentumGroves' && github.ref == 'refs/heads/main'
+  plan:
+    if: >-
+      github.repository == 'Ravnen707/MomentumGroves' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+        github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' &&
+        github.event.pull_request.head.repo.id == github.event.repository.id &&
+        github.event.pull_request.head.ref == 'dev-master' && github.event.pull_request.merge_commit_sha))
+    runs-on: ubuntu-latest
+    outputs:
+      mobile: ${{ steps.plan.outputs.mobile }}
+      web: ${{ steps.plan.outputs.web }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        shell: pwsh
+        env:
+          APPLICATION: ${{ inputs.application }}
+          INCREMENT: ${{ inputs.increment }}
+          LEGACY_MOBILE_INCREMENT: ${{ inputs.mobile_increment }}
+        run: ./Automation/Releases/plan.ps1
+
+  mobile:
+    needs: plan
+    if: needs.plan.outputs.mobile != ''
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.publish.outputs.release_id }}
+    env:
+      MOBILE_INCREMENT: ${{ needs.plan.outputs.mobile }}
     environment: production
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
@@ -58,8 +118,48 @@ jobs:
           $directory = "$env:RUNNER_TEMP\mobile-signing"
           if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
       - name: Verify APK, validate draft upload and publish latest
+        id: publish
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
           ANDROID_CERTIFICATE_SHA256: ${{ vars.ANDROID_CERTIFICATE_SHA256 }}
         run: ./Automation/MobileUpdates/mobile-release.ps1 Publish
+
+  web:
+    needs: [plan, mobile]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web != '' &&
+      ((needs.plan.outputs.mobile == '' && needs.mobile.result == 'skipped') ||
+       (needs.mobile.result == 'success' && needs.mobile.outputs.release_id != ''))
+    environment: production
+    permissions:
+      contents: write
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      WEB_INCREMENT: ${{ needs.plan.outputs.web }}
+      MOBILE_RELEASE_ID: ${{ needs.mobile.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Check Mobile latest and reserve Web version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./Automation/Web/web-release.ps1 Reserve
+      - name: Package and validate with the Web updater's distribution checks
+        run: |
+          $zip = ./Automation/Web/publish.ps1 -Version $env:WEB_VERSION | Select-Object -Last 1
+          $hash = dotnet run --project Automation/Web/ValidateDistribution -c Release -- "$zip" "$env:WEB_VERSION" | Select-Object -Last 1
+          if ($LASTEXITCODE -or $hash -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Invalid Web distribution.' }
+          Add-Content $env:GITHUB_ENV "WEB_DIGEST=sha256:$hash"
+          Add-Content $env:GITHUB_ENV "WEB_ZIP=$zip"
+      - name: Verify draft, publish Web and confirm Mobile latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./Automation/Web/web-release.ps1 Publish
