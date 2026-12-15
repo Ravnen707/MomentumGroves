@@ -1,4 +1,9 @@
 @{ ViewData["Title"] = "Dashboard"; }
+@if (Context.RequestServices.GetService<MomentumGroves.Service.WebUpdateService>() is not null)
+{
+  <a id="web-update-notice" class="btn" href="/Admin#web-update" hidden></a>
+  <script src="~/js/admin/web-update.js" asp-append-version="true" defer></script>
+}
 <div class="heading">
   <div><p class="eyebrow">DASHBOARD</p>
     <h1>Your daily overview</h1>

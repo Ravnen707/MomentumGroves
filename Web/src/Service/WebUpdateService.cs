@@ -1,0 +1,276 @@
+using System.Net;
+using MomentumGroves.Models;
+
+namespace MomentumGroves.Service;
+
+internal sealed class WebUpdateService
+{
+    private readonly WebReleaseSource _source;
+    private readonly WebInstaller _installer;
+    private readonly IHostApplicationLifetime _lifetime;
+    private readonly string _profile;
+    private readonly Version _current = WebInstaller.RunningVersion();
+    private readonly object _sync = new();
+    private WebRelease? _release;
+    private WebUpdateStatus _status;
+    private DateTimeOffset _nextManual;
+    private bool _busy;
+    private Task _operation = Task.CompletedTask;
+
+    /// <summary>
+    /// Connects the anonymous feed and installer to the standalone process lifetime.
+    /// </summary>
+    /// <param name="source">GitHub feed and download client.</param>
+    /// <param name="installer">Installer initialized before loading dotenv.</param>
+    /// <param name="lifetime">Graceful shutdown coordinator.</param>
+    /// <param name="environment">Standalone profile location.</param>
+    public WebUpdateService(WebReleaseSource source, WebInstaller installer, IHostApplicationLifetime lifetime, IWebHostEnvironment environment)
+    {
+        _source = source;
+        _installer = installer;
+        _lifetime = lifetime;
+        _profile = environment.ContentRootPath;
+        _status = new WebUpdateStatus(_current.ToString(), "idle", "No check yet.");
+    }
+
+    /// <summary>
+    /// Reports an immutable snapshot without starting any network operation.
+    /// </summary>
+    /// <returns>Current version, action state and progress.</returns>
+    internal WebUpdateStatus Snapshot()
+    {
+        lock (_sync)
+        {
+            return _status;
+        }
+    }
+
+    /// <summary>
+    /// Confirms startup and schedules at most one automatic check per rolling day across restarts.
+    /// </summary>
+    internal void Started()
+    {
+        lock (_sync)
+        {
+            if (_current == new Version(0, 0))
+            {
+                Set("disabled", "Local development build. Web updates are disabled.");
+                return;
+            }
+
+            _status = _status with { Installation = _installer.Finish() };
+            try
+            {
+                var stamp = Path.Combine(_profile, "web-update-check");
+                if (File.Exists(stamp) && DateTime.UtcNow - File.GetLastWriteTimeUtc(stamp) < TimeSpan.FromDays(1))
+                {
+                    var cached = File.ReadAllText(stamp);
+                    if (Version.TryParse(cached, out var version) && version.Build == -1 && version > _current)
+                    {
+                        _status = _status with { Message = "Previously found an update. Check again to confirm.", Available = version.ToString() };
+                    }
+                    else
+                    {
+                        Set("idle", "Automatic check deferred. Check manually for current availability.");
+                    }
+
+                    return;
+                }
+
+                Start("check", null);
+            }
+            catch (Exception)
+            {
+                Set("idle", "Automatic check unavailable. Try a manual check.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Serializes approved actions and rejects stale confirmations from other tabs.
+    /// </summary>
+    /// <param name="action">Check, download or install command.</param>
+    /// <param name="version">Version explicitly shown to the approving user.</param>
+    /// <returns>Whether the action was accepted.</returns>
+    internal bool Start(string action, string? version)
+    {
+        lock (_sync)
+        {
+            if (_busy || _status.State == "disabled" || _lifetime.ApplicationStopping.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            if (action == "check" && _status.State != "ready")
+            {
+                if (DateTimeOffset.UtcNow < _nextManual)
+                {
+                    _status = _status with { Message = "Please wait a minute before checking GitHub again." };
+                    return false;
+                }
+
+                _nextManual = DateTimeOffset.UtcNow.AddMinutes(1);
+                Set("checking", "Checking GitHub Releases…");
+            }
+            else if (action == "download" && _status.State == "available" && _release?.Version.ToString() == version)
+            {
+                Set("downloading", "Preparing a separate download folder…", 0);
+            }
+            else if (action == "install" && _status.State == "ready" && _release?.Version.ToString() == version)
+            {
+                if (!FridaUpdateService.InstallLock.Wait(0))
+                {
+                    Set("ready", "Wait for the Frida installation to finish before restarting.");
+                    return false;
+                }
+
+                Set("installing", "Verifying files before shutdown and automatic restart…");
+            }
+            else
+            {
+                return false;
+            }
+
+            _busy = true;
+            _operation = Task.Run(() => ExecuteAsync(action));
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Drains cancelled work and removes unapproved staging files on ordinary application exit.
+    /// </summary>
+    /// <returns>A task completed once the host has relinquished staging.</returns>
+    internal async Task CloseAsync()
+    {
+        Task operation;
+        lock (_sync)
+        {
+            operation = _operation;
+        }
+
+        await operation;
+        try
+        {
+            _installer.Discard();
+        }
+        catch (Exception)
+        {
+            Console.Error.WriteLine("Web update staging cleanup incomplete. See Windows.md.");
+        }
+    }
+
+    /// <summary>
+    /// Executes one operation and maps failures to safe, actionable messages without leaking request URLs.
+    /// </summary>
+    /// <param name="action">Previously accepted operation.</param>
+    /// <returns>A task completed after status publication or graceful shutdown request.</returns>
+    private async Task ExecuteAsync(string action)
+    {
+        var handingOff = false;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.ApplicationStopping);
+            if (action == "check")
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(45));
+                var stamp = Path.Combine(_profile, "web-update-check");
+                SaveCheck(stamp, "");
+                _release = await _source.LatestAsync(timeout.Token);
+                SaveCheck(stamp, _release?.Version.ToString() ?? "");
+                if (_release is not null && _release.Version > _current)
+                {
+                    Set("available", $"Web {_release.Version} is available.");
+                }
+                else
+                {
+                    Set("current", "Web is up to date.");
+                }
+            }
+            else if (action == "download")
+            {
+                timeout.CancelAfter(TimeSpan.FromMinutes(15));
+                await using var file = _installer.Begin(_profile);
+                await _source.DownloadAsync(_release!, file, percent => Set("downloading", $"Downloading… {percent}%", percent), timeout.Token);
+                Set("validating", "Validating archive, application version and files…");
+                WebDistribution.Extract(file, _installer.Candidate);
+                _installer.Validate(_release!);
+                Set("ready", $"Web {_release!.Version} is ready. Save work in every tab before installing.");
+            }
+            else
+            {
+                await _installer.HandOffAsync(_release!.Version);
+                handingOff = true;
+                _lifetime.StopApplication();
+            }
+        }
+        catch (Exception error)
+        {
+            var reason = error switch
+            {
+                HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } =>
+                    "GitHub denied access or reached its request limit. Try later.",
+                HttpRequestException or OperationCanceledException => "Connection or timeout error. Try later.",
+                InvalidDataException => "Release or application files failed validation.",
+                IOException or UnauthorizedAccessException => "Check free space, permissions, locked files and the .web-update folder.",
+                _ => "Invalid metadata or unexpected failure. See Windows.md."
+            };
+            var operation = action == "check" ? "Update check unavailable" : action == "install" ? "Installation failed" : "Download failed";
+            Set("idle", $"{operation}. {reason}");
+            try
+            {
+                _installer.Discard();
+            }
+            catch (Exception)
+            {
+                Set("idle", $"{operation}. Staging cleanup failed. See Windows.md.");
+            }
+        }
+        finally
+        {
+            if (!handingOff)
+            {
+                if (action == "install")
+                {
+                    FridaUpdateService.InstallLock.Release();
+                }
+
+                lock (_sync)
+                {
+                    _busy = false;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Atomically records the check attempt without writing through an existing filesystem link.
+    /// </summary>
+    /// <param name="stamp">Dedicated profile timestamp file.</param>
+    /// <param name="version">Optional display hint, never a download source.</param>
+    private static void SaveCheck(string stamp, string version)
+    {
+        var temporary = stamp + "." + Guid.NewGuid().ToString("N");
+        using (var stream = File.Open(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(System.Text.Encoding.ASCII.GetBytes(version));
+        }
+
+        File.Move(temporary, stamp, true);
+    }
+
+    /// <summary>
+    /// Publishes consistent progress and clears stale offers on unsuccessful checks.
+    /// </summary>
+    /// <param name="state">Action state understood by Admin.</param>
+    /// <param name="message">Safe status text.</param>
+    /// <param name="progress">Optional download percentage.</param>
+    private void Set(string state, string message, int? progress = null)
+    {
+        lock (_sync)
+        {
+            var available = state is "available" or "downloading" or "validating" or "ready" or "installing" ? _release?.Version.ToString() : null;
+            _status = new WebUpdateStatus(_current.ToString(), state, message, available, progress, _status.Installation);
+        }
+    }
+}

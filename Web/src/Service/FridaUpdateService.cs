@@ -16,7 +16,7 @@ public sealed class FridaUpdateService
     private readonly string _databasePath;
     private readonly ILogger<FridaUpdateService> _logger;
     private readonly FridaRepository _repository;
-    private static readonly SemaphoreSlim InstallLock = new(1, 1);
+    internal static readonly SemaphoreSlim InstallLock = new(1, 1);
 
     /// <summary>
     /// Initializes the service that checks for and installs verified Frida releases.

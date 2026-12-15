@@ -42,14 +42,14 @@ Copy-Item "$PSScriptRoot/CreateShortcut.ps1","$root/Web/docs/Windows.md" -Destin
 
 $required = 'MomentumGroves.exe','MomentumGroves.dll','coreclr.dll','hostfxr.dll','hostpolicy.dll','e_sqlite3.dll',
     'Microsoft.AspNetCore.Mvc.Razor.dll','MomentumGroves.staticwebassets.endpoints.json','src/Data/frida-fiber.json',
-    'wwwroot/js/app.js','wwwroot/nutrition-runtime/_framework/dotnet.js'
+    'wwwroot/js/app.js','wwwroot/js/admin/web-update.js','wwwroot/nutrition-runtime/_framework/dotnet.js'
 foreach ($file in $required) {
     if (!(Test-Path -LiteralPath "$app/$file" -PathType Leaf)) { throw "Missing published file $file" }
 }
 if (!(Get-ChildItem "$app/wwwroot/nutrition-runtime/_framework/MomentumGroves.Browser.*.wasm")) { throw 'Missing browser assembly.' }
 
 $forbidden = '(?i)[a-z]:[\\/]+Users[\\/]|sb_secret_[\w-]{20,}|eyJ[\w-]{12,}\.eyJ[\w-]{12,}\.[\w-]{12,}|-----BEGIN [\w ]*PRIVATE KEY|postgres(?:ql)?://[^\s]+@'
-foreach ($file in Get-ChildItem -LiteralPath $app -File -Recurse -Force) {
+$inventory = foreach ($file in Get-ChildItem -LiteralPath $app -File -Recurse -Force) {
     $relative = $file.FullName.Substring($app.Length + 1).Replace('\','/')
     if ($relative -notmatch '^(?:[^/]+\.(?:dll|exe)|MomentumGroves(?:\.Browser)?\.(?:runtimeconfig|deps|staticwebassets\.endpoints)\.json|src/Data/frida-fiber\.json|wwwroot/.+\.(?:js|css|png|jpe?g|webp|wasm)(?:\.br|\.gz)?|Windows\.md|CreateShortcut\.ps1|version\.json)$') {
         throw "Unexpected published file $relative"
@@ -57,7 +57,9 @@ foreach ($file in Get-ChildItem -LiteralPath $app -File -Recurse -Force) {
     $bytes = [IO.File]::ReadAllBytes($file.FullName)
     $content = [Text.Encoding]::ASCII.GetString($bytes).Replace([string][char]0,'')
     if ($content -match $forbidden) { throw "Review sensitive content in $relative" }
+    "$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) $relative"
 }
+[IO.File]::WriteAllLines("$app/distribution.sha256", [string[]]$inventory)
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = "$app.zip"

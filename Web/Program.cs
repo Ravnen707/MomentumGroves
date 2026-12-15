@@ -4,7 +4,7 @@ using MomentumGroves.Configuration;
 using Microsoft.AspNetCore.DataProtection;
 
 #if STANDALONE_WEB
-Environment.ExitCode = await WindowsHost.RunAsync();
+Environment.ExitCode = args is ["--apply-web-update"] ? MomentumGroves.Service.WebInstaller.Apply() : await WindowsHost.RunAsync();
 #else
 MomentumGroves.Helper.DotEnvLoader.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
 var migrate = args.FirstOrDefault() == "migrate-sqlite";
