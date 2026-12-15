@@ -15,6 +15,14 @@ Overlapping targets count once. A major label without its target fails validatio
 
 On the first promotion that introduces the merge trigger, confirm that **Production release** ran for the resulting merge SHA. Keep main at that SHA until reconciled. If no run started, confirm the updated workflow is available on main and check reservations, drafts and published releases before dispatching missing targets individually, Mobile first.
 
+## Rolling release notes
+
+Before promotion or manual publication, prepare [Web notes](../../Web/CURRENT_RELEASE.md) and [Mobile notes](../../Mobile/CURRENT_RELEASE.md) independently. Apply the same rules to major and minor releases.
+
+1. Update only the selected application's file. For a shared release, update both. Preserve the other file when releasing one application.
+2. Check each expected version against its own release and reservation history. Compare the candidate with that application's last published production release, even if other releases have reached `main` since then. For a first release, describe the functionality and distribution included.
+3. Replace the entire file in one edit with the upcoming version, overview and all meaningful changes since that baseline. Never leave it empty or append another release. Keep historical notes separate in [GitHub Releases](https://github.com/Ravnen707/MomentumGroves/releases).
+
 ## Manual dispatch inputs
 
 For GitHub CLI, Ansible or REST, dispatch `mobile-release.yml` at `main`. Set `application` to `mobile` (default) or `web` and `increment` to `minor` or `major`. An omitted or `default` increment uses the legacy `mobile_increment` when supplied, otherwise minor. Leave the legacy field blank for new calls. Only Mobile accepts a nonempty legacy value (`minor` or `major`). Explicit increments must agree. Planning rejects conflicts before either publisher runs.
