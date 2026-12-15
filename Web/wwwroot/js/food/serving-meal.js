@@ -4,7 +4,7 @@ import {debounceSearch, resultButton, scaleNutrition, searchServings, servingNut
 export function servingMealItem(basis, count) {
     if (!basis || !Number.isSafeInteger(count) || count < 1) return null;
     const values = {grams: basis.weight * count, ...scaleNutrition(basis, count)};
-    if (!(values.grams > 0) || !Object.values(values).every(value => value === null || Number.isFinite(value))) return null;
+    if (values.grams <= 0 || !Object.values(values).every(value => value === null || Number.isFinite(value))) return null;
     return {name: basis.name, unit: 'g', servingBasis: basis, servingQuantity: count, ...values};
 }
 

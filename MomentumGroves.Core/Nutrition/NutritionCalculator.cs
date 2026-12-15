@@ -191,10 +191,10 @@ public static class NutritionCalculator
         return
         [
             Band("Calories", actual.Kcal, energy, .05, paused),
-            Band("Protein", actual.Protein, goals.Protein, .10, paused, energy * .10 / 4, energy * .20 / 4,
+            Band("Protein", actual.Protein, goals.Protein, .10, paused, (energy * .10 / 4, energy * .20 / 4),
                 proteinFloor),
-            Band("Carbohydrates", actual.Carbs, goals.Carbs, .10, paused, energy * .45 / 4, energy * .60 / 4),
-            Band("Fat", actual.Fat, goals.Fat, .10, paused, energy * .25 / 9, energy * .40 / 9),
+            Band("Carbohydrates", actual.Carbs, goals.Carbs, .10, paused, (energy * .45 / 4, energy * .60 / 4)),
+            Band("Fat", actual.Fat, goals.Fat, .10, paused, (energy * .25 / 9, energy * .40 / 9)),
             FiberBand(actual.Fiber, goals.Fiber, energy, assessFiber && !paused)
         ];
     }
@@ -270,12 +270,11 @@ public static class NutritionCalculator
     /// <param name="target">The target amount.</param>
     /// <param name="tolerance">The relative tolerance.</param>
     /// <param name="paused">Whether assessment is paused.</param>
-    /// <param name="referenceMin">The lower reference bound.</param>
-    /// <param name="referenceMax">The upper reference bound.</param>
+    /// <param name="reference">The inclusive reference range, applied when both bounds are known.</param>
     /// <param name="minimum">An additional floor for the low threshold.</param>
     /// <returns>The metric's dynamic thresholds and assessment.</returns>
     private static NutrientBand Band(string name, double? actual, double? target, double tolerance, bool paused,
-        double? referenceMin = null, double? referenceMax = null, double? minimum = null)
+        (double? Min, double? Max) reference = default, double? minimum = null)
     {
         if (target is not double goal)
         {
@@ -284,7 +283,7 @@ public static class NutritionCalculator
 
         var low = Math.Ceiling(goal * (1 - tolerance));
         var good = Math.Max(1, Math.Floor(goal * (1 + tolerance)));
-        if (referenceMin is double min && referenceMax is double max && goal >= min && goal <= max)
+        if (reference.Min is double min && reference.Max is double max && goal >= min && goal <= max)
         {
             low = Math.Max(low, Math.Ceiling(min));
             good = Math.Min(good, Math.Floor(max));

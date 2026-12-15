@@ -212,28 +212,10 @@ public sealed class DrinkService
     /// <returns>The parsed drink, or null for an unusable product.</returns>
     private static DrinkResult? ParseDrink(JsonElement product)
     {
-        var name = GetString(product, "product_name");
-
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            name = GetString(product, "product_name_da");
-        }
-
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            name = GetString(product, "product_name_en");
-        }
-
-        if (string.IsNullOrWhiteSpace(name))
+        var name = DrinkName(product);
+        if (name is null)
         {
             return null;
-        }
-
-        var brand = GetBrand(product);
-
-        if (!string.IsNullOrWhiteSpace(brand) && !name.Contains(brand, StringComparison.OrdinalIgnoreCase))
-        {
-            name = brand + " – " + name;
         }
 
         if (!product.TryGetProperty("nutriments", out var nutrients) ||
@@ -280,6 +262,40 @@ public sealed class DrinkService
         }
 
         return new DrinkResult(name, source, kcal, protein, carbs, fat, danish);
+    }
+
+    /// <summary>
+    /// Selects the available product name and prefixes a missing brand.
+    /// </summary>
+    /// <param name="product">The provider product.</param>
+    /// <returns>The display name or null for an unnamed product.</returns>
+    private static string? DrinkName(JsonElement product)
+    {
+        var name = GetString(product, "product_name");
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            name = GetString(product, "product_name_da");
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            name = GetString(product, "product_name_en");
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var brand = GetBrand(product);
+
+        if (!string.IsNullOrWhiteSpace(brand) && !name.Contains(brand, StringComparison.OrdinalIgnoreCase))
+        {
+            name = brand + " – " + name;
+        }
+
+        return name;
     }
 
 

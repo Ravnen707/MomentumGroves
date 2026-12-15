@@ -12,6 +12,9 @@ namespace MomentumGroves.Mobile.Service.Supabase;
 
 internal sealed partial class SupabaseNutritionStore
 {
+    private const string SelectedDateKey = "selected_date";
+    private const string ExpectedVersionKey = "expected_version";
+
     internal static readonly JsonSerializerOptions Json = SupabaseJson.Options;
     private readonly SupabaseSessionService _session;
 
@@ -60,8 +63,8 @@ internal sealed partial class SupabaseNutritionStore
         return WriteAsync<NutritionSettings>("mobile_save_nutrition_settings", "settings", date, "Save targets",
             new()
             {
-                ["selected_date"] = CalendarDate.ToKey(date),
-                ["profile"] = JsonSerializer.SerializeToNode(profile, Json), ["expected_version"] = version
+                [SelectedDateKey] = CalendarDate.ToKey(date),
+                ["profile"] = JsonSerializer.SerializeToNode(profile, Json), [ExpectedVersionKey] = version
             }, "saved");
     }
 
@@ -77,8 +80,8 @@ internal sealed partial class SupabaseNutritionStore
         var result = await WriteAsync<DiaryMutation>("mobile_save_food_diary_entry", $"entry:{entry["id"]}", date,
             $"Save {entry["name"]}", new()
             {
-                ["selected_date"] = CalendarDate.ToKey(date), ["entry"] = entry.DeepClone(),
-                ["expected_version"] = version
+                [SelectedDateKey] = CalendarDate.ToKey(date), ["entry"] = entry.DeepClone(),
+                [ExpectedVersionKey] = version
             }, "saved").ConfigureAwait(false);
         return new(result.Entry ?? throw new DataStoreException("Supabase did not return the saved entry."),
             result.Version ?? throw new DataStoreException("Supabase did not return the entry version."));
@@ -95,8 +98,8 @@ internal sealed partial class SupabaseNutritionStore
         await WriteAsync<JsonObject>("mobile_delete_food_diary_entry", $"entry:{entry.Entry["id"]}", date,
             $"Delete {entry.Entry["name"]}", new()
             {
-                ["selected_date"] = CalendarDate.ToKey(date), ["entry_id"] = entry.Entry["id"]?.ToString(),
-                ["expected_version"] = entry.Version
+                [SelectedDateKey] = CalendarDate.ToKey(date), ["entry_id"] = entry.Entry["id"]?.ToString(),
+                [ExpectedVersionKey] = entry.Version
             }, "deleted").ConfigureAwait(false);
     }
 
@@ -118,7 +121,7 @@ internal sealed partial class SupabaseNutritionStore
             $"Move {entry.Entry["name"]} to {CalendarDate.ToKey(destination)}", new()
             {
                 ["source_date"] = CalendarDate.ToKey(date), ["destination_date"] = CalendarDate.ToKey(destination),
-                ["entry_id"] = entry.Entry["id"]?.ToString(), ["expected_version"] = entry.Version
+                ["entry_id"] = entry.Entry["id"]?.ToString(), [ExpectedVersionKey] = entry.Version
             }, "moved").ConfigureAwait(false);
         return new(result.Entry ?? throw new DataStoreException("Supabase did not return the moved entry."),
             result.Version ?? throw new DataStoreException("Supabase did not return the moved version."));
@@ -138,7 +141,7 @@ internal sealed partial class SupabaseNutritionStore
             date,
             $"Day flags: Sick Day {(sick ? "on" : "off")}, Cheat Day {(cheat ? "on" : "off")}", new()
             {
-                ["selected_date"] = CalendarDate.ToKey(date), ["sick_day"] = sick, ["cheat_day"] = cheat,
+                [SelectedDateKey] = CalendarDate.ToKey(date), ["sick_day"] = sick, ["cheat_day"] = cheat,
                 ["expected_sick_day"] = day.SickDay, ["expected_cheat_day"] = day.CheatDay
             }, "saved");
     }

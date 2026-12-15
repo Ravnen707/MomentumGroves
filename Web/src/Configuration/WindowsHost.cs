@@ -6,6 +6,7 @@ namespace MomentumGroves.Configuration;
 
 internal static class WindowsHost
 {
+    private const string ApplicationFolder = "MomentumGroves";
     private const string DesktopUrl = "http://127.0.0.1:5000";
 
     /// <summary>
@@ -23,7 +24,7 @@ internal static class WindowsHost
                 return Fail("Windows Local AppData is unavailable.");
             }
 
-            var root = Directory.CreateDirectory(Path.Combine(local, "MomentumGroves", "Web")).FullName;
+            var root = Directory.CreateDirectory(Path.Combine(local, ApplicationFolder, "Web")).FullName;
             stage = "locking the profile. Check whether MomentumGroves is already running";
             using var instance = LockProfile(root);
             var installer = new WebInstaller();
@@ -111,6 +112,21 @@ internal static class WindowsHost
             return "Check WebStorage and ConnectionStrings__Supabase. No provider switch was made.";
         }
 
+        return PrepareLocalStorage(app, launchDirectory, mode, cloudMarker);
+    }
+
+    /// <summary>
+    /// Checks for existing data before creating local databases and the SQLite marker.
+    /// </summary>
+    /// <param name="app">The configured Web application.</param>
+    /// <param name="launchDirectory">The original working directory.</param>
+    /// <param name="mode">The selected local storage mode.</param>
+    /// <param name="cloudMarker">The profile marker for earlier cloud use.</param>
+    /// <returns>A setup error or null if local storage is ready.</returns>
+    private static string? PrepareLocalStorage(WebApplication app, string launchDirectory, string? mode,
+        string cloudMarker)
+    {
+        var root = app.Environment.ContentRootPath;
         var setup = app.Services.GetRequiredService<DatabaseInitializationService>();
         var status = setup.GetStatus();
         var marker = Path.Combine(root, "sqlite.initialized");
@@ -149,11 +165,11 @@ internal static class WindowsHost
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string[] locations =
         [
-            launchDirectory, AppContext.BaseDirectory, Path.Combine(home, "MomentumGroves"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "MomentumGroves"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MomentumGroves"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GitHub", "MomentumGroves"),
-            Path.Combine(home, "source", "repos", "MomentumGroves"), Path.Combine(home, "RiderProjects", "MomentumGroves")
+            launchDirectory, AppContext.BaseDirectory, Path.Combine(home, ApplicationFolder),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ApplicationFolder),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), ApplicationFolder),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GitHub", ApplicationFolder),
+            Path.Combine(home, "source", "repos", ApplicationFolder), Path.Combine(home, "RiderProjects", ApplicationFolder)
         ];
         foreach (var location in locations)
         {

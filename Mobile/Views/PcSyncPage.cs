@@ -23,7 +23,8 @@ public sealed class PcSyncPage : ContentPage
     };
 
     private readonly Label _status = new() { TextColor = Color.FromArgb("#9ba9ac") };
-    private bool _busy;
+    private CancellationTokenSource? _activeSync;
+    private int _appearance;
     private readonly bool _canSync;
 
     public PcSyncPage(SyncService foodSync, TrainingSyncService trainingSync, DataProvider provider)
@@ -59,35 +60,82 @@ public sealed class PcSyncPage : ContentPage
         };
     }
 
+    /// <summary>
+    /// Loads the current PC settings unless a previous transfer is still finishing.
+    /// </summary>
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (_activeSync is not null)
+        {
+            return;
+        }
+
+        var appearance = ++_appearance;
         _address.Text = _foodSync.Address;
         _fingerprint.Text = _foodSync.CertificateFingerprint;
         _key.Text = "";
         _status.Text = "";
         if (!_canSync)
+        {
             return;
+        }
 
         _key.IsEnabled = _sync.IsEnabled = false;
         try
         {
-            _key.Text = await _foodSync.GetSecretAsync();
+            var secret = await _foodSync.GetSecretAsync();
+            if (appearance == _appearance)
+            {
+                _key.Text = secret;
+            }
         }
         catch (Exception)
         {
-            _status.Text = "Couldn't read the saved sync key. Enter it again.";
+            if (appearance == _appearance)
+            {
+                _status.Text = "Couldn't read the saved sync key. Enter it again.";
+            }
         }
         finally
         {
-            _key.IsEnabled = _sync.IsEnabled = true;
+            if (appearance == _appearance)
+            {
+                _key.IsEnabled = _sync.IsEnabled = true;
+            }
         }
     }
 
-    protected override bool OnBackButtonPressed() => _busy || base.OnBackButtonPressed();
+    /// <summary>
+    /// Stops new transfers and invalidates outstanding settings reads when this page leaves the screen.
+    /// </summary>
+    protected override void OnDisappearing()
+    {
+        _appearance++;
+        _activeSync?.Cancel();
+        base.OnDisappearing();
+    }
 
+    /// <summary>
+    /// Keeps back navigation disabled until the current transfer has settled.
+    /// </summary>
+    /// <returns>Whether the back action was handled.</returns>
+    protected override bool OnBackButtonPressed()
+    {
+        return _activeSync is not null || base.OnBackButtonPressed();
+    }
+
+    /// <summary>
+    /// Saves PC settings and shares a page-scoped cancellation token across both standalone transfers.
+    /// </summary>
+    /// <returns>The completion of both sections and restoration of the page controls.</returns>
     private async Task SyncAsync()
     {
+        if (_activeSync is not null)
+        {
+            return;
+        }
+
         var address = _address.Text?.Trim() ?? "";
         var key = _key.Text?.Trim() ?? "";
         var fingerprint = SyncService.NormalizeFingerprint(_fingerprint.Text ?? "");
@@ -105,14 +153,19 @@ public sealed class PcSyncPage : ContentPage
             return;
         }
 
-        _busy = true;
+        using var request = new CancellationTokenSource();
+        _activeSync = request;
+        var token = request.Token;
         _address.IsEnabled = _key.IsEnabled = _fingerprint.IsEnabled = _sync.IsEnabled = false;
         NavigationPage.SetHasBackButton(this, false);
         _status.Text = "Syncing with the PC…";
         try
         {
             if (_canSync)
+            {
                 await _foodSync.SaveSecretAsync(key);
+            }
+
             _foodSync.Address = address;
             _foodSync.CertificateFingerprint = fingerprint;
             if (!_canSync)
@@ -121,22 +174,28 @@ public sealed class PcSyncPage : ContentPage
                 return;
             }
 
+            token.ThrowIfCancellationRequested();
             var results = await Task.WhenAll(
-                SyncSectionAsync("Food", async () =>
+                SyncSectionAsync("Food", token, async () =>
                 {
-                    var result = await _foodSync.TransferAsync();
+                    var result = await _foodSync.TransferAsync(token);
                     return result.sent == 0
                         ? "There were no pending foods."
                         : $"Added {result.imported}. Already on PC: {result.skipped}.";
                 }),
-                SyncSectionAsync("Training", async () =>
+                SyncSectionAsync("Training", token, async () =>
                 {
-                    var conflicts = await _trainingSync.SyncAsync();
+                    var conflicts = await _trainingSync.SyncAsync(token);
                     return conflicts == 0
                         ? "Up to date."
                         : $"Synced. Review {conflicts} unresolved weights in Training.";
                 }));
             _status.Text = string.Join(Environment.NewLine, results);
+        }
+        catch (OperationCanceledException error)
+            when (token.IsCancellationRequested && error.InnerException is not TimeoutException)
+        {
+            _status.Text = "Sync stopped. Unconfirmed changes remain on this phone.";
         }
         catch (Exception)
         {
@@ -146,16 +205,28 @@ public sealed class PcSyncPage : ContentPage
         {
             NavigationPage.SetHasBackButton(this, true);
             _address.IsEnabled = _key.IsEnabled = _fingerprint.IsEnabled = _sync.IsEnabled = true;
-            _busy = false;
+            _activeSync = null;
         }
     }
 
-    private static async Task<string> SyncSectionAsync(string section, Func<Task<string>> sync)
+    /// <summary>
+    /// Reports each transfer independently and distinguishes page cancellation from an HTTP timeout.
+    /// </summary>
+    /// <param name="section">The transfer name shown on the page.</param>
+    /// <param name="token">The current page request lifetime.</param>
+    /// <param name="sync">The transfer to perform.</param>
+    /// <returns>The section name and its result.</returns>
+    private static async Task<string> SyncSectionAsync(string section, CancellationToken token, Func<Task<string>> sync)
     {
         string result;
         try
         {
             result = await sync();
+        }
+        catch (OperationCanceledException error)
+            when (token.IsCancellationRequested && error.InnerException is not TimeoutException)
+        {
+            result = "Stopped. Unconfirmed changes remain on this phone.";
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
         {

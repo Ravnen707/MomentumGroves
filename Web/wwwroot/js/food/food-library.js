@@ -1,3 +1,4 @@
+import {parseDecimal as number} from "../core/utils.js";
 import {nutritionSummary} from "./ingredient-row.js";
 import {
     formatNutritionInput, limitNutritionInputPrecision, nutritionFields, readManualIngredient
@@ -11,10 +12,7 @@ import {
         if (className) node.className = className;
         return node;
     };
-    const number = value => {
-        const text = String(value).trim().replace(',', '.');
-        return text && /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
-    };
+
     const fmt = value => Number(value).toLocaleString('en-GB', {maximumFractionDigits: 2});
     const request = async (url, options) => {
         const response = await fetch(url, options);
@@ -222,6 +220,23 @@ import {
             $('#food-add-ingredient', manualDialog).textContent = wholeRecipe ? 'Apply nutrition' : 'Update ingredient';
             manualDialog.showModal();
         };
+        function manualNutrition(entered) {
+            const {name, grams: amount, unit} = entered;
+            const manualFood = {name, unit};
+            for (const key of nutritionFields) {
+                const previous = manualItem?.manualFood[key];
+                const unchanged = manualItem && amount === manualItem.amount && unit === manualItem.manualFood.unit
+                    && manualInput(key).value === formatNutritionInput(
+                        previous == null ? null : previous * amount / 100);
+                if (unchanged) {
+                    manualFood[key] = previous;
+                } else {
+                    manualFood[key] = entered[key] == null ? null : entered[key] / amount * 100;
+                }
+            }
+            return manualFood;
+        }
+
         const addManual = () => {
             if (!manualForm.reportValidity()) return;
             const entered = readManualIngredient(manualForm);
@@ -230,14 +245,8 @@ import {
                 return;
             }
 
-            const {name, grams: amount, unit} = entered;
-            const manualFood = {name, unit};
-            for (const key of nutritionFields) {
-                const previous = manualItem?.manualFood[key];
-                const unchanged = manualItem && amount === manualItem.amount && unit === manualItem.manualFood.unit
-                    && manualInput(key).value === formatNutritionInput(previous == null ? null : previous * amount / 100);
-                manualFood[key] = unchanged ? previous : entered[key] == null ? null : entered[key] / amount * 100;
-            }
+            const {name, grams: amount} = entered;
+            const manualFood = manualNutrition(entered);
             if (nutritionFields.some(key => manualFood[key] != null && !Number.isFinite(manualFood[key]))) {
                 manualWarning.textContent = 'Check that the amount and nutritional values can be used together.';
                 return;
@@ -342,10 +351,12 @@ import {
                 const food = ingredientFood(item);
                 return food && food.fiber !== null && food.fiber !== undefined && Number.isFinite(Number(food.fiber));
             });
-            if (fiber) fiber.textContent = hasFiber ? `${fmt(totals('fiber'))} g${ingredients.some(item => {
-                const food = ingredientFood(item);
-                return !food || food.fiber === null || food.fiber === undefined;
-            }) ? ' (partial)' : ''}` : 'Not specified';
+            if (fiber && hasFiber) {
+                const partial = ingredients.some(item => ingredientFood(item)?.fiber == null);
+                fiber.textContent = fmt(totals('fiber')) + (partial ? ' g (partial)' : ' g');
+            } else if (fiber) {
+                fiber.textContent = 'Not specified';
+            }
             const totalWeight = $('#recipe-live-weight');
             if (totalWeight) {
                 totalWeight.textContent = ingredients.every(item => ingredientFood(item).unit === 'g')

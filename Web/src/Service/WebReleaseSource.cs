@@ -35,18 +35,11 @@ internal sealed class WebReleaseSource : IDisposable
             var items = document.RootElement;
             foreach (var item in items.EnumerateArray())
             {
-                if (item.GetProperty("draft").GetBoolean() || item.GetProperty("prerelease").GetBoolean())
+                var release = StableWebRelease(item);
+                if (release is null)
                 {
                     continue;
                 }
-
-                var tag = item.GetProperty("tag_name").GetString() ?? throw new InvalidDataException();
-                if (!tag.StartsWith("web-v", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var release = Parse(item, tag[5..]);
                 if (!versions.Add(release.Version))
                 {
                     throw new InvalidDataException();
@@ -125,37 +118,74 @@ internal sealed class WebReleaseSource : IDisposable
                 continue;
             }
 
-            response.EnsureSuccessStatusCode();
-            if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength is long length && length != release.Size)
-            {
-                throw new InvalidDataException();
-            }
-
-            await using var stream = await response.Content.ReadAsStreamAsync(token);
-            var buffer = new byte[81920];
-            int count;
-            while ((count = await stream.ReadAsync(buffer, token)) > 0)
-            {
-                if (file.Position + count > release.Size)
-                {
-                    throw new InvalidDataException();
-                }
-
-                await file.WriteAsync(buffer.AsMemory(0, count), token);
-                progress((int)(file.Position * 100 / release.Size));
-            }
-
-            file.Position = 0;
-            if (file.Length != release.Size || !CryptographicOperations.FixedTimeEquals(
-                    await SHA256.HashDataAsync(file, token), Convert.FromHexString(release.Digest)))
-            {
-                throw new InvalidDataException();
-            }
+            await SaveVerifiedAssetAsync(response, release, file, progress, token);
 
             return;
         }
 
         throw new InvalidDataException();
+    }
+
+    /// <summary>
+    /// Filters draft, prerelease and non-Web records before parsing the asset.
+    /// </summary>
+    /// <param name="item">The release metadata.</param>
+    /// <returns>The verified release metadata or null for an unrelated release.</returns>
+    private static WebRelease? StableWebRelease(JsonElement item)
+    {
+        if (item.GetProperty("draft").GetBoolean() || item.GetProperty("prerelease").GetBoolean())
+        {
+            return null;
+        }
+
+        var tag = item.GetProperty("tag_name").GetString() ?? throw new InvalidDataException();
+        if (!tag.StartsWith("web-v", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return Parse(item, tag[5..]);
+    }
+
+    /// <summary>
+    /// Streams the final response into the staging file and checks the declared length and digest.
+    /// </summary>
+    /// <param name="response">The final HTTP response.</param>
+    /// <param name="release">The expected release metadata.</param>
+    /// <param name="file">The staging archive.</param>
+    /// <param name="progress">The download progress callback.</param>
+    /// <param name="token">The download deadline.</param>
+    /// <returns>The copy and verification task.</returns>
+    private static async Task SaveVerifiedAssetAsync(HttpResponseMessage response, WebRelease release, FileStream file,
+        Action<int> progress, CancellationToken token)
+    {
+        response.EnsureSuccessStatusCode();
+        if (response.StatusCode != HttpStatusCode.OK ||
+            response.Content.Headers.ContentLength is long length && length != release.Size)
+        {
+            throw new InvalidDataException();
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(token);
+        var buffer = new byte[81920];
+        int count;
+        while ((count = await stream.ReadAsync(buffer, token)) > 0)
+        {
+            if (file.Position + count > release.Size)
+            {
+                throw new InvalidDataException();
+            }
+
+            await file.WriteAsync(buffer.AsMemory(0, count), token);
+            progress((int)(file.Position * 100 / release.Size));
+        }
+
+        file.Position = 0;
+        if (file.Length != release.Size || !CryptographicOperations.FixedTimeEquals(
+                await SHA256.HashDataAsync(file, token), Convert.FromHexString(release.Digest)))
+        {
+            throw new InvalidDataException();
+        }
     }
 
     /// <summary>

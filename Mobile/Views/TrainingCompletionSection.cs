@@ -138,6 +138,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
+            // A cancelled read must not replace the current completion state.
         }
         catch (Exception exception)
         {

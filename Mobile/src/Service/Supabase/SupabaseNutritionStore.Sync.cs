@@ -10,6 +10,10 @@ namespace MomentumGroves.Mobile.Service.Supabase;
 
 internal sealed partial class SupabaseNutritionStore
 {
+    private const string SendingState = "Sending";
+    private const string DiaryRpc = "mobile_food_diary";
+    private const string EntryKey = "entry";
+
     private const string QueueName = "pending.json";
     private readonly NutritionOfflineStorage _offline;
     private readonly SemaphoreSlim _queueGate = new(1, 1);
@@ -30,7 +34,7 @@ internal sealed partial class SupabaseNutritionStore
             Connectivity.Current.ConnectivityChanged += ConnectivityChanged;
         }
 
-        _ = Task.Run(SynchronizeAsync);
+        _ = Task.Run(() => SynchronizeAsync(CancellationToken.None));
     }
 
     /// <summary>
@@ -261,7 +265,7 @@ internal sealed partial class SupabaseNutritionStore
             var offline = IsOffline;
             var operation = new PendingNutritionChange(Guid.NewGuid(), rpc, resource, CalendarDate.ToKey(date), label,
                 arguments,
-                offline ? "Pending" : "Sending");
+                offline ? "Pending" : SendingState);
             queue.Add(operation);
             await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
 #if ANDROID
@@ -316,27 +320,31 @@ internal sealed partial class SupabaseNutritionStore
     /// <summary>
     /// Replays the queue on behalf of Android's connectivity-constrained background job.
     /// </summary>
+    /// <param name="token">Signals that Android has stopped the job.</param>
     /// <returns>The synchronization task.</returns>
-    internal Task RunScheduledSyncAsync()
+    internal Task RunScheduledSyncAsync(CancellationToken token)
     {
-        return SynchronizeAsync();
+        return SynchronizeAsync(token);
     }
 
     /// <summary>
     /// Replays each pending operation against its original account and concurrency data.
     /// </summary>
+    /// <param name="token">Stops replay between operations so an in-flight acknowledgement can be persisted.</param>
     /// <returns>The synchronization task.</returns>
-    private async Task SynchronizeAsync()
+    private async Task SynchronizeAsync(CancellationToken token)
     {
-        if (IsOffline || !await _replayGate.WaitAsync(0).ConfigureAwait(false))
+        if (token.IsCancellationRequested || IsOffline || !await _replayGate.WaitAsync(0).ConfigureAwait(false))
         {
             return;
         }
 
         var changed = false;
-        await _queueGate.WaitAsync().ConfigureAwait(false);
+        var queueLocked = false;
         try
         {
+            await _queueGate.WaitAsync(token).ConfigureAwait(false);
+            queueLocked = true;
             var account = await _offline.AccountAsync().ConfigureAwait(false);
             if (account is null)
             {
@@ -347,75 +355,29 @@ internal sealed partial class SupabaseNutritionStore
                 await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
             foreach (var operation in queue.ToArray())
             {
-                if (IsOffline || account != await _offline.AccountAsync().ConfigureAwait(false))
+                if (IsOffline || account != await _offline.AccountAsync().ConfigureAwait(false) ||
+                    token.IsCancellationRequested)
                 {
                     break;
                 }
 
-                if (operation.State is not ("Pending" or "Sending"))
+                if (operation.State is not ("Pending" or SendingState))
                 {
                     continue;
                 }
 
                 changed = true;
-                var index = queue.FindIndex(item => item.Id == operation.Id);
-                try
+                if (!await TryReplayAsync(account, queue, operation).ConfigureAwait(false))
                 {
-                    if (operation.State == "Sending" && IsCreate(operation))
-                    {
-                        var day = await _session.CallNutritionAsync<DiaryDay>("mobile_food_diary",
-                                new { selected_date = operation.Date }, "ok", default, account)
-                            .ConfigureAwait(false);
-                        var created = day.Entries.FirstOrDefault(entry =>
-                            entry.Entry["id"]?.ToString() == operation.Arguments["entry"]?["id"]?.ToString());
-                        if (created is null)
-                        {
-                            queue[index] = operation with { State = "Review required" };
-                        }
-                        else if (JsonNode.DeepEquals(created.Entry, operation.Arguments["entry"]))
-                        {
-                            queue.RemoveAt(index);
-                            Interlocked.Increment(ref _syncRevision);
-                        }
-                        else
-                        {
-                            queue[index] = operation with { State = "Conflict" };
-                        }
-
-                        await CacheConfirmedAsync(account, "mobile_food_diary", operation.Date, day)
-                            .ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        queue[index] = operation with { State = "Sending" };
-                        await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
-                        var status = operation.Rpc switch
-                        {
-                            "mobile_delete_food_diary_entry" => "deleted",
-                            "mobile_move_food_diary_entry" => "moved",
-                            _ => "saved"
-                        };
-                        var result = await _session.CallNutritionAsync<JsonObject>(operation.Rpc,
-                                RpcArguments(operation.Arguments), status, default, account)
-                            .ConfigureAwait(false);
-                        queue.RemoveAt(index);
-                        await UpdateCachedMutationAsync(account, operation, result).ConfigureAwait(false);
-                        Interlocked.Increment(ref _syncRevision);
-                    }
-                }
-                catch (NutritionConflictException)
-                {
-                    queue[index] = operation with { State = "Conflict" };
-                }
-                catch (Exception exception)
-                {
-                    Debug.WriteLine($"Nutrition replay deferred: {exception.GetType().Name}");
                     break;
                 }
 
-                changed = true;
                 await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
             }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested && !queueLocked)
+        {
+            return;
         }
         catch (Exception exception)
         {
@@ -423,13 +385,154 @@ internal sealed partial class SupabaseNutritionStore
         }
         finally
         {
-            _queueGate.Release();
+            if (queueLocked)
+            {
+                _queueGate.Release();
+            }
+
             _replayGate.Release();
             if (changed)
             {
                 QueueChanged?.Invoke(this, EventArgs.Empty);
             }
         }
+    }
+
+    /// <summary>
+    /// Reconciles an uncertain create or sends one queued change while the queue gate is held.
+    /// </summary>
+    /// <param name="account">The authenticated queue owner.</param>
+    /// <param name="queue">The pending changes for this account.</param>
+    /// <param name="operation">The change to replay.</param>
+    /// <returns>True when the updated queue can be persisted, or false to defer further replay.</returns>
+    private async Task<bool> TryReplayAsync(string account, List<PendingNutritionChange> queue, PendingNutritionChange operation)
+    {
+        var index = queue.FindIndex(item => item.Id == operation.Id);
+        try
+        {
+            if (operation.State == SendingState && IsCreate(operation))
+            {
+                await ReconcileCreateAsync(account, queue, operation, index).ConfigureAwait(false);
+            }
+            else
+            {
+                await SendPendingAsync(account, queue, operation, index).ConfigureAwait(false);
+            }
+        }
+        catch (NutritionConflictException)
+        {
+            queue[index] = operation with { State = "Conflict" };
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine($"Nutrition replay deferred: {exception.GetType().Name}");
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Checks an uncertain creation against the server before retrying or marking a conflict.
+    /// </summary>
+    /// <param name="account">The authenticated queue owner.</param>
+    /// <param name="queue">The queue held under the storage gate.</param>
+    /// <param name="operation">The change being replayed.</param>
+    /// <param name="index">The matching queue position.</param>
+    /// <returns>The reconciliation and cache update task.</returns>
+    private async Task ReconcileCreateAsync(string account, List<PendingNutritionChange> queue,
+        PendingNutritionChange operation, int index)
+    {
+        var day = await _session.CallNutritionAsync<DiaryDay>(DiaryRpc,
+                new { selected_date = operation.Date }, "ok", default, account)
+            .ConfigureAwait(false);
+        var created = day.Entries.FirstOrDefault(entry =>
+            entry.Entry["id"]?.ToString() == operation.Arguments[EntryKey]?["id"]?.ToString());
+        if (created is null)
+        {
+            queue[index] = operation with { State = "Review required" };
+        }
+        else if (JsonNode.DeepEquals(created.Entry, operation.Arguments[EntryKey]))
+        {
+            queue.RemoveAt(index);
+            Interlocked.Increment(ref _syncRevision);
+        }
+        else
+        {
+            queue[index] = operation with { State = "Conflict" };
+        }
+
+        await CacheConfirmedAsync(account, DiaryRpc, operation.Date, day)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Persists the sending state before dispatch and applies the acknowledged mutation.
+    /// </summary>
+    /// <param name="account">The authenticated queue owner.</param>
+    /// <param name="queue">The queue held under the storage gate.</param>
+    /// <param name="operation">The change being replayed.</param>
+    /// <param name="index">The matching queue position.</param>
+    /// <returns>The server request and cache update task.</returns>
+    private async Task SendPendingAsync(string account, List<PendingNutritionChange> queue,
+        PendingNutritionChange operation, int index)
+    {
+        queue[index] = operation with { State = SendingState };
+        await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
+        var status = operation.Rpc switch
+        {
+            "mobile_delete_food_diary_entry" => "deleted",
+            "mobile_move_food_diary_entry" => "moved",
+            _ => "saved"
+        };
+        var result = await _session.CallNutritionAsync<JsonObject>(operation.Rpc,
+                RpcArguments(operation.Arguments), status, default, account)
+            .ConfigureAwait(false);
+        queue.RemoveAt(index);
+        await UpdateCachedMutationAsync(account, operation, result).ConfigureAwait(false);
+        Interlocked.Increment(ref _syncRevision);
+    }
+
+    /// <summary>
+    /// Applies a confirmed edit to the source date in the offline diary.
+    /// </summary>
+    /// <param name="day">The cached source day.</param>
+    /// <param name="operation">The acknowledged mutation.</param>
+    /// <param name="result">The server response.</param>
+    /// <returns>The source day with updated flags or entries.</returns>
+    private static DiaryDay ApplyDiaryMutation(DiaryDay day, PendingNutritionChange operation, JsonObject result)
+    {
+        var entries = day.Entries;
+        var entryId = operation.Arguments["entry_id"]?.ToString() ?? result[EntryKey]?["id"]?.ToString();
+        var index = entries.FindIndex(entry => entry.Entry["id"]?.ToString() == entryId);
+        if (operation.Rpc == "mobile_save_nutrition_day_flags")
+        {
+            day = day with
+            {
+                SickDay = result["sickDay"]!.GetValue<bool>(),
+                CheatDay = result["cheatDay"]!.GetValue<bool>()
+            };
+        }
+        else if (operation.Rpc is "mobile_delete_food_diary_entry" or "mobile_move_food_diary_entry")
+        {
+            if (index >= 0)
+            {
+                entries.RemoveAt(index);
+            }
+        }
+        else if (result[EntryKey] is JsonObject entry && result["version"]?.ToString() is { } version)
+        {
+            if (index >= 0)
+            {
+                entries[index] = new(entry, version);
+            }
+            else
+            {
+                entries.Add(new(entry, version));
+            }
+        }
+
+        return day;
     }
 
     /// <summary>
@@ -455,48 +558,19 @@ internal sealed partial class SupabaseNutritionStore
                 .ConfigureAwait(false);
             if (day is not null)
             {
-                var entries = day.Entries;
-                var entryId = operation.Arguments["entry_id"]?.ToString() ?? result["entry"]?["id"]?.ToString();
-                var index = entries.FindIndex(entry => entry.Entry["id"]?.ToString() == entryId);
-                if (operation.Rpc == "mobile_save_nutrition_day_flags")
-                {
-                    day = day with
-                    {
-                        SickDay = result["sickDay"]!.GetValue<bool>(),
-                        CheatDay = result["cheatDay"]!.GetValue<bool>()
-                    };
-                }
-                else if (operation.Rpc is "mobile_delete_food_diary_entry" or "mobile_move_food_diary_entry")
-                {
-                    if (index >= 0)
-                    {
-                        entries.RemoveAt(index);
-                    }
-                }
-                else if (result["entry"] is JsonObject entry && result["version"]?.ToString() is { } version)
-                {
-                    if (index >= 0)
-                    {
-                        entries[index] = new(entry, version);
-                    }
-                    else
-                    {
-                        entries.Add(new(entry, version));
-                    }
-                }
-
-                await CacheConfirmedAsync(account, "mobile_food_diary", date, day).ConfigureAwait(false);
+                day = ApplyDiaryMutation(day, operation, result);
+                await CacheConfirmedAsync(account, DiaryRpc, date, day).ConfigureAwait(false);
             }
 
             if (operation.Rpc == "mobile_move_food_diary_entry" &&
                 operation.Arguments["destination_date"]?.ToString() is { } destination &&
-                result["entry"] is JsonObject moved && result["version"]?.ToString() is { } movedVersion &&
+                result[EntryKey] is JsonObject moved && result["version"]?.ToString() is { } movedVersion &&
                 await _offline.ReadAsync<DiaryDay>(account, $"mobile_food_diary-{destination}.json")
                     .ConfigureAwait(false) is { } targetDay)
             {
                 targetDay.Entries.RemoveAll(entry => entry.Entry["id"]?.ToString() == moved["id"]?.ToString());
                 targetDay.Entries.Add(new(moved, movedVersion));
-                await CacheConfirmedAsync(account, "mobile_food_diary", destination, targetDay).ConfigureAwait(false);
+                await CacheConfirmedAsync(account, DiaryRpc, destination, targetDay).ConfigureAwait(false);
             }
         }
         catch (Exception exception)

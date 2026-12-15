@@ -112,8 +112,15 @@ internal sealed class UpdateViewModel(UpdateService service)
     {
         if (_permission || _requested)
         {
-            Status = _requested ? "Installation not confirmed. If cancelled, tap Install again." :
-                UpdateInstaller.Allowed ? "Ready to install" : "Installation permission denied. Tap Install to retry.";
+            if (_requested)
+            {
+                Status = "Installation not confirmed. If cancelled, tap Install again.";
+            }
+            else
+            {
+                Status = UpdateInstaller.Allowed ? "Ready to install" :
+                    "Installation permission denied. Tap Install to retry.";
+            }
             _permission = _requested = false;
             Changed?.Invoke();
         }
@@ -150,10 +157,19 @@ internal sealed class UpdateViewModel(UpdateService service)
         }
         _ready = false;
         Latest = release;
-        Show(Latest == null ? "No releases available" :
-            Available ? "Download and install the update to continue." :
-            Latest.Build == UpdateService.Installed ? "Application is up to date" :
-            "Published build is older. Keeping installed version.");
+        if (Latest is null)
+        {
+            Show("No releases available");
+        }
+        else if (Available)
+        {
+            Show("Download and install the update to continue.");
+        }
+        else
+        {
+            Show(Latest.Build == UpdateService.Installed ? "Application is up to date" :
+                "Published build is older. Keeping installed version.");
+        }
     }
 
     /// <summary>
@@ -232,7 +248,12 @@ internal sealed class UpdateViewModel(UpdateService service)
         {
             _permission = _requested = _ready = false;
             UpdateService.Cleanup();
-            var stage = Downloaded.HasValue ? "Download failed. " : Latest == null ? "Update check failed. " : "Update failed. ";
+            var stage = (Downloaded.HasValue, Latest) switch
+            {
+                (true, _) => "Download failed. ",
+                (false, null) => "Update check failed. ",
+                _ => "Update failed. "
+            };
             Status = stage + (error switch
             {
                 HttpRequestException or OperationCanceledException =>

@@ -1,7 +1,7 @@
 
     const parseDecimal = value => {
         const text = String(value).trim().replace(',', '.');
-        return text && /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
+        return text && /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : Number.NaN;
     };
 
     const fmt = value => Number((Number(value) || 0).toFixed(1)).toLocaleString('en-GB');

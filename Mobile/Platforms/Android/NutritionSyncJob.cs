@@ -58,7 +58,8 @@ public sealed class NutritionSyncJob : JobService
         _active?.Cancel();
         var run = new CancellationTokenSource();
         _active = run;
-        _ = Task.Run(() => ReplayAsync(parameters, store, run));
+        // ReplayAsync must run its completion cleanup even if Android stops the job before dispatch.
+        _ = Task.Run(() => ReplayAsync(parameters, store, run), CancellationToken.None);
         return true;
     }
 
@@ -86,7 +87,12 @@ public sealed class NutritionSyncJob : JobService
         var retry = true;
         try
         {
-            await store.RunScheduledSyncAsync();
+            await store.RunScheduledSyncAsync(run.Token);
+            if (run.IsCancellationRequested)
+            {
+                return;
+            }
+
             retry = (await store.PendingAsync()).Any(item => item.State is "Pending" or "Sending");
         }
         catch (Exception exception)

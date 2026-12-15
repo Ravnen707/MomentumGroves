@@ -115,9 +115,8 @@ public sealed class PersonalDatabase : IDisposable
         {
             Directory.CreateDirectory(DirectoryPath);
         }
-        {
-            return CreateSqliteConnection(file, _allowImplicitSqliteCreation);
-        }
+
+        return CreateSqliteConnection(file, _allowImplicitSqliteCreation);
     }
 
     /// <summary>
@@ -197,9 +196,7 @@ public sealed class PersonalDatabase : IDisposable
         if (UsesPostgres)
         {
             InitializePostgres();
-            {
-                return;
-            }
+            return;
         }
 
         using var connection = Open(StateFile);
@@ -228,9 +225,7 @@ public sealed class PersonalDatabase : IDisposable
         if (UsesPostgres)
         {
             InitializePostgres();
-            {
-                return;
-            }
+            return;
         }
 
         using var connection = Open(LibraryFile);

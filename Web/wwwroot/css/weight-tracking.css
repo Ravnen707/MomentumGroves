@@ -1,8 +1,8 @@
 .weight-summary {
     display: grid;
-    grid-template-columns:repeat(3, minmax(0, 1fr));
+    grid-template-columns:repeat(4, minmax(0, 1fr));
     gap: 16px;
-    margin-bottom: 18px
+    margin-bottom: 18px;
 }
 
 .weight-summary .panel {
@@ -64,7 +64,8 @@
 .weight-chart {
     min-height: 280px;
     width: 100%;
-    overflow-x: auto
+    overflow-x: auto;
+    position: relative;
 }
 
 .weight-chart svg {
@@ -115,10 +116,6 @@
 }
 
 @media (max-width: 760px) {
-    .weight-summary {
-        grid-template-columns:1fr
-    }
-
     .weight-layout {
         display: block
     }
@@ -126,10 +123,6 @@
     .weight-layout .panel {
         margin-bottom: 16px
     }
-}
-
-.weight-chart {
-    position: relative
 }
 
 .weight-chart-point {
@@ -254,10 +247,6 @@
 }
 
 /* Compact goal cards share the summary row. */
-.weight-summary {
-    grid-template-columns:repeat(4, minmax(0, 1fr))
-}
-
 .weight-goal-card {
     min-width: 0
 }

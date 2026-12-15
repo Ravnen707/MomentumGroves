@@ -231,7 +231,8 @@ public sealed class FridaUpdateService
             };
             using var response = await _http.SendAsync(request, cancellationToken);
             response.EnsureSuccessStatusCode();
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken));
+            var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             foreach (var article in json.RootElement.EnumerateArray())
             {
                 if (article.TryGetProperty("id", out var id))
@@ -254,42 +255,9 @@ public sealed class FridaUpdateService
                     continue;
                 }
 
-                using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken));
-                var root = json.RootElement;
-                var title = root.GetProperty("title").GetString() ?? "";
-                if (!title.Contains("Food Composition Database", StringComparison.OrdinalIgnoreCase) &&
-                    !title.Contains("Frida", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                foreach (var file in root.GetProperty("files").EnumerateArray())
-                {
-                    var name = file.GetProperty("name").GetString() ?? "";
-                    if (!name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    var versionMatch = Regex.Match(name + " " + title,
-                        @"(?:FCDB[_\s-]*|version\s*)(\d+(?:[._]\d+)+)",
-                        RegexOptions.IgnoreCase);
-                    if (!versionMatch.Success)
-                    {
-                        continue;
-                    }
-
-                    var version = versionMatch.Groups[1].Value.Replace('_', '.');
-                    var url = file.GetProperty("download_url").GetString() ?? "";
-                    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
-                        !(uri.Host.EndsWith("figshare.com", StringComparison.OrdinalIgnoreCase) ||
-                          uri.Host.EndsWith("dtu.dk", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        continue;
-                    }
-
-                    releases.Add(new FridaRelease(version, articleId, title, name, url));
-                }
+                var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+                CollectReleases(json.RootElement, articleId, releases);
             }
             catch (Exception exception)
                 when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
@@ -300,6 +268,50 @@ public sealed class FridaUpdateService
         }
 
         return releases;
+    }
+
+    /// <summary>
+    /// Collects eligible spreadsheet downloads from a single Figshare article.
+    /// </summary>
+    /// <param name="root">The article metadata.</param>
+    /// <param name="articleId">The Figshare article identifier.</param>
+    /// <param name="releases">The releases collected so far.</param>
+    private static void CollectReleases(JsonElement root, long articleId, List<FridaRelease> releases)
+    {
+        var title = root.GetProperty("title").GetString() ?? "";
+        if (!title.Contains("Food Composition Database", StringComparison.OrdinalIgnoreCase) &&
+            !title.Contains("Frida", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        foreach (var file in root.GetProperty("files").EnumerateArray())
+        {
+            var name = file.GetProperty("name").GetString() ?? "";
+            if (!name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var versionMatch = Regex.Match(name + " " + title,
+                @"(?:FCDB[_\s-]*|version\s*)(\d+(?:[._]\d+)+)",
+                RegexOptions.IgnoreCase);
+            if (!versionMatch.Success)
+            {
+                continue;
+            }
+
+            var version = versionMatch.Groups[1].Value.Replace('_', '.');
+            var url = file.GetProperty("download_url").GetString() ?? "";
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+                !(uri.Host.EndsWith("figshare.com", StringComparison.OrdinalIgnoreCase) ||
+                  uri.Host.EndsWith("dtu.dk", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            releases.Add(new FridaRelease(version, articleId, title, name, url));
+        }
     }
 
     /// <summary>

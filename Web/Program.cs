@@ -35,5 +35,5 @@ app.InitializeApplicationDatabase();
 app.UseApplicationMiddleware();
 app.OpenBrowserOnStartup();
 
-app.Run();
+await app.RunAsync();
 #endif

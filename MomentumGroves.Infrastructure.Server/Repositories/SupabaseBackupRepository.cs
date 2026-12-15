@@ -7,7 +7,7 @@ namespace MomentumGroves.Repositories;
 /// <summary>
 /// Copies the personal PostgreSQL tables into an independent SQLite backup.
 /// </summary>
-public sealed class SupabaseBackupRepository
+public static class SupabaseBackupRepository
 {
     private static readonly string[] Tables =
         ["appstate", "customfoods", "recipes", "recipeingredients", "manualrecipeingredients", "mobilefoodimports", "servings"];
@@ -70,7 +70,7 @@ public sealed class SupabaseBackupRepository
         };
         await using var destination = new SqliteConnection(options.ToString());
         await destination.OpenAsync(token);
-        await using (var transaction = destination.BeginTransaction())
+        await using (var transaction = (SqliteTransaction)await destination.BeginTransactionAsync(token))
         {
             await using var create = destination.CreateCommand();
             create.Transaction = transaction;
@@ -119,7 +119,7 @@ public sealed class SupabaseBackupRepository
         var values = Enumerable.Range(0, rows.FieldCount).Select(index => "$value" + index).ToArray();
         insert.CommandText = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)})";
         var parameters = values.Select(name => insert.Parameters.AddWithValue(name, DBNull.Value)).ToArray();
-        insert.Prepare();
+        await insert.PrepareAsync(token);
 
         long rowCount = 0;
         while (await rows.ReadAsync(token))

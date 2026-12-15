@@ -53,8 +53,12 @@ function queueSave(values, nutrition = false) {
     pendingSave = pendingSave.catch(() => {
     }).then(async () => {
         const training = key === trainingKey;
-        const url = nutrition ? '/api/momentum-data/nutrition' : training
-            ? '/api/training/programmes' : '/api/momentum-data/' + encodeURIComponent(key);
+        let url;
+        if (nutrition) {
+            url = '/api/momentum-data/nutrition';
+        } else {
+            url = training ? '/api/training/programmes' : '/api/momentum-data/' + encodeURIComponent(key);
+        }
         const response = await fetch(url, {
             method: 'PUT', headers: {'Content-Type': 'application/json'},
             body: training ? JSON.stringify({programmes: JSON.parse(body),

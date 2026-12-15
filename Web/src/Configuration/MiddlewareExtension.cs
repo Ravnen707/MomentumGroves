@@ -27,14 +27,7 @@ internal static class MiddlewareExtension
                 if (context.Connection.LocalPort == port && context.Connection.LocalIpAddress is { } ip &&
                     !System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip))
                 {
-                    var path = context.Request.Path;
-                    var method = context.Request.Method;
-                    var syncRequest =
-                        (HttpMethods.IsPost(method) && path == "/api/mobile/foods/import") ||
-                        ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) &&
-                         path == "/api/mobile/training/sync") ||
-                        (HttpMethods.IsGet(method) && path.StartsWithSegments("/TrainingImages"));
-                    if (!context.Request.IsHttps || !syncRequest)
+                    if (!context.Request.IsHttps || !IsMobileRequest(context.Request))
                     {
                         context.Response.StatusCode = StatusCodes.Status404NotFound;
                         return;
@@ -97,5 +90,20 @@ internal static class MiddlewareExtension
         });
         app.MapStaticAssets();
         app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+    }
+
+    /// <summary>
+    /// Matches the methods and paths exposed on the remote synchronization port.
+    /// </summary>
+    /// <param name="request">The incoming HTTPS request.</param>
+    /// <returns>Whether this request is eligible for the mobile endpoints.</returns>
+    private static bool IsMobileRequest(HttpRequest request)
+    {
+        var path = request.Path;
+        var method = request.Method;
+        return (HttpMethods.IsPost(method) && path == "/api/mobile/foods/import") ||
+            ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) &&
+             path == "/api/mobile/training/sync") ||
+            (HttpMethods.IsGet(method) && path.StartsWithSegments("/TrainingImages"));
     }
 }
