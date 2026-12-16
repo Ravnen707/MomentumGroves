@@ -1,5 +1,25 @@
 # Local Ansible practice
 
+## Manual batch workflows
+
+Use the [BatchManager guide](../../MomentumGroves.Batch/README.md) for graphical launch and isolated exercises.
+The manager starts batch.py in the configured WSL distribution from this directory.
+The launcher reserves the Windows category, sets ANSIBLE_CONFIG and ANSIBLE_ROLES_PATH
+and converts the Windows .NET host path with wslpath. The existing inventory selects localhost.
+Playbooks/batch.yml loads the ordered lists from GroupVars/batch.yml. Each include_role
+iteration evaluates the process exit and JSON job result. Once blocked, the role records
+skips without starting dependent executables. The always section reports the outcome
+before the final assertion returns control to Windows.
+
+The Python adapter passes absolute Windows DLL and checkout paths, captures process streams and
+writes sanitized events under ignored practice/. It does not choose job dependencies.
+Closing the adapter's input pipe to the Windows lease holder releases the reservation
+after active job handles close. Cancellation signals use the same execution ID.
+The playbook has a 40 minute controller budget and each console job has a 30 minute ceiling.
+Keep this checkout trusted. Launch through the manager so that locking and path setup apply.
+
+## Original exercises
+
 Use Ubuntu in WSL with Python 3, Git and Ansible Core. If WSL is missing,
 run `wsl --install -d Ubuntu` in administrator PowerShell, restart if prompted
 and complete Ubuntu setup. In Ubuntu, install the tools with

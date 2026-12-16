@@ -11,9 +11,9 @@ MomentumGroves is a personal project for tracking meals, nutrition, training, an
 
 ## Projects
 
-- [Automation](Automation/README.md) — Ansible workspace for exploring repeatable infrastructure and operational tasks. It contains placeholders for inventories, playbooks, roles, and variables.
+- [Automation](Automation/Ansible/README.md) — Local Ansible exercises and manual workflow orchestration.
 - [Mobile](Mobile/README.md) — The .NET MAUI Android app for logging food, scanning barcodes, and tracking training. It supports local use and optional synchronization.
-- [Batch](MomentumGroves.Batch/README.md) — Workspace for exploring batch processing, job scheduling, monitoring, COBOL, and JCL. The folders are placeholders for future jobs and experiments.
+- [Batch and BatchManager](MomentumGroves.Batch/README.md) — Independent .NET jobs and WPF monitoring for manual application snapshots, alongside COBOL and JCL exercises.
 - [Web](Web/README.md) — The ASP.NET Core MVC web app for nutrition, training, and weight tracking.
 - [Browser](MomentumGroves.Browser/README.md) — The WebAssembly bridge that lets the web app run shared C# nutrition calculations in the browser. Web publishes the runtime with its static assets.
 - [Core](MomentumGroves.Core/README.md) — Shared business rules and models for Web and Mobile, including nutrition calculations, nutrient validation, and date and training-week rules.
@@ -35,9 +35,9 @@ MomentumGroves er et personligt projekt til at registrere måltider, ernæring, 
 
 ## Projekter
 
-- [Automation](Automation/README.md) — Ansible-arbejdsområde til at udforske gentagelige infrastruktur- og driftsopgaver. Det indeholder pladsholdere til inventories, playbooks, roller og variabler.
+- [Automation](Automation/Ansible/README.md) — Lokale Ansible-øvelser og manuel styring af batchjob.
 - [Mobile](Mobile/README.md) — Android-appen bygget med .NET MAUI til madregistrering, stregkodescanning og træningsregistrering. Den understøtter lokal brug og valgfri synkronisering.
-- [Batch](MomentumGroves.Batch/README.md) — Arbejdsområde til at udforske batchbehandling, jobplanlægning, overvågning, COBOL og JCL. Mapperne er pladsholdere til kommende job og eksperimenter.
+- [Batch og BatchManager](MomentumGroves.Batch/README.md) — Manuelle sikkerhedskopier af applikationsdata, WPF-overvågning og øvelser i COBOL og JCL.
 - [Web](Web/README.md) — Webappen bygget med ASP.NET Core MVC til registrering af ernæring, træning og vægt.
 - [Browser](MomentumGroves.Browser/README.md) — WebAssembly-broen, der lader webappen køre fælles ernæringsberegninger i C# direkte i browseren. Webappen udgiver kørselsmiljøet sammen med sine statiske filer.
 - [Core](MomentumGroves.Core/README.md) — Fælles forretningsregler og modeller til Web og Mobile, herunder ernæringsberegninger, validering af næringsværdier samt regler for datoer og træningsuger.

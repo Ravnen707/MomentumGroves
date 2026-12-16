@@ -8,6 +8,9 @@
 | `MomentumGroves.Browser` | WebAssembly exports that adapt browser inputs to Core. Web publishes the runtime with its static assets. |
 | `Web` | ASP.NET Core MVC, browser tracking and calculators, SQLite and direct PostgreSQL access, and server-side authorization, initialization and backups. |
 | `Mobile` | .NET MAUI Android UI, authenticated Supabase RPC and storage calls, secure session storage, and local caching, queues and conflict handling. |
+| `MomentumGroves.Batch` | Independent .NET 10 jobs using Infrastructure.Server for read-only snapshots and NTFS for publication and retention. |
+| `Automation/Ansible` | Manual localhost orchestration in WSL. The Python adapter bridges processes, maintains the Windows reservation and records events. |
+| `MomentumGroves.BatchManager` | WPF monitoring and manual launch through Ansible. Its project reference builds Batch without linking its business operations. |
 
 ## Project dependencies
 

@@ -1,0 +1,45 @@
+---
+- name: Manual application snapshots
+  hosts: local
+  gather_facts: false
+  vars_files:
+    - ../GroupVars/batch.yml
+  vars:
+    blocked: false
+  tasks:
+    - name: Require launcher parameters and local execution
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'localhost'
+          - not ansible_check_mode
+          - execution is match('^[a-f0-9]{32}$')
+          - profile in ['practice', 'fault', 'live']
+          - workflow in ['backup', 'check']
+          - lookup('env', 'MG_DLL') | length > 0
+          - lookup('env', 'MG_ROOT') | length > 0
+          - lookup('env', 'MG_HOST') | length > 0
+
+    - name: Guarantee a report even on unexpected transport errors
+      block:
+        - name: Run each dependent job in order
+          ansible.builtin.include_role:
+            name: batch_job
+          loop: "{{ backup_jobs if workflow == 'backup' else check_jobs }}"
+          loop_control:
+            loop_var: job
+      rescue:
+        - name: Mark an unexpected orchestration failure
+          ansible.builtin.set_fact:
+            blocked: true
+            failed_job: transport
+      always:
+        - name: Record final workflow outcome even after a job failure
+          ansible.builtin.command:
+            argv: "{{ transport + ['report', 'failed' if blocked else 'successful'] }}"
+          changed_when: false
+
+    - name: Return failure to Windows when a prerequisite failed
+      ansible.builtin.assert:
+        that: not blocked
+        fail_msg: "Failed at {{ failed_job | default('unknown') }}. See execution journal."
+        success_msg: "Completed {{ execution }}"
