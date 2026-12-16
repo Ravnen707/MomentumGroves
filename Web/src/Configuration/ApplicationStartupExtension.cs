@@ -24,7 +24,8 @@ internal static class ApplicationStartupExtension
     /// Registers the browser launch for interactive web startup.
     /// </summary>
     /// <param name="app">The application whose startup event opens the browser.</param>
-    internal static void OpenBrowserOnStartup(this WebApplication app)
+    /// <param name="browserUrl">The local browser address for this host.</param>
+    internal static void OpenBrowserOnStartup(this WebApplication app, string browserUrl = "http://localhost:5000")
     {
         if (!app.Environment.IsEnvironment("Testing"))
         {
@@ -34,13 +35,13 @@ internal static class ApplicationStartupExtension
                 {
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                     {
-                        FileName = "http://localhost:5000",
+                        FileName = browserUrl,
                         UseShellExecute = true
                     });
                 }
                 catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
                 {
-                    Console.Error.WriteLine("Browser launch failed. Open http://localhost:5000 manually.");
+                    Console.Error.WriteLine($"Browser launch failed. Open {browserUrl} manually.");
                 }
             });
         }

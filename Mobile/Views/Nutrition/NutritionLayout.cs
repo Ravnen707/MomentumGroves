@@ -269,6 +269,26 @@ internal static class NutritionLayout
             layout.Children.Add(new NutritionProgress(fill, color));
             layout.Children.Add(Caption($"{fill:P0} \u00b7 {remaining:0.#} {unit} left"));
         }
+        AddMetricRange(layout, range, status, color);
+
+        var card = Surface(layout, primary);
+        if (status is not null)
+        {
+            card.BackgroundColor = tint;
+            card.Stroke = color;
+        }
+        return card;
+    }
+
+    /// <summary>
+    /// Adds the target range and its assessment when a range is available.
+    /// </summary>
+    /// <param name="layout">The nutrient card content.</param>
+    /// <param name="range">The formatted target range.</param>
+    /// <param name="status">The optional assessment label.</param>
+    /// <param name="color">The foreground for assessed values.</param>
+    private static void AddMetricRange(VerticalStackLayout layout, string? range, string? status, Color color)
+    {
         if (range is not null)
         {
             var label = Caption(status is null ? $"Range {range}" : $"{range} \u00b7 {status}");
@@ -278,14 +298,6 @@ internal static class NutritionLayout
             }
             layout.Children.Add(label);
         }
-
-        var card = Surface(layout, primary);
-        if (status is not null)
-        {
-            card.BackgroundColor = tint;
-            card.Stroke = color;
-        }
-        return card;
     }
 
     /// <summary>

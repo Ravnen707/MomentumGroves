@@ -139,18 +139,29 @@ public sealed partial class MomentumDataService
                     continue;
                 }
 
-                for (var index = 0; index < exercises.Count; index++)
-                {
-                    if (exercises[index] is JsonObject exercise
-                        && string.IsNullOrWhiteSpace(exercise["id"]?.ToString()))
-                    {
-                        exercise["id"] = $"legacy:{group["id"]}:{programme["id"]}:{index}";
-                    }
-                }
+                AssignLegacyExerciseIds(group, programme, exercises);
             }
         }
 
         return source;
+    }
+
+    /// <summary>
+    /// Fills missing exercise identifiers from their original programme positions.
+    /// </summary>
+    /// <param name="group">The parent training group.</param>
+    /// <param name="programme">The programme containing the exercises.</param>
+    /// <param name="exercises">The ordered exercises to normalize in place.</param>
+    private static void AssignLegacyExerciseIds(JsonObject group, JsonObject programme, JsonArray exercises)
+    {
+        for (var index = 0; index < exercises.Count; index++)
+        {
+            if (exercises[index] is JsonObject exercise
+                && string.IsNullOrWhiteSpace(exercise["id"]?.ToString()))
+            {
+                exercise["id"] = $"legacy:{group["id"]}:{programme["id"]}:{index}";
+            }
+        }
     }
 
     /// <summary>

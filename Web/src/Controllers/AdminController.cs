@@ -150,12 +150,15 @@ public sealed class AdminController : Controller
     }
 
     /// <summary>
-    /// Limits updates to the fixed desktop origin and rejects rebound host names.
+    /// Limits updates to the configured desktop origin and rejects rebound host names.
     /// </summary>
     /// <returns>Whether the request arrived over the local desktop listener.</returns>
     private bool IsDesktop()
     {
-        return IsLocalRequest() && HttpContext.Connection.LocalPort == 5000 && Request.Host.Value is "localhost:5000" or "127.0.0.1:5000";
+        var configuration = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var port = new Uri(configuration["Kestrel:Endpoints:Desktop:Url"]!).Port;
+        return IsLocalRequest() && HttpContext.Connection.LocalPort == port &&
+               (Request.Host.Value == $"localhost:{port}" || Request.Host.Value == $"127.0.0.1:{port}");
     }
 #endif
 

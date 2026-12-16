@@ -99,11 +99,16 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <summary>
     /// Reads only new events and retains previously received diagnostics on a transient sharing error.
     /// </summary>
-    private async Task ObserveAsync(Journal journal, string id, string[] plan)
+    /// <param name="journal">The incremental reader for this run.</param>
+    /// <param name="id">The run identifier.</param>
+    /// <param name="plan">The expected stage order.</param>
+    /// <param name="token">Cancels a queued poll before it starts. Final reads always run.</param>
+    /// <returns>The dashboard update task.</returns>
+    private async Task ObserveAsync(Journal journal, string id, string[] plan, CancellationToken token)
     {
         try
         {
-            var added = await Task.Run(journal.Read);
+            var added = await Task.Run(journal.Read, token);
             if (added.Length > 0)
             {
                 events.AddRange(added);
@@ -111,6 +116,10 @@ internal sealed class DashboardModel : INotifyPropertyChanged
                     ?? new Entry(id, Profile, job, "Pending")).ToArray();
                 ShowLog(id);
             }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
         }
         catch (Exception)
         {
@@ -131,6 +140,8 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <summary>
     /// Runs one controller at a time and drains its final events before restoring controls.
     /// </summary>
+    /// <param name="check">Whether to validate existing backups instead of creating a backup.</param>
+    /// <returns>Completion of the run and its history refresh.</returns>
     internal async Task RunAsync(bool check)
     {
         if (!Ready || (check && !Selected.CanValidate))
@@ -160,14 +171,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         Notify();
         try
         {
-            var running = Task.Run(() => Orchestrator.RunAsync(id, profile, check, lifetime.Token));
-            while (!running.IsCompleted)
-            {
-                await Task.WhenAny(running, Task.Delay(500));
-                await ObserveAsync(journal, id, plan);
-            }
-            exitCode = await running;
-            await ObserveAsync(journal, id, plan);
+            exitCode = await MonitorAsync(journal, id, profile, plan, check, lifetime.Token);
             Complete(exitCode);
         }
         catch (Exception)
@@ -181,22 +185,63 @@ internal sealed class DashboardModel : INotifyPropertyChanged
             elapsed.Stop();
             if (events.Count == 0)
             {
-                string message = Status;
-                Log = $"{id}\n{message}";
-                try
-                {
-                    await Task.Run(() => journal.RecordLaunchFailure(profile, started,
-                        lifetime.IsCancellationRequested ? 76 : exitCode, message));
-                }
-                catch (Exception)
-                {
-                    Log += "\nCannot save launch failure. Check workspace access.";
-                }
+                await RecordFailureAsync(journal, id, profile, started, lifetime.IsCancellationRequested ? 76 : exitCode);
             }
             FinishStages();
             active = null;
             Notify();
             await RefreshAsync();
+        }
+    }
+
+    /// <summary>
+    /// Persists a fallback diagnostic when the controller supplied no journal entries, even after cancellation.
+    /// </summary>
+    /// <param name="journal">The journal for this execution.</param>
+    /// <param name="id">The identifier displayed with the failure.</param>
+    /// <param name="profile">The selected workflow profile.</param>
+    /// <param name="started">The start time of the attempted launch.</param>
+    /// <param name="code">The failure or cancellation code.</param>
+    /// <returns>Completion of the journal write attempt.</returns>
+    private async Task RecordFailureAsync(Journal journal, string id, string profile, DateTimeOffset started, int code)
+    {
+        string message = Status;
+        Log = $"{id}\n{message}";
+        try
+        {
+            await Task.Run(() => journal.RecordLaunchFailure(profile, started, code, message), CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            Log += "\nCannot save launch failure. Check workspace access.";
+        }
+    }
+
+    /// <summary>
+    /// Stops periodic reads on cancellation but waits for controller shutdown and drains its final journal.
+    /// </summary>
+    /// <param name="journal">The incremental reader for this run.</param>
+    /// <param name="id">The run identifier.</param>
+    /// <param name="profile">The selected backup profile.</param>
+    /// <param name="plan">The ordered stages displayed by the dashboard.</param>
+    /// <param name="check">Whether to validate existing backups.</param>
+    /// <param name="token">Cancels launch, polling and the controller request.</param>
+    /// <returns>The controller exit code.</returns>
+    private async Task<int> MonitorAsync(Journal journal, string id, string profile, string[] plan, bool check, CancellationToken token)
+    {
+        var running = Task.Run(() => Orchestrator.RunAsync(id, profile, check, token), token);
+        try
+        {
+            while (!running.IsCompleted && !token.IsCancellationRequested)
+            {
+                await Task.WhenAny(running, Task.Delay(500, token));
+                await ObserveAsync(journal, id, plan, token);
+            }
+            return await running;
+        }
+        finally
+        {
+            await ObserveAsync(journal, id, plan, CancellationToken.None);
         }
     }
 
@@ -251,6 +296,8 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <summary>
     /// Loads a previous run without allowing stale reads to replace a newer execution.
     /// </summary>
+    /// <param name="saved">The archived run selected while the dashboard is idle.</param>
+    /// <returns>The journal read and dashboard update task.</returns>
     internal async Task ReviewAsync(SavedRun saved)
     {
         if (!Ready)
@@ -260,7 +307,8 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         int version = ++revision;
         try
         {
-            var entries = await Task.Run(new Journal(saved.Id).Read);
+            // Archive reads belong to the selected revision, independent of any subsequent backup.
+            var entries = await Task.Run(new Journal(saved.Id).Read, CancellationToken.None);
             if (version != revision)
             {
                 return;
@@ -302,6 +350,8 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <summary>
     /// Opens a checked location without executing any database operations.
     /// </summary>
+    /// <param name="workflow">The workflow whose folder the user requested.</param>
+    /// <returns>The folder launch task.</returns>
     internal async Task OpenAsync(Workflow workflow)
     {
         if (!Ready || !workflow.HasFolder)
@@ -317,7 +367,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
                 string path = Store.Category(Layout.Checkout, practice);
                 guard.Pin(path);
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            });
+            }, CancellationToken.None);
         }
         catch (Exception)
         {
@@ -329,6 +379,8 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <summary>
     /// Enumerates history off the dispatcher and rejects results from obsolete profile selections.
     /// </summary>
+    /// <param name="preview">Whether to display the latest journal for the selected profile.</param>
+    /// <returns>The history and optional journal refresh task.</returns>
     private async Task RefreshAsync(bool preview = false)
     {
         int version = ++revision;
@@ -341,14 +393,15 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         SavedRun[] runs = [];
         try
         {
-            runs = await Task.Run(() => Journal.List(profile));
+            // History must refresh even after cancellation. Revision checks discard obsolete results.
+            runs = await Task.Run(() => Journal.List(profile), CancellationToken.None);
             if (version != revision)
             {
                 return;
             }
             if (preview && runs.Length > 0)
             {
-                var last = await Task.Run(new Journal(runs[0].Id).Read);
+                var last = await Task.Run(new Journal(runs[0].Id).Read, CancellationToken.None);
                 if (version != revision)
                 {
                     return;
@@ -364,7 +417,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
                 guard.Pin(path, false);
                 guard.Pin(Store.Registry(path, practice), false);
                 return Store.History(path, practice).Select((name, i) => BackupItem.Describe(path, name, i)).ToArray();
-            });
+            }, CancellationToken.None);
             if (version == revision)
             {
                 History = files;

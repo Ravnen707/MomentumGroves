@@ -17,7 +17,20 @@ public static class DotEnvLoader
             return;
         }
 
-        foreach (var rawLine in File.ReadLines(path))
+        foreach (var (name, value) in ReadSettings(File.ReadLines(path)))
+        {
+            Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
+    /// <summary>
+    /// Parses dotenv assignments in file order without changing the process environment.
+    /// </summary>
+    /// <param name="lines">The lines of the dotenv file.</param>
+    /// <returns>Setting names and unquoted values, including repeated assignments.</returns>
+    public static IEnumerable<KeyValuePair<string, string>> ReadSettings(IEnumerable<string> lines)
+    {
+        foreach (var rawLine in lines)
         {
             var line = rawLine.Trim();
             if (line.Length == 0 || line.StartsWith('#'))
@@ -43,7 +56,7 @@ public static class DotEnvLoader
                 value = value[1..^1];
             }
 
-            Environment.SetEnvironmentVariable(name, value);
+            yield return new KeyValuePair<string, string>(name, value);
         }
     }
 }

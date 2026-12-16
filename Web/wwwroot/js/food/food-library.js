@@ -360,7 +360,7 @@ import {
             const totalWeight = $('#recipe-live-weight');
             if (totalWeight) {
                 totalWeight.textContent = ingredients.every(item => ingredientFood(item).unit === 'g')
-                    ? `${fmt(ingredients.reduce((sum, item) => sum + (item.amount > 0 ? item.amount : 0), 0))} g`
+                    ? `${fmt(ingredients.reduce((sum, item) => sum + (Math.max(item.amount, 0)), 0))} g`
                     : 'Not specified';
             }
             const node = $('#library-recipe-preview');

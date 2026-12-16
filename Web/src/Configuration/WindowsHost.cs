@@ -6,8 +6,54 @@ namespace MomentumGroves.Configuration;
 
 internal static class WindowsHost
 {
-    private const string ApplicationFolder = "MomentumGroves";
-    private const string DesktopUrl = "http://127.0.0.1:5000";
+    private static readonly IConfiguration Defaults = LoadDefaults();
+
+    /// <summary>
+    /// Reads the public Windows defaults packaged with the executable for installations without a profile.
+    /// </summary>
+    /// <returns>The default settings for locating and starting the desktop host.</returns>
+    private static IConfiguration LoadDefaults()
+    {
+        using var stream = typeof(WindowsHost).Assembly.GetManifestResourceStream("WindowsHost.defaults")
+                           ?? throw new InvalidOperationException("Windows host defaults are missing.");
+        using var reader = new StreamReader(stream);
+        var settings = DotEnvLoader.ReadSettings(reader.ReadToEnd().Split('\n'));
+        return new ConfigurationBuilder().AddInMemoryCollection(settings.Select(pair => new KeyValuePair<string,
+            string?>(pair.Key, pair.Value))).Build();
+    }
+
+    /// <summary>
+    /// Resolves the same profile for the host and update worker before loading private provider settings.
+    /// </summary>
+    /// <returns>The Web profile beneath the current user's local application data directory.</returns>
+    /// <exception cref="InvalidOperationException">The profile location is unavailable or unsafe.</exception>
+    public static string GetProfilePath()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrEmpty(local))
+        {
+            throw new InvalidOperationException("Windows Local AppData is unavailable.");
+        }
+
+        const string key = "WindowsHost__ApplicationFolder";
+        var defaultFolder = Defaults[key]!;
+        var path = Path.Combine(local, defaultFolder, "Web", ".env");
+        var folder = Environment.GetEnvironmentVariable(key) ?? defaultFolder;
+        if (File.Exists(path))
+        {
+            var setting = DotEnvLoader.ReadSettings(File.ReadLines(path))
+                .LastOrDefault(pair => pair.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+            folder = setting.Value ?? folder;
+        }
+
+        if (string.IsNullOrWhiteSpace(folder) || folder != folder.Trim() || folder.EndsWith('.') ||
+            folder.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new InvalidOperationException("WindowsHost__ApplicationFolder must be a single folder name.");
+        }
+
+        return Path.Combine(local, folder, "Web");
+    }
 
     /// <summary>
     /// Holds exclusive access to the Windows profile until the local server finishes shutting down.
@@ -18,17 +64,10 @@ internal static class WindowsHost
         var stage = "opening the local user profile";
         try
         {
-            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrEmpty(local))
-            {
-                return Fail("Windows Local AppData is unavailable.");
-            }
-
-            var root = Directory.CreateDirectory(Path.Combine(local, ApplicationFolder, "Web")).FullName;
+            var root = Directory.CreateDirectory(GetProfilePath()).FullName;
             stage = "locking the profile. Check whether MomentumGroves is already running";
             using var instance = LockProfile(root);
             var installer = new WebInstaller();
-            stage = "checking update recovery files. Use the original executable location and see Windows.md";
             installer.CheckStartup(root);
             stage = "loading the profile configuration";
             var launchDirectory = Directory.GetCurrentDirectory();
@@ -40,8 +79,7 @@ internal static class WindowsHost
                 WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot"),
                 EnvironmentName = Environments.Production
             });
-            stage = "configuring localhost and optional HTTPS synchronization";
-            ConfigureListeners(builder);
+            var desktopPort = ConfigureListeners(builder);
             builder.Services.AddApplicationServices();
             builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMinutes(2));
             builder.Services.AddSingleton(installer);
@@ -57,12 +95,12 @@ internal static class WindowsHost
 
             app.InitializeApplicationDatabase();
             Directory.CreateDirectory(Path.Combine(root, "TrainingImages"));
-            stage = "loading Web assets. Check that the entire ZIP was extracted";
             app.UseApplicationMiddleware();
-            app.OpenBrowserOnStartup();
+            app.OpenBrowserOnStartup($"http://localhost:{desktopPort}");
             var updates = app.Services.GetRequiredService<WebUpdateService>();
             app.Lifetime.ApplicationStarted.Register(updates.Started);
-            stage = "starting the server. Check port 5000, other running instances and any HTTPS certificate settings";
+            stage =
+                $"starting the server. Check port {desktopPort}, other running instances and any HTTPS certificate settings";
             Console.WriteLine("MomentumGroves Web - press Ctrl+C in this window to stop the server.");
             await app.RunAsync();
             await updates.CloseAsync();
@@ -82,7 +120,8 @@ internal static class WindowsHost
     private static FileStream LockProfile(string root)
     {
         using var gate = WebInstaller.Gate(root);
-        return File.Open(Path.Combine(root, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        return File.Open(Path.Combine(root, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+            FileShare.None);
     }
 
     /// <summary>
@@ -107,7 +146,8 @@ internal static class WindowsHost
             return null;
         }
 
-        if (cloud || mode is not (null or "NewSQLite" or "ExistingSQLite") || (mode is null && File.Exists(cloudMarker)))
+        if (cloud || mode is not (null or "NewSQLite" or "ExistingSQLite") ||
+            (mode is null && File.Exists(cloudMarker)))
         {
             return "Check WebStorage and ConnectionStrings__Supabase. No provider switch was made.";
         }
@@ -132,16 +172,22 @@ internal static class WindowsHost
         var marker = Path.Combine(root, "sqlite.initialized");
         if (status.RequiresLocalSetup)
         {
-            string[] directories = [Path.Combine(root, "Backups"), Path.Combine(root, "TrainingImages"), Path.Combine(root, "src", "Data")];
-            if (mode == "ExistingSQLite" || !status.MomentumMissing || !status.FoodsMissing || File.Exists(marker) || File.Exists(cloudMarker) ||
+            string[] directories =
+            [
+                Path.Combine(root, "Backups"), Path.Combine(root, "TrainingImages"), Path.Combine(root, "src", "Data")
+            ];
+            if (mode == "ExistingSQLite" || !status.MomentumMissing || !status.FoodsMissing || File.Exists(marker) ||
+                File.Exists(cloudMarker) ||
                 directories.Any(path => Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any()))
             {
-                return "Existing profile detected. Restore the complete SQLite pair or check the provider configuration.";
+                return
+                    "Existing profile detected. Restore the complete SQLite pair or check the provider configuration.";
             }
 
             if (mode is null && HasDevelopmentData(launchDirectory))
             {
-                return "Development data detected. Choose a transfer plan or explicitly select NewSQLite for a separate profile.";
+                return
+                    "Development data detected. Choose a transfer plan or explicitly select NewSQLite for a separate profile.";
             }
 
             setup.InitializeLocalDatabases();
@@ -163,22 +209,27 @@ internal static class WindowsHost
     private static bool HasDevelopmentData(string launchDirectory)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var applicationFolder = Defaults["WindowsHost__ApplicationFolder"]!;
         string[] locations =
         [
-            launchDirectory, AppContext.BaseDirectory, Path.Combine(home, ApplicationFolder),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ApplicationFolder),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), ApplicationFolder),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GitHub", ApplicationFolder),
-            Path.Combine(home, "source", "repos", ApplicationFolder), Path.Combine(home, "RiderProjects", ApplicationFolder)
+            launchDirectory, AppContext.BaseDirectory, Path.Combine(home, applicationFolder),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), applicationFolder),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), applicationFolder),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GitHub", applicationFolder),
+            Path.Combine(home, "source", "repos", applicationFolder),
+            Path.Combine(home, "RiderProjects", applicationFolder)
         ];
         foreach (var location in locations)
         {
             for (var directory = new DirectoryInfo(location); directory is not null; directory = directory.Parent)
             {
-                var web = directory.Name.Equals("Web", StringComparison.OrdinalIgnoreCase) ? directory.FullName : Path.Combine(directory.FullName, "Web");
+                var web = directory.Name.Equals("Web", StringComparison.OrdinalIgnoreCase)
+                    ? directory.FullName
+                    : Path.Combine(directory.FullName, "Web");
                 if (File.Exists(Path.Combine(web, "MomentumGroves.csproj")) &&
                     (File.Exists(Path.Combine(web, ".env")) || Directory.Exists(Path.Combine(web, "Backups")) ||
-                     File.Exists(Path.Combine(web, "src", "Data", "momentum.db")) || File.Exists(Path.Combine(web, "src", "Data", "food_and_recipes.db"))))
+                     File.Exists(Path.Combine(web, "src", "Data", "momentum.db")) ||
+                     File.Exists(Path.Combine(web, "src", "Data", "food_and_recipes.db"))))
                 {
                     return true;
                 }
@@ -192,11 +243,13 @@ internal static class WindowsHost
     /// Pins desktop traffic to loopback and allows only the configured port-filtered mobile HTTPS listener.
     /// </summary>
     /// <param name="builder">The host builder containing the user's Kestrel settings.</param>
+    /// <returns>The validated desktop listener port.</returns>
     /// <exception cref="InvalidOperationException">An endpoint could bypass the local or mobile access boundary.</exception>
-    private static void ConfigureListeners(WebApplicationBuilder builder)
+    private static int ConfigureListeners(WebApplicationBuilder builder)
     {
         var configuration = builder.Configuration;
-        configuration["Kestrel:Endpoints:Desktop:Url"] = DesktopUrl;
+        var desktopPort = GetDesktopPort(configuration);
+        configuration["Kestrel:Endpoints:Desktop:Url"] = $"http://{IPAddress.Loopback}:{desktopPort}";
         configuration["preferHostingUrls"] = "false";
         foreach (var endpoint in configuration.GetSection("Kestrel:Endpoints").GetChildren())
         {
@@ -213,10 +266,32 @@ internal static class WindowsHost
                 throw new InvalidOperationException("Invalid mobile synchronization endpoint.");
             }
 
-            configuration["Kestrel:Endpoints:MobileSync:Url"] = new UriBuilder(Uri.UriSchemeHttps, address.ToString(), url.Port).Uri.GetLeftPart(UriPartial.Authority);
+            configuration["Kestrel:Endpoints:MobileSync:Url"] =
+                new UriBuilder(Uri.UriSchemeHttps, address.ToString(), url.Port).Uri.GetLeftPart(UriPartial.Authority);
         }
 
-        builder.WebHost.ConfigureKestrel(options => options.Configure(configuration.GetSection("Kestrel"), reloadOnChange: false));
+        builder.WebHost.ConfigureKestrel(options =>
+            options.Configure(configuration.GetSection("Kestrel"), reloadOnChange: false));
+        return desktopPort;
+    }
+
+    /// <summary>
+    /// Validates the desktop origin before configuring the loopback listener.
+    /// </summary>
+    /// <param name="configuration">The selected profile settings.</param>
+    /// <returns>The port for desktop requests.</returns>
+    /// <exception cref="InvalidOperationException">The configured address is not a local HTTP origin.</exception>
+    private static int GetDesktopPort(IConfiguration configuration)
+    {
+        var desktopUrl = configuration["WindowsHost:DesktopUrl"] ?? Defaults["WindowsHost__DesktopUrl"];
+        if (!Uri.TryCreate(desktopUrl, UriKind.Absolute, out var desktop) || desktop.Scheme != Uri.UriSchemeHttp ||
+            desktop.Host != IPAddress.Loopback.ToString() || desktop.Port == 0 || desktop.UserInfo.Length != 0 ||
+            desktop.PathAndQuery != "/" || desktop.Fragment.Length != 0)
+        {
+            throw new InvalidOperationException("Invalid WindowsHost__DesktopUrl loopback endpoint.");
+        }
+
+        return desktop.Port;
     }
 
     /// <summary>
@@ -226,7 +301,8 @@ internal static class WindowsHost
     /// <returns>True for a private IPv4 or unique local IPv6 address.</returns>
     private static bool IsPrivateAddress(IPAddress address)
     {
-        return address.IsIPv6UniqueLocal || address.GetAddressBytes() is [10, _, _, _] or [172, >= 16 and <= 31, _, _] or [192, 168, _, _];
+        return address.IsIPv6UniqueLocal ||
+               address.GetAddressBytes() is [10, _, _, _] or [172, >= 16 and <= 31, _, _] or [192, 168, _, _];
     }
 
     /// <summary>

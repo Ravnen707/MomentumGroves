@@ -211,23 +211,9 @@ internal static class DiaryPortions
 
         var originalAmount = Number(original[GramsKey]) ?? 0;
         var drink = original["type"]?.ToString() == "drink";
-        var hasIngredients = entry[IngredientsKey] is JsonArray { Count: > 0 };
         var item = (entry[IngredientsKey] as JsonArray)?.OfType<JsonObject>().FirstOrDefault();
         var serving = entry[IngredientsKey] is JsonArray { Count: 1 } ? item?[ServingBasisKey] as JsonObject : null;
-        var originalUnit = original["unit"]?.ToString();
-        var mixed = hasIngredients && originalUnit is null;
-        var unchangedAmount = mixed ? 1 : originalAmount;
-        if (serving is not null)
-        {
-            unchangedAmount = Number(item?[ServingQuantityKey]) ?? 1;
-        }
-
-        if (nutrition is null && amount == unchangedAmount &&
-            (drink ? Number(entry["ml"]) == originalAmount && entry[DrinkBasisKey] is JsonObject
-                : unit == originalUnit) &&
-            Number(entry[GramsKey]) is double storedAmount &&
-            (storedAmount > 0 || mixed) &&
-            NutrientKeys.Take(4).All(key => entry[key]?.GetValueKind() == JsonValueKind.Number))
+        if (nutrition is null && CanReuseTotals(entry, amount, unit, originalAmount, drink, serving, item))
         {
             return entry;
         }
@@ -246,7 +232,7 @@ internal static class DiaryPortions
         {
             ApplyManualFood(entry, original, item, name, amount, unit, nutrition);
         }
-        else if (hasIngredients && entry[IngredientsKey] is JsonArray items)
+        else if (entry[IngredientsKey] is JsonArray { Count: > 0 } items)
         {
             ScaleMeal(entry, items, item, serving, amount, unit, originalAmount);
         }
@@ -257,6 +243,36 @@ internal static class DiaryPortions
 
         ValidateTotals(entry);
         return entry;
+    }
+
+    /// <summary>
+    /// Checks whether the stored portion and nutrient totals can be kept for a metadata-only edit.
+    /// </summary>
+    /// <param name="entry">The editable copy of the diary entry.</param>
+    /// <param name="amount">The requested quantity or multiplier.</param>
+    /// <param name="unit">The requested measurement unit.</param>
+    /// <param name="originalAmount">The stored weight or volume.</param>
+    /// <param name="drink">Whether the entry represents a drink.</param>
+    /// <param name="serving">The saved serving basis, if present.</param>
+    /// <param name="item">The first ingredient, if present.</param>
+    /// <returns>True when the quantity, measurement basis and stored totals remain valid.</returns>
+    private static bool CanReuseTotals(JsonObject entry, double amount, string? unit, double originalAmount, bool drink,
+        JsonObject? serving, JsonObject? item)
+    {
+        var originalUnit = entry["unit"]?.ToString();
+        var mixed = entry[IngredientsKey] is JsonArray { Count: > 0 } && originalUnit is null;
+        var unchangedAmount = mixed ? 1 : originalAmount;
+        if (serving is not null)
+        {
+            unchangedAmount = Number(item?[ServingQuantityKey]) ?? 1;
+        }
+
+        return amount == unchangedAmount &&
+            (drink ? Number(entry["ml"]) == originalAmount && entry[DrinkBasisKey] is JsonObject
+                : unit == originalUnit) &&
+            Number(entry[GramsKey]) is double storedAmount &&
+            (storedAmount > 0 || mixed) &&
+            NutrientKeys.Take(4).All(key => entry[key]?.GetValueKind() == JsonValueKind.Number);
     }
 
     /// <summary>
@@ -326,9 +342,7 @@ internal static class DiaryPortions
         var convertRecipe = recipeSize is > 0 && unit != originalUnit && (unit == "pc" || unit == recipeUnit);
         if (convertRecipe)
         {
-            var oldPortions = originalUnit == "pc" ? originalAmount : originalAmount / recipeSize.GetValueOrDefault();
-            var newPortions = unit == "pc" ? amount : amount / recipeSize.GetValueOrDefault();
-            factor = oldPortions > 0 ? newPortions / oldPortions : 1;
+            factor = RecipeScaleFactor(originalAmount, originalUnit, amount, unit, recipeSize.GetValueOrDefault());
             entry["unit"] = unit;
         }
 
@@ -354,6 +368,22 @@ internal static class DiaryPortions
         }
 
         RebuildMealTotals(entry, items, serving, amount, unit, mixed);
+    }
+
+    /// <summary>
+    /// Compares the original and requested recipe quantities in equivalent portions.
+    /// </summary>
+    /// <param name="originalAmount">The stored quantity.</param>
+    /// <param name="originalUnit">The stored measurement unit.</param>
+    /// <param name="amount">The requested quantity.</param>
+    /// <param name="unit">The requested measurement unit.</param>
+    /// <param name="recipeSize">The positive finished weight or volume per recipe.</param>
+    /// <returns>The ingredient multiplier, or one when the original portion count is nonpositive.</returns>
+    private static double RecipeScaleFactor(double originalAmount, string? originalUnit, double amount, string? unit, double recipeSize)
+    {
+        var oldPortions = originalUnit == "pc" ? originalAmount : originalAmount / recipeSize;
+        var newPortions = unit == "pc" ? amount : amount / recipeSize;
+        return oldPortions > 0 ? newPortions / oldPortions : 1;
     }
 
     /// <summary>

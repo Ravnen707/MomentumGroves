@@ -19,28 +19,7 @@ internal static class MiddlewareExtension
             app.UseHsts();
         }
 
-        var mobileSyncPort = app.Configuration.GetValue<int?>("MobileSync:Port");
-        if (mobileSyncPort is int port)
-        {
-            app.Use(async (context, next) =>
-            {
-                if (context.Connection.LocalPort == port && context.Connection.LocalIpAddress is { } ip &&
-                    !System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip))
-                {
-                    if (!context.Request.IsHttps || !IsMobileRequest(context.Request))
-                    {
-                        context.Response.StatusCode = StatusCodes.Status404NotFound;
-                        return;
-                    }
-                }
-
-                await next();
-            });
-        }
-        else
-        {
-            app.UseHttpsRedirection();
-        }
+        ConfigureTransport(app);
 
         var modules = app.Services.GetRequiredService<JavaScriptModuleAssets>();
         app.Use(modules.ServeAsync);
@@ -90,6 +69,36 @@ internal static class MiddlewareExtension
         });
         app.MapStaticAssets();
         app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+    }
+
+    /// <summary>
+    /// Restricts remote sync traffic to approved HTTPS endpoints or enables the default HTTPS redirect.
+    /// </summary>
+    /// <param name="app">The application receiving the transport middleware.</param>
+    private static void ConfigureTransport(WebApplication app)
+    {
+        var mobileSyncPort = app.Configuration.GetValue<int?>("MobileSync:Port");
+        if (mobileSyncPort is int port)
+        {
+            app.Use(async (context, next) =>
+            {
+                if (context.Connection.LocalPort == port && context.Connection.LocalIpAddress is { } ip &&
+                    !System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip))
+                {
+                    if (!context.Request.IsHttps || !IsMobileRequest(context.Request))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status404NotFound;
+                        return;
+                    }
+                }
+
+                await next();
+            });
+        }
+        else
+        {
+            app.UseHttpsRedirection();
+        }
     }
 
     /// <summary>

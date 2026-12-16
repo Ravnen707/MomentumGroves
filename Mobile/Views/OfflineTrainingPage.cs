@@ -620,16 +620,7 @@ public sealed class OfflineTrainingPage : ContentPage
                         : _sync.CachedImage(reference);
                     await MainThread.InvokeOnMainThreadAsync(() =>
                     {
-                        if (token.IsCancellationRequested || !_visible)
-                        {
-                            return;
-                        }
-                        var source = path is null ? null : ImageSource.FromFile(path);
-                        _imageSources[reference] = source;
-                        foreach (var row in _rows.Where(row => row.Exercise?.Image == reference))
-                        {
-                            row.Picture = source;
-                        }
+                        ApplyImage(reference, path, token);
                     });
                 });
         }
@@ -648,6 +639,26 @@ public sealed class OfflineTrainingPage : ContentPage
             {
                 _images = null;
             }
+        }
+    }
+
+    /// <summary>
+    /// Updates the image cache and matching rows while the page still accepts the result.
+    /// </summary>
+    /// <param name="reference">The exercise image identifier.</param>
+    /// <param name="path">The local image path, or null when unavailable.</param>
+    /// <param name="token">The cancellation token for the visible image batch.</param>
+    private void ApplyImage(string reference, string? path, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || !_visible)
+        {
+            return;
+        }
+        var source = path is null ? null : ImageSource.FromFile(path);
+        _imageSources[reference] = source;
+        foreach (var row in _rows.Where(row => row.Exercise?.Image == reference))
+        {
+            row.Picture = source;
         }
     }
 

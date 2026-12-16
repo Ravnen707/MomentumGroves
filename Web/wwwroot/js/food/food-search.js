@@ -134,6 +134,16 @@ function setupFoodSearch(picker, food, refresh) {
         };
     }
 
+    function ingredientValue(key, grams, entered) {
+        const original = adjustingItem?.[key];
+        const unchanged = original != null && selectedUnit === foodUnit(adjustingItem)
+            && grams === Number(adjustingItem.grams) && entered === parseDecimal(formatNutritionInput(original));
+        if (currentMode === 'search') {
+            return unchanged ? Number(original) * 100 / grams : selectedFoodPer100[key];
+        }
+        return unchanged ? Number(original) : entered;
+    }
+
     function readIngredientValues(grams) {
         const per100g = {};
         for (const key of fields) {
@@ -146,14 +156,7 @@ function setupFoodSearch(picker, food, refresh) {
             if (!Number.isFinite(entered) || entered < 0) {
                 return null;
             }
-            const original = adjustingItem?.[key];
-            const unchanged = original != null && selectedUnit === foodUnit(adjustingItem)
-                && grams === Number(adjustingItem.grams) && entered === parseDecimal(formatNutritionInput(original));
-            if (currentMode === 'search') {
-                per100g[key] = unchanged ? Number(original) * 100 / grams : selectedFoodPer100[key];
-            } else {
-                per100g[key] = unchanged ? Number(original) : entered;
-            }
+            per100g[key] = ingredientValue(key, grams, entered);
         }
         return per100g;
     }

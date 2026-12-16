@@ -7,14 +7,15 @@ const FOOD_KEY = 'sunhed.food.v1', WORKOUT_KEY = 'sunhed.workouts.v1', DONE_KEY 
 const state = Object.create(null);
 const trainingKey = 'sunhed.training-programs.v3';
 let savedTrainingWeights = {};
+
 function trainingWeights(programmes) {
     return Object.fromEntries((programmes?.groups ?? []).flatMap(group =>
         (group.programmes ?? []).flatMap(programme => (programme.exercises ?? [])
             .filter(exercise => exercise?.id)
             .map(exercise => [exercise.id, Number(exercise.kg) || 0]))));
 }
-let pendingSave = Promise.resolve();
-let dataReady = false;
+
+const saveState = {pending: Promise.resolve(), ready: false};
 const read = (key, fallback) => Object.prototype.hasOwnProperty.call(state, key) ? state[key] : fallback;
 const failedNutritionKeys = new Set();
 const pendingNutritionKeys = new Set();
@@ -32,11 +33,29 @@ function saveNutrition(values) {
     }
     const saved = queueSave(values, true);
     keys.forEach(key => pendingNutritionKeys.add(key));
-    return saved.finally(() => keys.forEach(key => pendingNutritionKeys.delete(key)));
+    return saved.finally(() => keys.forEach(key => pendingNutritionKeys.deconste(key)));
+}
+
+function getPendingSave() {
+    return saveState.pending;
+}
+
+function saveUrl(key, nutrition) {
+    if (nutrition) {
+        return '/api/momentum-data/nutrition';
+    }
+    return key === trainingKey ? '/api/training/programmes' : '/api/momentum-data/' + encodeURIComponent(key);
+}
+
+function showSaveConflict(details, nutrition, keys) {
+    if (nutrition) {
+        keys.forEach(key => failedNutritionKeys.add(key));
+    }
+    showDataError(nutrition ? details.message + ' Your change was not saved.' : details.message, nutrition);
 }
 
 function queueSave(values, nutrition = false) {
-    if (!dataReady) {
+    if (!saveState.ready) {
         throw new Error('The database is not ready.');
     }
     const keys = Object.keys(values);
@@ -50,26 +69,20 @@ function queueSave(values, nutrition = false) {
     if (!nutrition) {
         Object.assign(state, snapshot);
     }
-    pendingSave = pendingSave.catch(() => {
+    saveState.pending = saveState.pending.catch(() => {
     }).then(async () => {
         const training = key === trainingKey;
-        let url;
-        if (nutrition) {
-            url = '/api/momentum-data/nutrition';
-        } else {
-            url = training ? '/api/training/programmes' : '/api/momentum-data/' + encodeURIComponent(key);
-        }
+        const url = saveUrl(key, nutrition);
         const response = await fetch(url, {
             method: 'PUT', headers: {'Content-Type': 'application/json'},
-            body: training ? JSON.stringify({programmes: JSON.parse(body),
-                originalWeights: savedTrainingWeights}) : body
+            body: training ? JSON.stringify({
+                programmes: JSON.parse(body),
+                originalWeights: savedTrainingWeights
+            }) : body
         });
         if ((training || nutrition) && response.status === 409) {
             const details = await response.json();
-            if (nutrition) {
-                keys.forEach(key => failedNutritionKeys.add(key));
-            }
-            showDataError(nutrition ? details.message + ' Your change was not saved.' : details.message, nutrition);
+            showSaveConflict(details, nutrition, keys);
             return false;
         }
         if (!response.ok) {
@@ -91,7 +104,7 @@ function queueSave(values, nutrition = false) {
             'before reloading the page.');
         return false;
     });
-    return pendingSave;
+    return saveState.pending;
 }
 
 function showDataError(message, reload = false) {
@@ -121,7 +134,7 @@ async function initializeData() {
     }
     Object.assign(state, await response.json());
     savedTrainingWeights = trainingWeights(state[trainingKey]);
-    dataReady = true;
+    saveState.ready = true;
     if (!read(FIBER_START_KEY, null)) {
         const start = localDate();
         const saved = await fetch('/api/momentum-data/' + encodeURIComponent(FIBER_START_KEY), {
@@ -136,8 +149,7 @@ async function initializeData() {
 export {
     FOOD_KEY,
     state,
-    pendingSave,
-    dataReady,
+    getPendingSave,
     read,
     write,
     saveNutrition,

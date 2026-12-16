@@ -57,6 +57,8 @@ internal sealed class Journal(string id)
     /// <summary>
     /// Lists saved runs newest first and distinguishes missing completion records.
     /// </summary>
+    /// <param name="profile">The workflow profile to include.</param>
+    /// <returns>Readable run summaries for this profile in reverse modification order.</returns>
     internal static SavedRun[] List(string profile)
     {
         if (!Directory.Exists(Layout.Logs))
@@ -79,15 +81,7 @@ internal sealed class Journal(string id)
                 {
                     continue;
                 }
-                string state = events.LastOrDefault(e => e.Job == "controller" && e.Ended != null)?.DisplayState
-                    ?? "Active or interrupted";
-                string action = events[0].Detail switch
-                {
-                    "check" => "Validate",
-                    "backup" => "Run",
-                    _ => events.Any(e => e.Job == "history") ? "Validate" : "Run"
-                };
-                result.Add(new SavedRun(key, $"{events[0].Started?.ToLocalTime():g}   {action}   {state}   {key[..8]}"));
+                result.Add(DescribeRun(key, events));
             }
             catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
             {
@@ -96,5 +90,24 @@ internal sealed class Journal(string id)
             }
         }
         return result.ToArray();
+    }
+
+    /// <summary>
+    /// Formats a nonempty journal using its controller outcome and recorded or inferred action.
+    /// </summary>
+    /// <param name="key">The validated run identifier.</param>
+    /// <param name="events">The matching journal entries in recording order.</param>
+    /// <returns>The run summary for the history list.</returns>
+    private static SavedRun DescribeRun(string key, Entry[] events)
+    {
+        string state = events.LastOrDefault(e => e.Job == "controller" && e.Ended != null)?.DisplayState
+            ?? "Active or interrupted";
+        string action = events[0].Detail switch
+        {
+            "check" => "Validate",
+            "backup" => "Run",
+            _ => events.Any(e => e.Job == "history") ? "Validate" : "Run"
+        };
+        return new SavedRun(key, $"{events[0].Started?.ToLocalTime():g}   {action}   {state}   {key[..8]}");
     }
 }

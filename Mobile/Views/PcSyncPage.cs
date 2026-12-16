@@ -139,17 +139,8 @@ public sealed class PcSyncPage : ContentPage
         var address = _address.Text?.Trim() ?? "";
         var key = _key.Text?.Trim() ?? "";
         var fingerprint = SyncService.NormalizeFingerprint(_fingerprint.Text ?? "");
-        if (!SyncService.IsHttpsAddress(address) || (_canSync && key.Length < 16))
+        if (!ValidateSettings(address, key, fingerprint))
         {
-            _status.Text = _canSync
-                ? "Enter your PC's HTTPS address and a sync key of at least 16 characters."
-                : "Enter your PC's HTTPS address.";
-            return;
-        }
-
-        if (fingerprint.Length != 0 && (fingerprint.Length != 64 || !fingerprint.All(Uri.IsHexDigit)))
-        {
-            _status.Text = "Enter the PC certificate's 64-character SHA-256 fingerprint.";
             return;
         }
 
@@ -207,6 +198,32 @@ public sealed class PcSyncPage : ContentPage
             _address.IsEnabled = _key.IsEnabled = _fingerprint.IsEnabled = _sync.IsEnabled = true;
             _activeSync = null;
         }
+    }
+
+    /// <summary>
+    /// Checks the PC connection settings and displays the first validation error.
+    /// </summary>
+    /// <param name="address">The trimmed PC address.</param>
+    /// <param name="key">The supplied sync key.</param>
+    /// <param name="fingerprint">The normalized certificate fingerprint.</param>
+    /// <returns>True when the settings can be saved.</returns>
+    private bool ValidateSettings(string address, string key, string fingerprint)
+    {
+        if (!SyncService.IsHttpsAddress(address) || (_canSync && key.Length < 16))
+        {
+            _status.Text = _canSync
+                ? "Enter your PC's HTTPS address and a sync key of at least 16 characters."
+                : "Enter your PC's HTTPS address.";
+            return false;
+        }
+
+        if (fingerprint.Length != 0 && (fingerprint.Length != 64 || !fingerprint.All(Uri.IsHexDigit)))
+        {
+            _status.Text = "Enter the PC certificate's 64-character SHA-256 fingerprint.";
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>

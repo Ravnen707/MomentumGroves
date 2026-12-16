@@ -330,11 +330,11 @@ internal sealed partial class SupabaseNutritionStore
     /// <summary>
     /// Replays each pending operation against its original account and concurrency data.
     /// </summary>
-    /// <param name="token">Stops replay between operations so an in-flight acknowledgement can be persisted.</param>
+    /// <param name="token">Cancels queue acquisition and reads, then stops between operations so acknowledgements can be persisted.</param>
     /// <returns>The synchronization task.</returns>
     private async Task SynchronizeAsync(CancellationToken token)
     {
-        if (token.IsCancellationRequested || IsOffline || !await _replayGate.WaitAsync(0).ConfigureAwait(false))
+        if (!await TryStartReplayAsync(token).ConfigureAwait(false))
         {
             return;
         }
@@ -352,7 +352,7 @@ internal sealed partial class SupabaseNutritionStore
             }
 
             var queue =
-                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName).ConfigureAwait(false) ?? [];
+                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName, token).ConfigureAwait(false) ?? [];
             foreach (var operation in queue.ToArray())
             {
                 if (IsOffline || account != await _offline.AccountAsync().ConfigureAwait(false) ||
@@ -375,7 +375,7 @@ internal sealed partial class SupabaseNutritionStore
                 await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested && !queueLocked)
+        catch (OperationCanceledException) when (token.IsCancellationRequested && !changed)
         {
             return;
         }
@@ -385,16 +385,48 @@ internal sealed partial class SupabaseNutritionStore
         }
         finally
         {
-            if (queueLocked)
-            {
-                _queueGate.Release();
-            }
+            FinishReplay(queueLocked, changed);
+        }
+    }
 
-            _replayGate.Release();
-            if (changed)
-            {
-                QueueChanged?.Invoke(this, EventArgs.Empty);
-            }
+    /// <summary>
+    /// Attempts to reserve the replay gate without waiting for another synchronization.
+    /// </summary>
+    /// <param name="token">Cancels acquisition if Android stops the job.</param>
+    /// <returns>True only when the caller owns the replay gate and must release it.</returns>
+    private async Task<bool> TryStartReplayAsync(CancellationToken token)
+    {
+        if (token.IsCancellationRequested || IsOffline)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await _replayGate.WaitAsync(0, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Releases acquired replay locks before notifying observers of queue changes.
+    /// </summary>
+    /// <param name="queueLocked">Whether this replay acquired the queue gate.</param>
+    /// <param name="changed">Whether a queued operation was attempted.</param>
+    private void FinishReplay(bool queueLocked, bool changed)
+    {
+        if (queueLocked)
+        {
+            _queueGate.Release();
+        }
+
+        _replayGate.Release();
+        if (changed)
+        {
+            QueueChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

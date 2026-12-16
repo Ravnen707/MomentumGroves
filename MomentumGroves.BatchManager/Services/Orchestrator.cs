@@ -9,6 +9,11 @@ internal static class Orchestrator
     /// <summary>
     /// Requests cooperative cancellation before applying a bounded Windows process fallback.
     /// </summary>
+    /// <param name="id">The controller run identifier.</param>
+    /// <param name="profile">The selected backup profile.</param>
+    /// <param name="check">Whether to validate existing backups.</param>
+    /// <param name="token">Cancels launch or requests cooperative shutdown after launch.</param>
+    /// <returns>The controller exit code or 76 after cooperative cancellation.</returns>
     internal static async Task<int> RunAsync(string id, string profile, bool check, CancellationToken token)
     {
         var (host, dll, distribution) = Layout.Resolve();
@@ -25,29 +30,52 @@ internal static class Orchestrator
         };
         token.ThrowIfCancellationRequested();
         using var process = Process.Start(info)!;
-        var finished = Task.WhenAll(process.StandardOutput.BaseStream.CopyToAsync(Stream.Null),
-            process.StandardError.BaseStream.CopyToAsync(Stream.Null), process.WaitForExitAsync());
+        var finished = DrainControllerAsync(process);
         try
         {
             await finished.WaitAsync(token);
         }
         catch (OperationCanceledException)
         {
-            try
-            {
-                Directory.CreateDirectory(Layout.Logs);
-                File.Open(Path.Combine(Layout.Logs, id + ".cancel"), FileMode.OpenOrCreate).Dispose();
-                await finished.WaitAsync(TimeSpan.FromSeconds(25));
-            }
-            finally
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(true);
-                }
-            }
+            await StopControllerAsync(id, process, finished);
             return 76;
         }
         return process.ExitCode;
+    }
+
+    /// <summary>
+    /// Drains both redirected streams until exit, including while Ansible handles cancellation.
+    /// Stopping either reader early could block the controller during cleanup.
+    /// </summary>
+    /// <param name="process">The running WSL controller.</param>
+    /// <returns>Completion of the process and both stream readers.</returns>
+    private static Task DrainControllerAsync(Process process)
+    {
+        return Task.WhenAll(process.StandardOutput.BaseStream.CopyToAsync(Stream.Null),
+            process.StandardError.BaseStream.CopyToAsync(Stream.Null), process.WaitForExitAsync());
+    }
+
+    /// <summary>
+    /// Signals the controller and allows its shutdown grace period independently of the cancelled request.
+    /// </summary>
+    /// <param name="id">The run whose cancellation marker must be created.</param>
+    /// <param name="process">The controller to terminate if cooperative shutdown fails.</param>
+    /// <param name="finished">The controller exit and stream drain task.</param>
+    /// <returns>The bounded shutdown task.</returns>
+    private static async Task StopControllerAsync(string id, Process process, Task finished)
+    {
+        try
+        {
+            Directory.CreateDirectory(Layout.Logs);
+            File.Open(Path.Combine(Layout.Logs, id + ".cancel"), FileMode.OpenOrCreate).Dispose();
+            await finished.WaitAsync(TimeSpan.FromSeconds(25));
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(true);
+            }
+        }
     }
 }

@@ -224,14 +224,7 @@ internal sealed class NutritionPage : ContentPage
         }
         catch (Exception exception)
         {
-            if (!request.IsCancellationRequested && _visible)
-            {
-                _status.Text = Error(exception);
-                if (_store.IsOffline)
-                {
-                    _entryActions.IsEnabled = true;
-                }
-            }
+            ShowLoadFailure(exception, request.Token);
         }
         finally
         {
@@ -239,6 +232,25 @@ internal sealed class NutritionPage : ContentPage
             {
                 _read = null;
             }
+        }
+    }
+
+    /// <summary>
+    /// Displays the load error and keeps offline entry actions available.
+    /// </summary>
+    /// <param name="exception">The failure reported by the day request.</param>
+    /// <param name="token">The token for the selected day request.</param>
+    private void ShowLoadFailure(Exception exception, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || !_visible)
+        {
+            return;
+        }
+
+        _status.Text = Error(exception);
+        if (_store.IsOffline)
+        {
+            _entryActions.IsEnabled = true;
         }
     }
 
@@ -466,22 +478,29 @@ internal sealed class NutritionPage : ContentPage
             if (card.BindingContext is DiaryEntry entry)
             {
                 title.Text = entry.Entry["name"]?.ToString();
-                string? quantity;
-                if (entry.Entry["type"]?.ToString() == "drink")
-                {
-                    quantity = $"{entry.Entry["ml"] ?? entry.Entry["grams"]} ml";
-                }
-                else
-                {
-                    quantity = entry.Entry["unit"] is { } unit
-                        ? $"{entry.Entry["grams"]} {unit}" : entry.Entry["ingredients"]?.ToString();
-                }
+                var quantity = EntryQuantity(entry);
                 details.Text = $"{quantity} · {DiaryPortions.Number(entry.Entry["kcal"]):0.#} kcal\n{entry.Entry["notes"]}".TrimEnd();
             }
         };
         var surface = NutritionLayout.Surface(card);
         surface.Margin = new Thickness(0, 0, 0, 8);
         return surface;
+    }
+
+    /// <summary>
+    /// Formats a diary quantity using the drink volume, measured amount or ingredient description.
+    /// </summary>
+    /// <param name="entry">The diary entry bound to the card.</param>
+    /// <returns>The displayed quantity or null when no description is available.</returns>
+    private static string? EntryQuantity(DiaryEntry entry)
+    {
+        if (entry.Entry["type"]?.ToString() == "drink")
+        {
+            return $"{entry.Entry["ml"] ?? entry.Entry["grams"]} ml";
+        }
+
+        return entry.Entry["unit"] is { } unit
+            ? $"{entry.Entry["grams"]} {unit}" : entry.Entry["ingredients"]?.ToString();
     }
 
     /// <summary>

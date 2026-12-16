@@ -54,6 +54,14 @@ internal sealed class Retention(string folder, string registry, string run)
             File.Move(pending, pending[..^8] + ".published");
         }
 
+        QuarantineAbandonedWork();
+    }
+
+    /// <summary>
+    /// Quarantines registered staging directories without following links or deleting their contents.
+    /// </summary>
+    private void QuarantineAbandonedWork()
+    {
         // Move only registered work directories. Never recurse into or purge their contents.
         foreach (string active in Directory.EnumerateFiles(registry, "*.active"))
         {
