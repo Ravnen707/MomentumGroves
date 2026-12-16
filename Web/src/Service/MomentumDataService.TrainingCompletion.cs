@@ -74,25 +74,9 @@ public sealed partial class MomentumDataService
             if (completed)
             {
                 var key = $"{dateText}:{id}";
-                var exercises = new JsonArray();
-                foreach (var exercise in (programme["exercises"] as JsonArray ?? []).OfType<JsonObject>())
-                {
-                    var copy = (JsonObject)exercise.DeepClone();
-                    copy.Remove("image");
-                    copy.Remove("imageKey");
-                    exercises.Add(copy);
-                }
-
+                var history = CompletionHistory(programme, dateText);
                 snapshot.Done[key] = true;
-                snapshot.History[key] = new JsonObject
-                {
-                    ["date"] = dateText,
-                    ["boxId"] = programme["id"]!.DeepClone(),
-                    ["title"] = IsCompletionTruthy(programme["title"])
-                        ? programme["title"]!.DeepClone()
-                        : JsonValue.Create(""),
-                    ["exercises"] = exercises
-                };
+                snapshot.History[key] = history;
             }
             else
             {
@@ -105,6 +89,34 @@ public sealed partial class MomentumDataService
 
             return true;
         }, token);
+    }
+
+    /// <summary>
+    /// Copies programme details into completion history without image references.
+    /// </summary>
+    /// <param name="programme">The selected programme.</param>
+    /// <param name="dateText">The calendar key of the completion.</param>
+    /// <returns>An independent snapshot for history.</returns>
+    private static JsonObject CompletionHistory(JsonObject programme, string dateText)
+    {
+        var exercises = new JsonArray();
+        foreach (var exercise in (programme["exercises"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var copy = (JsonObject)exercise.DeepClone();
+            copy.Remove("image");
+            copy.Remove("imageKey");
+            exercises.Add(copy);
+        }
+
+        return new JsonObject
+        {
+            ["date"] = dateText,
+            ["boxId"] = programme["id"]!.DeepClone(),
+            ["title"] = IsCompletionTruthy(programme["title"])
+                ? programme["title"]!.DeepClone()
+                : JsonValue.Create(""),
+            ["exercises"] = exercises
+        };
     }
 
     /// <summary>

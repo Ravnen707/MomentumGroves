@@ -23,24 +23,22 @@ public sealed class FlexibleDecimalJsonConverter : JsonConverter<double>
             return reader.GetDouble();
         }
 
-        if (reader.TokenType == JsonTokenType.String)
+        var value = reader.TokenType == JsonTokenType.String ? reader.GetString()?.Trim() : null;
+        if (string.IsNullOrEmpty(value))
         {
-            var value = reader.GetString()?.Trim();
-            if (!string.IsNullOrEmpty(value))
-            {
-                var separator = value.Contains(',') ? ',' : '.';
-                if (separator == ',' && value.Contains('.'))
-                {
-                    throw new JsonException("Mixed decimal separators are not supported.");
-                }
+            throw new JsonException("Expected a valid numeric value.");
+        }
 
-                var normalized = separator == ',' ? value.Replace(',', '.') : value;
-                if (double.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                        CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed))
-                {
-                    return parsed;
-                }
-            }
+        if (value.Contains(',') && value.Contains('.'))
+        {
+            throw new JsonException("Mixed decimal separators are not supported.");
+        }
+
+        var normalized = value.Replace(',', '.');
+        if (double.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed))
+        {
+            return parsed;
         }
 
         throw new JsonException("Expected a valid numeric value.");

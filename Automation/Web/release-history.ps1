@@ -72,7 +72,7 @@ function Get-WebPlan([string]$Reserved, [long]$DraftId = 0) {
             throw 'Inconsistent Web reference history.'
         }
     }
-    if ($claimed -and ($env:GITHUB_EVENT_NAME -ceq 'pull_request' -or [int]$env:GITHUB_RUN_ATTEMPT -gt 1)) {
+    if ($claimed -and ($env:GITHUB_EVENT_NAME -ceq 'push' -or [int]$env:GITHUB_RUN_ATTEMPT -gt 1)) {
         throw 'Web already reserved for this commit. Inspect releases before a new dispatch.'
     }
 

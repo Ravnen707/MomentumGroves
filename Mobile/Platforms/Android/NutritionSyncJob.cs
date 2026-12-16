@@ -45,11 +45,11 @@ public sealed class NutritionSyncJob : JobService
     /// <summary>
     /// Starts replay off the UI thread in the Android job process.
     /// </summary>
-    /// <param name="parameters">The scheduled job parameters.</param>
+    /// <param name="params">The scheduled job parameters.</param>
     /// <returns>Whether asynchronous work was started.</returns>
-    public override bool OnStartJob(JobParameters? parameters)
+    public override bool OnStartJob(JobParameters? @params)
     {
-        if (parameters is null || IPlatformApplication.Current?.Services.GetService<SupabaseNutritionStore>() is not
+        if (@params is null || IPlatformApplication.Current?.Services.GetService<SupabaseNutritionStore>() is not
                 { } store)
         {
             return false;
@@ -58,16 +58,17 @@ public sealed class NutritionSyncJob : JobService
         _active?.Cancel();
         var run = new CancellationTokenSource();
         _active = run;
-        _ = Task.Run(() => ReplayAsync(parameters, store, run));
+        // ReplayAsync must run its completion cleanup even if Android stops the job before dispatch.
+        _ = Task.Run(() => ReplayAsync(@params, store, run), CancellationToken.None);
         return true;
     }
 
     /// <summary>
     /// Lets Android schedule another attempt if connectivity goes away.
     /// </summary>
-    /// <param name="parameters">The interrupted job parameters.</param>
+    /// <param name="params">The interrupted job parameters.</param>
     /// <returns>Whether Android should retry the job.</returns>
-    public override bool OnStopJob(JobParameters? parameters)
+    public override bool OnStopJob(JobParameters? @params)
     {
         _active?.Cancel();
         _active = null;
@@ -86,7 +87,12 @@ public sealed class NutritionSyncJob : JobService
         var retry = true;
         try
         {
-            await store.RunScheduledSyncAsync();
+            await store.RunScheduledSyncAsync(run.Token);
+            if (run.IsCancellationRequested)
+            {
+                return;
+            }
+
             retry = (await store.PendingAsync()).Any(item => item.State is "Pending" or "Sending");
         }
         catch (Exception exception)

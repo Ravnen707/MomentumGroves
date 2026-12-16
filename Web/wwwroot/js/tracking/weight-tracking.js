@@ -100,19 +100,31 @@ import {localDate} from '../core/utils.js';
         const input = byId('weight-milestone-form').elements.namedItem('milestone');
         if (document.activeElement !== input) input.value = nextMilestone ?? values.at(-1) ?? '';
         byId('weight-milestone-enabled').checked = goals.mode === 'milestone';
-        byId('weight-milestone-detail').textContent = active.type === 'milestone'
-            ? `${fmt(Math.max(0, (current ?? active.value) - active.value))} kg remaining to milestone`
-            : values.length && !nextMilestone ? 'Milestone reached' : values.length
-                ? 'Enable to track your milestone' : 'Set a milestone';
+        byId('weight-milestone-detail').textContent = milestoneDetail(active, current, values, nextMilestone);
         const final = Number(profile.targetWeight);
         const validFinal = Number.isFinite(final) && final >= 20 && final <= 500 ? final : null;
         byId('weight-final-goal').textContent = validFinal === null ? 'Not set' : `${fmt(validFinal)} kg`;
-        byId('weight-final-selected').textContent = active.type === 'final' ? 'Tracking' : active.type === null
-            ? 'Completed' : 'After milestone';
-        byId('weight-final-detail').textContent = validFinal === null
-            ? 'Set in Health & Nutrition Calculator' : active.type === 'final'
-                ? 'Goal tracked automatically' : 'From Health & Nutrition Calculator';
+        byId('weight-final-selected').textContent = finalStatus(active.type);
+        byId('weight-final-detail').textContent = finalDetail(validFinal, active.type);
         return active;
+    }
+
+    function milestoneDetail(active, current, values, nextMilestone) {
+        if (active.type === 'milestone') {
+            return `${fmt(Math.max(0, (current ?? active.value) - active.value))} kg remaining to milestone`;
+        }
+        if (!values.length) return 'Set a milestone';
+        return nextMilestone ? 'Enable to track your milestone' : 'Milestone reached';
+    }
+
+    function finalStatus(type) {
+        if (type === 'final') return 'Tracking';
+        return type === null ? 'Completed' : 'After milestone';
+    }
+
+    function finalDetail(validFinal, type) {
+        if (validFinal === null) return 'Set in Health & Nutrition Calculator';
+        return type === 'final' ? 'Goal tracked automatically' : 'From Health & Nutrition Calculator';
     }
 
     // Persists milestone settings without changing the BMI profile or weigh-ins.
@@ -197,7 +209,7 @@ import {localDate} from '../core/utils.js';
             <circle class="weight-chart-point weight-chart-trend" data-index="${i}" data-kind="trend" cx="${x(p)}"
                 cy="${y(p.trend)}" r="5" fill="#f5b66b" stroke="#172026" stroke-width="1.5" tabindex="0"
                 aria-label="${displayDate(p.date)}, estimated weight trend ${fmt(p.trend)} kilogram"/>`).join('');
-        host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img"
+        host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="group"
             aria-label="Actual weigh-ins and calculated weight trend">${grid}${targetLine}<path d="${path('weight')}"
             fill="none" stroke="#5ca8ed" stroke-width="2.5" stroke-linejoin="round"/>${visible.length > 1 ? `<path
             d="${path('trend')}" fill="none" stroke="#f5b66b" stroke-width="3"
@@ -238,6 +250,27 @@ import {localDate} from '../core/utils.js';
         });
     }
 
+    function renderForecast(points, active) {
+        const summary = byId('weight-forecast');
+        const detail = byId('weight-forecast-detail');
+        if (active.value === null) {
+            summary.textContent = active.finished ? 'All goals reached' : 'No active goal';
+            detail.textContent = '';
+            return;
+        }
+        const estimate = forecast(points, active.value);
+        if (estimate?.date) {
+            summary.textContent = estimate.date.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+            detail.textContent = `Recent trend: ${fmt(estimate.weeklyRate)} kg/week. ` +
+                'The estimate may vary by 1–2 months or more.';
+            return;
+        }
+        summary.textContent = estimate?.reached ? 'Goal reached' : 'Cannot estimate yet';
+        detail.textContent = estimate?.stalled
+            ? 'The recent trend does not show clear weight loss.'
+            : 'Requires at least 6 weigh-ins spanning 14 days.';
+    }
+
     // Renders summary, target forecast, and history from the saved measurements.
     function render() {
         const points = trendPoints(measuredPoints());
@@ -251,16 +284,7 @@ import {localDate} from '../core/utils.js';
         byId('weight-trend').textContent = last ? `${fmt(last.trend)} kg` : '–';
         const active = renderGoals(points);
         const target = active.value;
-        const estimate = target === null ? null : forecast(points, target);
-        byId('weight-forecast').textContent = target === null ? active.finished
-            ? 'All goals reached' : 'No active goal' : estimate?.date ? estimate.date.toLocaleDateString('en-GB', {
-            month: 'long',
-            year: 'numeric'
-        }) : estimate?.reached ? 'Goal reached' : 'Cannot estimate yet';
-        byId('weight-forecast-detail').textContent = target === null ? '' : estimate?.date
-                ? `Recent trend: ${fmt(estimate.weeklyRate)} kg/week. The estimate may vary by 1–2 months or more.` : estimate?.stalled
-                    ? 'The recent trend does not show clear weight loss.'
-                    : 'Requires at least 6 weigh-ins spanning 14 days.';
+        renderForecast(points, active);
         drawChart(points, target);
         const entries = Object.entries(history).filter(([date]) => validDate(date)).sort(([a],
                                                                                           [b]) => b.localeCompare(a));

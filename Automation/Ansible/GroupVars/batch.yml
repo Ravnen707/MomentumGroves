@@ -1,0 +1,9 @@
+---
+backup_jobs: [preflight, connect, create, validate, publish]
+check_jobs: [preflight, history]
+transport:
+  - /usr/bin/python3
+  - "{{ playbook_dir }}/../batch.py"
+  - stage
+  - "{{ execution }}"
+  - "{{ profile }}"

@@ -149,11 +149,17 @@ internal sealed class NutritionLibraryPage : ContentPage
     /// <returns>The search task.</returns>
     private async Task SearchAsync()
     {
-        _debounce?.Cancel();
+        var previous = _debounce;
         using var request = new CancellationTokenSource();
         _debounce = request;
         try
         {
+            if (previous is not null)
+            {
+                await previous.CancelAsync();
+                request.Token.ThrowIfCancellationRequested();
+            }
+
             await Task.Delay(250, request.Token);
             if (_visible && !request.IsCancellationRequested)
             {
@@ -162,11 +168,11 @@ internal sealed class NutritionLibraryPage : ContentPage
                 {
                     return;
                 }
-                _request?.Cancel();
+                var cancellation = _request?.CancelAsync() ?? Task.CompletedTask;
                 _model.Reset(query);
                 _matches = [];
                 _results.ItemsSource = _matches;
-                await LoadAsync();
+                await Task.WhenAll(cancellation, LoadAsync());
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)

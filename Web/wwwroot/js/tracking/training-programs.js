@@ -110,12 +110,13 @@ function renderTraining() {
         const weeks = document.querySelector('#training-progress-weeks');
         if (!weeks) return;
         const maxCount = Math.max(3, ...weekly.map(x => x.count));
-        weeks.innerHTML = `<div class="training-chart-y"><span>${maxCount}</span>
-            <span>${Math.round(maxCount / 2)}</span><span>0</span></div><div class="training-chart-plot">
-            <div class="training-chart-grid"></div>${weekly.map(x => `<div class="training-chart-column"
+        const columns = weekly.map(x => `<div class="training-chart-column"
             title="${x.range} · ${x.count} training days"><strong>${x.count}</strong>
             <div class="training-chart-bar" style="height:${x.count / maxCount * 100}%"></div>
-            <small>${x.label}</small></div>`).join('')}</div>`;
+            <small>${x.label}</small></div>`).join('');
+        weeks.innerHTML = `<div class="training-chart-y"><span>${maxCount}</span>
+            <span>${Math.round(maxCount / 2)}</span><span>0</span></div><div class="training-chart-plot">
+            <div class="training-chart-grid"></div>${columns}</div>`;
         const category = document.querySelector('#training-progress-category');
         const topic = document.querySelector('#training-progress-topic');
         const select = document.querySelector('#training-progress-exercise');
@@ -304,7 +305,7 @@ function renderTraining() {
         imageStatus.textContent = 'Loading pictures…';
         try {
             const response = await fetch('/api/training-images', {cache: 'no-store'});
-            if (!response.ok) throw new Error();
+            if (!response.ok) throw new Error('Could not retrieve the training image list.');
             const images = await response.json();
             imageStatus.textContent = images.length ? '' : 'No pictures are available yet.';
             imageGallery.innerHTML = images.map(image => `
@@ -354,6 +355,20 @@ function renderTraining() {
             }
         });
     });
+    function saveCompletion(id, input) {
+        const date = selectedDate();
+        const completed = input.checked;
+        savingCompletion = true;
+        root.querySelectorAll('[data-done]').forEach(checkbox => checkbox.disabled = true);
+        queueCompletion(async () => {
+            try {
+                await setProgrammeCompleted(id, completed, date);
+            } finally {
+                savingCompletion = false;
+            }
+        }, 'Could not confirm the training completion save. Refresh to check the saved state.');
+    }
+
     const draw = () => {
         tabs.innerHTML = [...groups, {id: 'progress', name: 'Training progress'}].map(group => {
             const selected = group.id === active;
@@ -521,19 +536,9 @@ function renderTraining() {
                 collect();
                 persist();
             }));
-            section.querySelectorAll('[data-done]').forEach(input => input.addEventListener('change', () => {
-                const date = selectedDate();
-                const completed = input.checked;
-                savingCompletion = true;
-                root.querySelectorAll('[data-done]').forEach(checkbox => checkbox.disabled = true);
-                queueCompletion(async () => {
-                    try {
-                        await setProgrammeCompleted(id, completed, date);
-                    } finally {
-                        savingCompletion = false;
-                    }
-                }, 'Could not confirm the training completion save. Refresh to check the saved state.');
-            }));
+            section.querySelectorAll('[data-done]').forEach(input => {
+                input.addEventListener('change', () => saveCompletion(id, input));
+            });
         });
     };
     tabs.addEventListener('click', event => {

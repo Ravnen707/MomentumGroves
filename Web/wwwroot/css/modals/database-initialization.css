@@ -14,8 +14,9 @@
     background: var(--panel);
 }
 
-.database-setup-dialog h2 {
-    margin-top: 0;
+.database-setup-dialog h1 {
+    font-size: 1.5em;
+    margin: 0 0 .83em;
 }
 
 .database-setup-error {

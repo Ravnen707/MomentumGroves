@@ -19,46 +19,36 @@ const totals = date => food().filter(item => item.date === date).reduce((result,
     return result;
 }, {kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, grams: 0});
 
-function renderFood() {
-    if (!document.querySelector('#food-list')) return;
-    const picker = document.querySelector('#selected-date');
-    const openFoodModal = setupFoodSearch(picker, food, update);
-    function update() {
-        const date = selectedDate();
-        const t = totals(date), g = getGoals(date), items = food().filter(x => x.date === date);
-        const sick = isSickDay(date);
-        const cheat = isCheatDay(date);
-        document.querySelector('#cheat-day')?.closest('.cheat-day-panel')?.classList.toggle('cheat-day-active', cheat);
-        document.querySelector('#food-list')?.classList.toggle('cheat-day-entries', cheat);
-        document.querySelector('.stats.stats-four')?.classList.toggle('cheat-day-stats', cheat && !sick);
-        for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {
-            setText(`#food-${key}`,
-                key === 'fiber' && !fiberActive(date) ? '–' : key === 'fiber' && !fiberComplete(date)
-                ? (fiberKnown(date) ? `${fmt(t.fiber)} g (partial)` : 'Not specified') : (sick || cheat)
-                ? `${fmt(t[key])}${key === 'kcal' ? ' kcal' : ' g'}` : `${fmt(t[key])} / ${fmt(g[key])}${key === 'kcal'
-                ? '' : ' g'}`);
-            setProgress(`#food-${key}-bar`, t[key], g[key], date, key);
-            updateZoneDisplay(key, t[key], g[key], date, 'food');
-            const stat = document.querySelector(`#food-${key}`);
-            if (stat) stat.classList.toggle('cheat-over', !sick && isCheatDay(date) && t[key] > g[key]);
-        }
-        const sickToggle = document.querySelector('#sick-day');
-        const sickStatus = document.querySelector('#sick-day-status');
-        if (sickToggle) sickToggle.checked = isSickDay(date);
-        if (sickStatus) sickStatus.textContent = isSickDay(date)
-            ? 'Sick day: intake is logged normally, but the day is excluded from the weekly nutrition balance.'
-            : 'Mark as a sick day if illness makes your usual nutrition targets inappropriate.';
-        const cheatToggle = document.querySelector('#cheat-day');
-        const cheatStatus = document.querySelector('#cheat-day-status');
-        if (cheatToggle) {
-            cheatToggle.checked = cheat;
-        }
-        if (cheatStatus) {
-            cheatStatus.textContent = cheat
-                ? 'Cheat day: intake is logged and still counts towards the weekly nutrition balance.'
-                : 'Mark as a cheat day to highlight it in orange. The day still counts towards the balance.';
-        }
-        setText('#meal-count', `${items.length} entries`);
+function nutrientIntake(key, value, goal, date, hideTarget) {
+    if (key === 'fiber' && !fiberActive(date)) return '–';
+    if (key === 'fiber' && !fiberComplete(date)) {
+        return fiberKnown(date) ? `${fmt(value)} g (partial)` : 'Not specified';
+    }
+    if (hideTarget) return `${fmt(value)}${key === 'kcal' ? ' kcal' : ' g'}`;
+    return `${fmt(value)} / ${fmt(goal)}${key === 'kcal' ? '' : ' g'}`;
+}
+
+function updateDayFlags(sick, cheat) {
+    const sickToggle = document.querySelector('#sick-day');
+    const sickStatus = document.querySelector('#sick-day-status');
+    if (sickToggle) sickToggle.checked = sick;
+    if (sickStatus) sickStatus.textContent = sick
+        ? 'Sick day: intake is logged normally, but the day is excluded from the weekly nutrition balance.'
+        : 'Mark as a sick day if illness makes your usual nutrition targets inappropriate.';
+    const cheatToggle = document.querySelector('#cheat-day');
+    const cheatStatus = document.querySelector('#cheat-day-status');
+    if (cheatToggle) {
+        cheatToggle.checked = cheat;
+    }
+    if (cheatStatus) {
+        cheatStatus.textContent = cheat
+            ? 'Cheat day: intake is logged and still counts towards the weekly nutrition balance.'
+            : 'Mark as a cheat day to highlight it in orange. The day still counts towards the balance.';
+    }
+}
+
+function renderMeals(items, openFoodModal, update) {
+    setText('#meal-count', `${items.length} entries`);
     setHTML('#food-list', items.length ? items.map(x => `
         <div class="meal-row">
             <div>
@@ -73,19 +63,42 @@ function renderFood() {
                 <button type="button" class="btn danger" data-remove="${esc(x.id)}">Delete</button>
             </div>
         </div>`).join('') : '<div class="empty">No entries for this date.</div>');
-        document.querySelectorAll('[data-remove]').forEach(btn => btn.addEventListener('click', async () => {
-            if (!confirm('Delete this entry?')) return;
-            btn.disabled = true;
-            try {
-                if (await write(FOOD_KEY, food().filter(x => String(x.id) !== btn.dataset.remove))) update();
-            } finally {
-                btn.disabled = false;
-            }
-        }));
-        document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
-            const item = food().find(x => String(x.id) === btn.dataset.edit);
-            if (item) openMealEditor(item, openFoodModal, food, update);
-        }));
+    document.querySelectorAll('[data-remove]').forEach(btn => btn.addEventListener('click', async () => {
+        if (!confirm('Delete this entry?')) return;
+        btn.disabled = true;
+        try {
+            if (await write(FOOD_KEY, food().filter(x => String(x.id) !== btn.dataset.remove))) update();
+        } finally {
+            btn.disabled = false;
+        }
+    }));
+    document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
+        const item = food().find(x => String(x.id) === btn.dataset.edit);
+        if (item) openMealEditor(item, openFoodModal, food, update);
+    }));
+}
+
+function renderFood() {
+    if (!document.querySelector('#food-list')) return;
+    const picker = document.querySelector('#selected-date');
+    const openFoodModal = setupFoodSearch(picker, food, update);
+    function update() {
+        const date = selectedDate();
+        const t = totals(date), g = getGoals(date), items = food().filter(x => x.date === date);
+        const sick = isSickDay(date);
+        const cheat = isCheatDay(date);
+        document.querySelector('#cheat-day')?.closest('.cheat-day-panel')?.classList.toggle('cheat-day-active', cheat);
+        document.querySelector('#food-list')?.classList.toggle('cheat-day-entries', cheat);
+        document.querySelector('.stats.stats-four')?.classList.toggle('cheat-day-stats', cheat && !sick);
+        for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {
+            setText(`#food-${key}`, nutrientIntake(key, t[key], g[key], date, sick || cheat));
+            setProgress(`#food-${key}-bar`, t[key], g[key], date, key);
+            updateZoneDisplay(key, t[key], g[key], date, 'food');
+            const stat = document.querySelector(`#food-${key}`);
+            if (stat) stat.classList.toggle('cheat-over', !sick && isCheatDay(date) && t[key] > g[key]);
+        }
+        updateDayFlags(sick, cheat);
+        renderMeals(items, openFoodModal, update);
     }
 
     const sickToggle = document.querySelector('#sick-day');

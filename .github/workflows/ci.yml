@@ -15,6 +15,61 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  batch:
+    name: Windows batch and synthetic verification
+    if: ${{ github.event.action != 'edited' || github.event.changes.base.ref.from }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: 10.0.x
+      - name: Compile manager and its console dependency
+        run: dotnet build MomentumGroves.BatchManager/MomentumGroves.BatchManager.csproj -c Release
+      - name: Check synthetic jobs on a disposable Windows runner
+        shell: python
+        run: |
+          import json, os, subprocess, uuid
+          from pathlib import Path
+          root = Path.cwd()
+          folder = Path(os.environ["LOCALAPPDATA"]) / "MomentumGroves/Practice/Supabase"
+          assert not folder.exists()
+          dll = root / "MomentumGroves.Batch/bin/Release/net10.0/MomentumGroves.Batch.dll"
+          def command(job, run, mode):
+              assert mode in ("practice", "fault")
+              return ["dotnet", str(dll), job, run, mode, str(root)]
+          def execute(mode):
+              run = uuid.uuid4().hex
+              with subprocess.Popen(command("lease", run, mode), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as lease:
+                  try:
+                      assert lease.stdout.readline().strip() == b"READY"
+                      other = subprocess.run(command("lease", uuid.uuid4().hex, mode),
+                                             stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+                      assert other.returncode == 75
+                      for job in ("preflight", "connect", "create", "validate", "publish", "history"):
+                          result = subprocess.run(command(job, run, mode), capture_output=True, timeout=30)
+                          expected = 40 if mode == "fault" and job == "validate" else 0
+                          assert result.returncode == json.loads(result.stdout)["code"] == expected, (job, result.stdout)
+                          if expected:
+                              break
+                  finally:
+                      lease.stdin.close()
+                      lease.wait(timeout=10)
+              return sorted(folder.glob("*.mgbackup.sqlite"))
+          a = execute("practice")
+          pair = execute("practice")
+          assert len(a) == 1 and len(pair) == 2 and a[0] == pair[0]
+          manual = folder / ("mg-" + "0"*21 + "-" + "0"*32 + ".mgbackup.sqlite")
+          manual.write_bytes(b"manual")
+          before = {p: p.read_bytes() for p in pair}
+          assert execute("fault") == [manual, *pair]
+          assert all(p.read_bytes() == data for p, data in before.items())
+          final = execute("practice")
+          assert len(final) == 3 and final[:2] == [manual, pair[1]] and manual.read_bytes() == b"manual"
+
   web:
     name: Web and tests
     if: ${{ github.event.action != 'edited' || github.event.changes.base.ref.from }}

@@ -91,9 +91,14 @@ public sealed class SyncService
         uri.Scheme == Uri.UriSchemeHttps && uri.Host.Length > 0 && uri.UserInfo.Length == 0 &&
         uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0;
 
+    /// <summary>
+    /// Transfers pending foods to the PC and removes only fully acknowledged batches.
+    /// </summary>
+    /// <param name="token">Cancels the initial read and stops new batches before dispatch.</param>
+    /// <returns>The total sent, imported and skipped food counts.</returns>
     public async Task<(int sent, int imported, int skipped)> TransferAsync(CancellationToken token = default)
     {
-        var foods = await _storage.GetFoodsAsync();
+        var foods = await _storage.GetFoodsAsync(token);
         if (foods.Count == 0)
         {
             return (0, 0, 0);
@@ -122,14 +127,16 @@ public sealed class SyncService
                 Content = FoodSyncJson.CreateContent(payload)
             };
             request.Headers.Add("X-Momentum-Sync-Key", secret);
-            using var response = await client.SendAsync(request, token);
+            // Let a dispatched batch finish under the HTTP timeout so its acknowledgement can be applied.
+            token.ThrowIfCancellationRequested();
+            using var response = await client.SendAsync(request, CancellationToken.None);
             if (!response.IsSuccessStatusCode)
             {
                 throw new HttpRequestException(
                     $"The PC rejected the transfer (HTTP {(int)response.StatusCode}).", null, response.StatusCode);
             }
 
-            var result = await response.Content.ReadFromJsonAsync<SyncResult>(token);
+            var result = await response.Content.ReadFromJsonAsync<SyncResult>(CancellationToken.None);
             if (result?.AcknowledgedIds == null || result.AcknowledgedIds.Count != batch.Length ||
                 !result.AcknowledgedIds.ToHashSet().SetEquals(batch.Select(food => food.Id)))
             {

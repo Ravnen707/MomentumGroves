@@ -162,7 +162,7 @@ public class TrainingController : Controller
             return BadRequest();
         }
 
-        var result = await data.SyncTrainingAsync(edits!, cancellationToken);
+        var result = await data.SyncTrainingAsync(edits, cancellationToken);
         Response.Headers.ETag = $"\"{result.Version()}\"";
         Response.Headers.CacheControl = "no-store";
         return Ok(result);

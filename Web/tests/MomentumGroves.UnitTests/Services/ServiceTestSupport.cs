@@ -151,9 +151,9 @@ internal sealed class TestLogger<T> : ILogger<T>
     /// <summary>
     /// Enables capture of every log level in the fixture.
     /// </summary>
-    /// <param name="level">The severity of the log entry.</param>
+    /// <param name="logLevel">The severity of the log entry.</param>
     /// <returns>True for all log levels.</returns>
-    public bool IsEnabled(LogLevel level)
+    public bool IsEnabled(LogLevel logLevel)
     {
         return true;
     }
@@ -162,15 +162,15 @@ internal sealed class TestLogger<T> : ILogger<T>
     /// Captures the formatted message and original exception for later assertions.
     /// </summary>
     /// <typeparam name="TState">The type of logging state supplied by the caller.</typeparam>
-    /// <param name="level">The severity of the log entry.</param>
-    /// <param name="id">The event identifier supplied to the logger.</param>
+    /// <param name="logLevel">The severity of the log entry.</param>
+    /// <param name="eventId">The event identifier supplied to the logger.</param>
     /// <param name="state">The logging state supplied by the code under test.</param>
     /// <param name="exception">The original exception passed to the logger.</param>
     /// <param name="formatter">The formatter that converts log state and exception to a message.</param>
-    public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception,
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
         Func<TState, Exception?, string> formatter)
     {
-        Entries.Add((level, formatter(state, exception), exception));
+        Entries.Add((logLevel, formatter(state, exception), exception));
     }
 
     /// <summary>
@@ -225,15 +225,15 @@ internal sealed class TestHttp : HttpMessageHandler, IHttpClientFactory
     /// Records the outgoing HTTP request before invoking the scripted response.
     /// </summary>
     /// <param name="request">The outgoing request to record.</param>
-    /// <param name="token">The token used to cancel the test operation.</param>
+    /// <param name="cancellationToken">The token used to cancel the test operation.</param>
     /// <returns>The response supplied by the test callback.</returns>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        token.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         Requests.Add(new CapturedRequest(request.Method, request.RequestUri!,
-            request.Content is null ? "" : await request.Content.ReadAsStringAsync(token),
+            request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken),
             request.Headers.ToDictionary(h => h.Key, h => string.Join(" ", h.Value))));
-        return await _respond(request, token);
+        return await _respond(request, cancellationToken);
     }
 
     /// <summary>

@@ -1,4 +1,4 @@
-import {initializeData, pendingSave, showDataError} from './core/storage.js';
+import {initializeData, getPendingSave, showDataError} from './core/storage.js';
 import {setupDatePicker} from './core/selected-date.js';
 import {drawChart, refreshHomeWorkouts, renderCalorieBalance, renderHome} from './home/dashboard.js?v=body-fat-estimate';
 import {renderFood} from './food/food-diary.js?v=selected-diary-date';
@@ -37,7 +37,7 @@ async function start() {
         const button = event.currentTarget;
         button.disabled = true;
         document.activeElement?.blur();
-        if (await pendingSave !== false) {
+        if (await getPendingSave() !== false) {
             location.reload();
         } else {
             button.disabled = false;

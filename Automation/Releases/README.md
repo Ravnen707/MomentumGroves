@@ -1,6 +1,6 @@
 # Production releases
 
-Squash feature PRs into `dev-master` for integration. Promote the repository's own `dev-master` to `main` with a regular merge commit. Set labels on the production PR before merging. **Production release** reads the labels at merge and checks out that exact merge commit. Closing without merging, merging other branches or forks and merging features into integration cannot start production jobs.
+Squash feature PRs into `dev-master` for integration. Promote the repository's own `dev-master` to `main` with a regular merge commit. Set labels on the production PR before merging. A push to `main` starts **Production release** under the protected branch ref. Planning matches the pushed SHA to a unique merged promotion PR, verifies both parents against the previous main tip and PR head, and reads label changes from the PR timeline up to that merge. All jobs check out the pushed SHA. Closing without merging, merging other branches or forks and merging features into integration cannot start production jobs.
 
 | Production PR labels | Request |
 | --- | --- |
@@ -50,7 +50,7 @@ The first production Web version is 1.0 for either choice, following Mobile's fi
 ### GitHub configuration
 
 - Under **Settings > Rules > Rulesets > New tag ruleset**, set enforcement to **Active**, include pattern `web-build-version-*`, no exclusions, empty bypass list. Enable **Restrict updates** and **Restrict deletions**. Leave **Restrict creations** off. Protect `web-v*` the same way, allowing Actions to create release tags. No seed tag is needed. Keep Mobile protections unchanged.
-- Keep the public repository, reviewed `main`, production labels and existing `production` environment limited to `main`. Allow Actions to create tags, drafts and assets and update releases with Contents write. Planning uses Contents read. Web needs no signing secrets. Keep Android secrets confined to Mobile signing. Use only these serialized publishers. External edits and tag creation do not share the workflow lock.
+- Keep the public repository, reviewed `main`, production labels and existing `production` environment limited to `main`. Allow Actions to create tags, drafts and assets and update releases with Contents write. Planning uses Contents and Pull requests read. Web needs no signing secrets. Keep Android secrets confined to Mobile signing. Use only these serialized publishers. External edits and tag creation do not share the workflow lock.
 - Windows 2025 and .NET 10 build the unsigned archive. The validator compiles the updater's distribution source directly and checks the final ZIP in temporary storage without starting the app. Packaging uses tracked inputs, an output allowlist and sensitive content checks. Review inputs for embedded credentials and private data before merging. Pattern checks cannot identify every secret.
 
 ### Failure and recovery

@@ -130,7 +130,7 @@ internal sealed class GitHubUpdateSource
 
         var uri = new Uri(Assets + id.ToString(CultureInfo.InvariantCulture));
         client.DefaultRequestHeaders.Accept.ParseAdd("application/octet-stream");
-        for (var redirects = 0; ; redirects++)
+        for (var redirects = 0; redirects <= MaxRedirects; redirects++)
         {
             var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK)
@@ -146,7 +146,7 @@ internal sealed class GitHubUpdateSource
                     EnsureSuccess(response);
                 }
 
-                if (redirects >= MaxRedirects || response.Headers.Location is not { } location ||
+                if (response.Headers.Location is not { } location ||
                     !Uri.TryCreate(uri, location, out uri) || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort ||
                     uri.UserInfo.Length != 0 || uri.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
                 {
@@ -154,6 +154,8 @@ internal sealed class GitHubUpdateSource
                 }
             }
         }
+
+        throw new InvalidDataException("Unexpected GitHub download redirect.");
     }
 
     /// <summary>

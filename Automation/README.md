@@ -7,7 +7,7 @@
 
 [Local Windows Web publication](../Web/docs/Windows.md#development-and-publication)
 
-Ansible workspace for exploring repeatable infrastructure and operational tasks. It contains placeholders for inventories, playbooks, roles, and variables.
+[Ansible exercises and manual batch orchestration](Ansible/README.md)
 
 [Monorepo overview](../README.md)
 
@@ -18,7 +18,7 @@ Ansible workspace for exploring repeatable infrastructure and operational tasks.
 
 [Produktionsudgivelser](Releases/README.md)
 
-Ansible-arbejdsområde til at udforske gentagelige infrastruktur- og driftsopgaver. Det indeholder pladsholdere til inventories, playbooks, roller og variabler.
+[Ansible-øvelser og manuel styring af batchjob](Ansible/README.md)
 
 [Overblik over monorepoet](../README.md)
 

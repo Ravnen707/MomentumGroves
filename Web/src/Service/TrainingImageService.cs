@@ -11,6 +11,9 @@ namespace MomentumGroves.Service;
 /// <param name="cloud">The configured exercise image store.</param>
 public sealed class TrainingImageService(IWebHostEnvironment environment, ITrainingImageStore? cloud = null)
 {
+    private const string JpegExtension = ".jpg";
+    private const string PngExtension = ".png";
+    private const string WebpExtension = ".webp";
     public const int MaxUploadBytes = 8_000_000;
 
     private readonly string _directory = Path.Combine(environment.WebRootPath ?? Path.Combine
@@ -65,7 +68,7 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
                    '/', '\\', '?', '#',
                    ':'
                ]) == -1 && !name.Any(char.IsControl) &&
-               Path.GetExtension(name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp";
+               Path.GetExtension(name).ToLowerInvariant() is JpegExtension or ".jpeg" or PngExtension or WebpExtension;
     }
 
     /// <summary>
@@ -84,7 +87,7 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
         files = files.Concat(Directory.EnumerateFiles(_uploads));
 #endif
         return files
-            .Where(path => Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp")
+            .Where(path => Path.GetExtension(path).ToLowerInvariant() is JpegExtension or ".jpeg" or PngExtension or WebpExtension)
             .Select(path => Describe(Path.GetFileName(path)))
             .DistinctBy(image => image.Url)
             .OrderBy(image => image.Name, StringComparer.OrdinalIgnoreCase)
@@ -154,9 +157,9 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
     {
         return extension switch
         {
-            ".jpg" => "image/jpeg",
-            ".png" => "image/png",
-            ".webp" => "image/webp",
+            JpegExtension => "image/jpeg",
+            PngExtension => "image/png",
+            WebpExtension => "image/webp",
             _ => throw new ArgumentException("Unsupported image type.")
         };
     }
@@ -170,17 +173,17 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
     {
         if (data.StartsWith(new byte[] { 0xff, 0xd8, 0xff }))
         {
-            return ".jpg";
+            return JpegExtension;
         }
 
         if (data.StartsWith(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }))
         {
-            return ".png";
+            return PngExtension;
         }
 
         if (data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..].StartsWith("WEBP"u8))
         {
-            return ".webp";
+            return WebpExtension;
         }
 
         return null;

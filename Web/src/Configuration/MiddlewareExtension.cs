@@ -19,35 +19,7 @@ internal static class MiddlewareExtension
             app.UseHsts();
         }
 
-        var mobileSyncPort = app.Configuration.GetValue<int?>("MobileSync:Port");
-        if (mobileSyncPort is int port)
-        {
-            app.Use(async (context, next) =>
-            {
-                if (context.Connection.LocalPort == port && context.Connection.LocalIpAddress is { } ip &&
-                    !System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip))
-                {
-                    var path = context.Request.Path;
-                    var method = context.Request.Method;
-                    var syncRequest =
-                        (HttpMethods.IsPost(method) && path == "/api/mobile/foods/import") ||
-                        ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) &&
-                         path == "/api/mobile/training/sync") ||
-                        (HttpMethods.IsGet(method) && path.StartsWithSegments("/TrainingImages"));
-                    if (!context.Request.IsHttps || !syncRequest)
-                    {
-                        context.Response.StatusCode = StatusCodes.Status404NotFound;
-                        return;
-                    }
-                }
-
-                await next();
-            });
-        }
-        else
-        {
-            app.UseHttpsRedirection();
-        }
+        ConfigureTransport(app);
 
         var modules = app.Services.GetRequiredService<JavaScriptModuleAssets>();
         app.Use(modules.ServeAsync);
@@ -97,5 +69,50 @@ internal static class MiddlewareExtension
         });
         app.MapStaticAssets();
         app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+    }
+
+    /// <summary>
+    /// Restricts remote sync traffic to approved HTTPS endpoints or enables the default HTTPS redirect.
+    /// </summary>
+    /// <param name="app">The application receiving the transport middleware.</param>
+    private static void ConfigureTransport(WebApplication app)
+    {
+        var mobileSyncPort = app.Configuration.GetValue<int?>("MobileSync:Port");
+        if (mobileSyncPort is int port)
+        {
+            app.Use(async (context, next) =>
+            {
+                if (context.Connection.LocalPort == port && context.Connection.LocalIpAddress is { } ip &&
+                    !System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip))
+                {
+                    if (!context.Request.IsHttps || !IsMobileRequest(context.Request))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status404NotFound;
+                        return;
+                    }
+                }
+
+                await next();
+            });
+        }
+        else
+        {
+            app.UseHttpsRedirection();
+        }
+    }
+
+    /// <summary>
+    /// Matches the methods and paths exposed on the remote synchronization port.
+    /// </summary>
+    /// <param name="request">The incoming HTTPS request.</param>
+    /// <returns>Whether this request is eligible for the mobile endpoints.</returns>
+    private static bool IsMobileRequest(HttpRequest request)
+    {
+        var path = request.Path;
+        var method = request.Method;
+        return (HttpMethods.IsPost(method) && path == "/api/mobile/foods/import") ||
+            ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) &&
+             path == "/api/mobile/training/sync") ||
+            (HttpMethods.IsGet(method) && path.StartsWithSegments("/TrainingImages"));
     }
 }

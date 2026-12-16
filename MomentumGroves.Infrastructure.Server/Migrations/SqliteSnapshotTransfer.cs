@@ -87,12 +87,10 @@ internal sealed class SqliteSnapshotTransfer
                                                                RecipeIngredients, ManualRecipeIngredients, Servings IN ACCESS EXCLUSIVE MODE;
                                                            """);
 
-        foreach (var table in Library.Prepend(State))
+        var occupied = Library.Prepend(State).FirstOrDefault(table => Count(destination, transaction, table.Name) != 0);
+        if (occupied is not null)
         {
-            if (Count(destination, transaction, table.Name) != 0)
-            {
-                throw new InvalidOperationException($"The destination already contains rows in {table.Name}.");
-            }
+            throw new InvalidOperationException($"The destination already contains rows in {occupied.Name}.");
         }
     }
 
@@ -209,14 +207,14 @@ internal sealed class SqliteSnapshotTransfer
         using var select = snapshot.Connection!.CreateCommand();
         select.Transaction = snapshot;
         select.CommandText = $"SELECT {GetSourceColumns(select, table)} FROM {table.Name}";
-        var expected = Count(snapshot.Connection!, snapshot, table.Name);
+        var expected = Count(snapshot.Connection, snapshot, table.Name);
         using var rows = select.ExecuteReader();
         using var insert = transaction.Connection!.CreateCommand();
         insert.Transaction = transaction;
         ConfigureInsert(insert, table);
         var copied = InsertRows(rows, insert, table.Types);
 
-        if (copied != expected || Count(transaction.Connection!, transaction, table.Name) != expected)
+        if (copied != expected || Count(transaction.Connection, transaction, table.Name) != expected)
         {
             throw new InvalidOperationException($"Row count verification failed for {table.Name}.");
         }

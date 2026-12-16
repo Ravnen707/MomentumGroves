@@ -61,10 +61,11 @@ function setupDrinks(picker, refresh) {
         const ml = parseDecimal(form.elements.ml.value);
         document.querySelector('#drink-amount-heading').textContent = `For ${fmt(ml)} ml`;
         for (const k of fields) {
-            const v = form.elements[k].value;
-            document.querySelector('#drink-total-' + k).textContent = v === '' || !Number.isFinite(parseDecimal(v))
-                || !Number.isFinite(ml) ? 'Not specified' : fmt(parseDecimal(v) * ml / 100) + (k === 'kcal'
-                ? ' kcal' : ' g');
+            const raw = form.elements[k].value;
+            const value = parseDecimal(raw);
+            const unit = k === 'kcal' ? ' kcal' : ' g';
+            document.querySelector('#drink-total-' + k).textContent = raw === '' || !Number.isFinite(value)
+                || !Number.isFinite(ml) ? 'Not specified' : fmt(value * ml / 100) + unit;
         }
     }
 
@@ -107,7 +108,7 @@ function setupDrinks(picker, refresh) {
             request = new AbortController();
             try {
                 const response = await fetch('/api/drinks/search?q=' + encodeURIComponent(q), {signal: request.signal});
-                if (!response.ok) throw Error('Search is temporarily unavailable');
+                if (!response.ok) throw new Error('Search is temporarily unavailable');
                 const data = await response.json();
                 if (id !== searchId) return;
                 const known = new Set(local.map(x => x.name.toLowerCase()));

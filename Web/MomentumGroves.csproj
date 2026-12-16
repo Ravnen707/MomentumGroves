@@ -12,6 +12,7 @@
         <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     </PropertyGroup>
     <ItemGroup>
+        <EmbeddedResource Include=".env.example" LogicalName="WindowsHost.defaults" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure.Server\MomentumGroves.Infrastructure.Server.csproj" />

@@ -72,14 +72,14 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
     {
         if (args.Length != 1 || args[0] is not ("--dry-run" or "--apply"))
         {
-            Console.Error.WriteLine("Usage: migrate-training-images --dry-run | --apply");
+            await Console.Error.WriteLineAsync("Usage: migrate-training-images --dry-run | --apply");
             return 2;
         }
 
         var database = services.GetRequiredService<PersonalDatabase>();
         if (!database.UsesPostgres)
         {
-            Console.Error.WriteLine("Configure the web project's Supabase database before copying exercise images.");
+            await Console.Error.WriteLineAsync("Configure the web project's Supabase database before copying exercise images.");
             return 2;
         }
 
@@ -100,14 +100,14 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
             var missing = await MissingReferencesAsync(database, keys, token);
             foreach (var image in missing)
             {
-                Console.WriteLine($"missing reference: {image}");
+                await Console.Out.WriteLineAsync($"missing reference: {image}");
             }
 
             var failed = missing.Count != 0;
             foreach (var path in paths.Where(path => TrainingImageService.IsImageName(Path.GetFileName(path))))
             {
                 var status = await migration.CopyAsync(path, apply, token);
-                Console.WriteLine($"{status}: {Path.GetFileName(path)}");
+                await Console.Out.WriteLineAsync($"{status}: {Path.GetFileName(path)}");
                 failed |= status is "invalid" or "conflict";
             }
 
@@ -116,7 +116,7 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
         catch (Exception exception) when (exception is TrainingImageStorageException or IOException or
                                               HttpRequestException or System.Data.Common.DbException or JsonException)
         {
-            Console.Error.WriteLine($"Image copy stopped ({exception.GetType().Name}). Local files were retained.");
+            await Console.Error.WriteLineAsync($"Image copy stopped ({exception.GetType().Name}). Local files were retained.");
             return 1;
         }
     }

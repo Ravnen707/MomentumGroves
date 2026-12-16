@@ -20,7 +20,7 @@ if ($LASTEXITCODE) { throw 'Cannot enumerate tracked Web inputs.' }
 $inputs = $files | Where-Object {
     $_ -notmatch '/tests/' -and ($_ -match '\.(cs|csproj|cshtml|targets)$' -or
         $_ -match '^Web/wwwroot/(css|js|Logo)/.+\.(css|js|png|jpg|webp)$' -or
-        $_ -eq 'Web/src/Data/frida-fiber.json')
+        $_ -eq 'Web/.env.example' -or $_ -eq 'Web/src/Data/frida-fiber.json')
 }
 # Never pick up runtime gallery uploads, even in a developer checkout.
 $gallery = git -C $root -c core.quotepath=false ls-files -- Web/wwwroot/TrainingImages

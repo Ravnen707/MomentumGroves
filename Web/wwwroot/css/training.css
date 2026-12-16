@@ -1,29 +1,4 @@
 /* Programme tabs and editable cards. */
-.training-program-tabs {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin: 18px 0 12px;
-}
-
-.training-program-tabs .active {
-    border-color: #a6da7e;
-    color: #a6da7e;
-}
-
-.training-program-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 16px;
-}
-
-.training-box-heading {
-    display: grid;
-    gap: 6px;
-    min-width: 0;
-    flex: 1;
-}
-
 .training-box-heading input {
     font-size: 1.15rem;
     font-weight: 700;
@@ -31,19 +6,8 @@
     max-width: 360px;
 }
 
-.training-box-controls {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
 .training-box-controls .btn {
     padding: 8px 11px;
-}
-
-.training-edit-box {
-    min-width: 0;
 }
 
 @media (max-width: 650px) {
@@ -64,8 +28,8 @@
 .training-progress-stats {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    margin: 18px 0;
+    gap: 14px;
+    margin: 0;
 }
 
 .training-progress-stats > div {
@@ -86,14 +50,6 @@
     opacity: .8;
 }
 
-.training-progress-weeks {
-    display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 12px;
-    height: 155px;
-    margin: 16px 0 24px;
-}
-
 .training-progress-week {
     display: flex;
     flex-direction: column;
@@ -112,10 +68,6 @@
 
 .training-progress-week small {
     font-size: .75rem;
-}
-
-.training-progress-strength {
-    margin-top: 14px;
 }
 
 .training-progress-strength-row {
@@ -156,13 +108,6 @@
     display: none !important;
 }
 
-.training-program-tabs {
-    border-bottom: 1px solid var(--border, #34414a);
-    padding-bottom: 0;
-    margin: 20px 0 22px;
-    gap: 5px;
-}
-
 .training-program-tabs .btn {
     border-radius: 10px 10px 0 0;
     background: transparent;
@@ -170,12 +115,6 @@
     border-bottom: 3px solid transparent;
     color: var(--muted, #a8b9c1);
     padding: 13px 20px;
-}
-
-.training-program-tabs .btn.active {
-    color: #a6da7e;
-    border-bottom-color: #a6da7e;
-    background: rgba(166, 218, 126, .07);
 }
 
 .training-development {
@@ -189,11 +128,6 @@
 
 .training-development-heading p {
     margin: 0;
-}
-
-.training-progress-stats {
-    margin: 0;
-    gap: 14px;
 }
 
 .training-progress-stats .training-stat {
@@ -237,8 +171,8 @@
 .training-progress-weeks {
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr);
-    height: 260px;
     gap: 10px;
+    height: 260px;
     margin: 22px 0 0;
 }
 
@@ -361,35 +295,11 @@
 }
 
 /* Exercise cards – Full Body programme editor */
-.training-exercise-list {
-    display: grid;
-    gap: 16px;
-    margin: 20px 0;
-}
-
-.training-exercise-card {
-    display: grid;
-    grid-template-columns: 160px minmax(0, 1fr);
-    gap: 18px;
-    padding: 16px;
-    border: 1px solid #344047;
-    border-radius: 14px;
-    background: #171f24;
-}
-
 .training-exercise-media {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-}
-
-.training-exercise-media img, .training-image-empty {
-    width: 100%;
-    aspect-ratio: 4/5;
-    object-fit: cover;
-    border-radius: 12px;
-    background: #10171b;
 }
 
 .training-image-empty {
@@ -441,36 +351,10 @@
     object-fit: contain;
 }
 
-.training-exercise-content {
-    min-width: 0;
-    display: grid;
-    align-content: start;
-    gap: 12px;
-}
-
-.training-exercise-heading {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-}
-
-.training-exercise-heading input {
-    flex: 1;
-    min-width: 0;
-    font-weight: 700;
-    font-size: 17px;
-}
-
 .training-exercise-content textarea {
     min-height: 62px;
     width: 100%;
     resize: vertical;
-}
-
-.training-exercise-inputs {
-    display: grid;
-    grid-template-columns: minmax(105px, 1.4fr) repeat(4, minmax(65px, 1fr));
-    gap: 10px;
 }
 
 .training-exercise-inputs label {
@@ -487,8 +371,10 @@
 
 .training-box-heading {
     display: grid;
-    grid-template-columns: minmax(150px, 1fr) minmax(150px, 1.5fr);
     gap: 12px;
+    min-width: 0;
+    flex: 1;
+    grid-template-columns: minmax(150px, 1fr) minmax(150px, 1.5fr);
 }
 
 .training-box-heading label {
@@ -497,25 +383,12 @@
 }
 
 @media (max-width: 800px) {
-    .training-exercise-card {
-        grid-template-columns: 110px minmax(0, 1fr);
-        gap: 12px;
-    }
-
-    .training-exercise-inputs {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
     .training-box-heading {
         grid-template-columns: 1fr;
     }
 }
 
 @media (max-width: 480px) {
-    .training-exercise-card {
-        grid-template-columns: 1fr;
-    }
-
     .training-exercise-media {
         max-width: 180px;
     }
@@ -524,9 +397,12 @@
 /* Training program cards: full-body sessions and independent routines */
 .training-program-tabs {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
+    margin: 20px 0 22px;
+    border-bottom: 1px solid var(--border, #34414a);
+    padding-bottom: 0;
+    align-items: center;
 }
 
 .training-program-tabs [role="tab"].active,
@@ -539,9 +415,9 @@
 
 .training-program-actions {
     display: flex;
+    justify-content: flex-end;
     flex-wrap: wrap;
     gap: 8px;
-    justify-content: flex-end;
     margin: 12px 0 20px;
 }
 
@@ -551,6 +427,7 @@
 }
 
 .training-edit-box {
+    min-width: 0;
     padding: clamp(16px, 2.5vw, 28px);
     border-radius: 18px;
 }
@@ -565,9 +442,9 @@
 
 .training-box-controls {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
     align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
 .training-box-controls label {
@@ -576,36 +453,24 @@
     gap: 6px;
 }
 
-.training-exercise-list {
-    display: grid;
-    grid-template-columns:repeat(auto-fit, minmax(min(100%, 390px), 1fr));
-    gap: 14px;
-}
-
-.training-exercise-card {
-    grid-template-columns:130px minmax(0, 1fr);
-    gap: 16px;
-    background: #1b252a;
-    border: 1px solid #35464c;
-    border-radius: 16px;
-    padding: 14px;
-}
-
 .training-exercise-media img, .training-image-empty {
+    width: 100%;
     aspect-ratio: 4/4.5;
     object-fit: contain;
+    border-radius: 12px;
     background: #111a1e;
 }
 
-.training-exercise-content {
-    gap: 10px;
-}
-
 .training-exercise-heading {
+    display: flex;
+    gap: 8px;
     align-items: start;
 }
 
 .training-exercise-heading input {
+    flex: 1;
+    min-width: 0;
+    font-weight: 700;
     font-size: 15px;
 }
 
@@ -617,15 +482,6 @@
 .training-exercise-tools .btn {
     padding: 6px 9px;
     min-width: 30px;
-}
-
-.training-exercise-inputs {
-    grid-template-columns:repeat(4, minmax(0, 1fr));
-    gap: 8px;
-}
-
-.training-exercise-inputs label:first-child {
-    grid-column: 1/-1;
 }
 
 .training-cardio-field {
@@ -659,31 +515,13 @@
     min-width: 0;
 }
 
-.training-development-card {
-    min-width: 0;
-}
-
-@media (max-width: 1050px) {
-    .training-exercise-list {
-        grid-template-columns:1fr;
-    }
-}
-
 @media (max-width: 700px) {
     .training-progress-filters {
         grid-template-columns:1fr;
     }
-
-    .training-exercise-card {
-        grid-template-columns:110px minmax(0, 1fr);
-    }
 }
 
 @media (max-width: 460px) {
-    .training-exercise-card {
-        grid-template-columns:1fr;
-    }
-
     .training-exercise-media {
         max-width: none;
         display: grid;
@@ -699,8 +537,9 @@
 /* Full Body: one illustrated exercise per row, as in the supplied reference. */
 .training-exercise-list {
     display: grid;
-    grid-template-columns:minmax(0, 1fr);
     gap: 16px;
+    margin: 20px 0;
+    grid-template-columns:minmax(0, 1fr);
 }
 
 .training-exercise-card {
@@ -708,6 +547,9 @@
     grid-template-columns:165px minmax(0, 1fr);
     gap: 20px;
     padding: 18px;
+    border: 1px solid #35464c;
+    border-radius: 16px;
+    background: #1b252a;
     align-items: start;
 }
 
@@ -722,6 +564,7 @@
 .training-exercise-content {
     min-width: 0;
     display: grid;
+    align-content: start;
     gap: 12px;
 }
 

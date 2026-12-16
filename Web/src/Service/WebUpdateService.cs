@@ -5,6 +5,9 @@ namespace MomentumGroves.Service;
 
 internal sealed class WebUpdateService
 {
+    private const string CheckAction = "check";
+    private const string ReadyState = "ready";
+
     private readonly WebReleaseSource _source;
     private readonly WebInstaller _installer;
     private readonly IHostApplicationLifetime _lifetime;
@@ -77,7 +80,7 @@ internal sealed class WebUpdateService
                     return;
                 }
 
-                Start("check", null);
+                Start(CheckAction, null);
             }
             catch (Exception)
             {
@@ -101,7 +104,7 @@ internal sealed class WebUpdateService
                 return false;
             }
 
-            if (action == "check" && _status.State != "ready")
+            if (action == CheckAction && _status.State != ReadyState)
             {
                 if (DateTimeOffset.UtcNow < _nextManual)
                 {
@@ -116,11 +119,11 @@ internal sealed class WebUpdateService
             {
                 Set("downloading", "Preparing a separate download folder…", 0);
             }
-            else if (action == "install" && _status.State == "ready" && _release?.Version.ToString() == version)
+            else if (action == "install" && _status.State == ReadyState && _release?.Version.ToString() == version)
             {
-                if (!FridaUpdateService.InstallLock.Wait(0))
+                if (!FridaUpdateService.InstallLock.Wait(0, CancellationToken.None))
                 {
-                    Set("ready", "Wait for the Frida installation to finish before restarting.");
+                    Set(ReadyState, "Wait for the Frida installation to finish before restarting.");
                     return false;
                 }
 
@@ -132,7 +135,7 @@ internal sealed class WebUpdateService
             }
 
             _busy = true;
-            _operation = Task.Run(() => ExecuteAsync(action));
+            _operation = Task.Run(() => ExecuteAsync(action), CancellationToken.None);
             return true;
         }
     }
@@ -156,7 +159,7 @@ internal sealed class WebUpdateService
         }
         catch (Exception)
         {
-            Console.Error.WriteLine("Web update staging cleanup incomplete. See Windows.md.");
+            await Console.Error.WriteLineAsync("Web update staging cleanup incomplete. See Windows.md.");
         }
     }
 
@@ -171,7 +174,7 @@ internal sealed class WebUpdateService
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.ApplicationStopping);
-            if (action == "check")
+            if (action == CheckAction)
             {
                 timeout.CancelAfter(TimeSpan.FromSeconds(45));
                 var stamp = Path.Combine(_profile, "web-update-check");
@@ -195,7 +198,7 @@ internal sealed class WebUpdateService
                 Set("validating", "Validating archive, application version and files…");
                 WebDistribution.Extract(file, _installer.Candidate);
                 _installer.Validate(_release!);
-                Set("ready", $"Web {_release!.Version} is ready. Save work in every tab before installing.");
+                Set(ReadyState, $"Web {_release!.Version} is ready. Save work in every tab before installing.");
             }
             else
             {
@@ -206,25 +209,7 @@ internal sealed class WebUpdateService
         }
         catch (Exception error)
         {
-            var reason = error switch
-            {
-                HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } =>
-                    "GitHub denied access or reached its request limit. Try later.",
-                HttpRequestException or OperationCanceledException => "Connection or timeout error. Try later.",
-                InvalidDataException => "Release or application files failed validation.",
-                IOException or UnauthorizedAccessException => "Check free space, permissions, locked files and the .web-update folder.",
-                _ => "Invalid metadata or unexpected failure. See Windows.md."
-            };
-            var operation = action == "check" ? "Update check unavailable" : action == "install" ? "Installation failed" : "Download failed";
-            Set("idle", $"{operation}. {reason}");
-            try
-            {
-                _installer.Discard();
-            }
-            catch (Exception)
-            {
-                Set("idle", $"{operation}. Staging cleanup failed. See Windows.md.");
-            }
+            HandleUpdateFailure(action, error);
         }
         finally
         {
@@ -240,6 +225,40 @@ internal sealed class WebUpdateService
                     _busy = false;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Reports a sanitized update failure and attempts to remove the staging files.
+    /// </summary>
+    /// <param name="action">The requested update operation.</param>
+    /// <param name="error">The original failure used for classification.</param>
+    private void HandleUpdateFailure(string action, Exception error)
+    {
+        var reason = error switch
+        {
+            HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } =>
+                "GitHub denied access or reached its request limit. Try later.",
+            HttpRequestException or OperationCanceledException => "Connection or timeout error. Try later.",
+            InvalidDataException => "Release or application files failed validation.",
+            IOException or UnauthorizedAccessException =>
+                "Check free space, permissions, locked files and the .web-update folder.",
+            _ => "Invalid metadata or unexpected failure. See Windows.md."
+        };
+        var operation = action switch
+        {
+            CheckAction => "Update check unavailable",
+            "install" => "Installation failed",
+            _ => "Download failed"
+        };
+        Set("idle", $"{operation}. {reason}");
+        try
+        {
+            _installer.Discard();
+        }
+        catch (Exception)
+        {
+            Set("idle", $"{operation}. Staging cleanup failed. See Windows.md.");
         }
     }
 
@@ -269,7 +288,8 @@ internal sealed class WebUpdateService
     {
         lock (_sync)
         {
-            var available = state is "available" or "downloading" or "validating" or "ready" or "installing" ? _release?.Version.ToString() : null;
+            var available = state is "available" or "downloading" or "validating" or ReadyState or "installing"
+                ? _release?.Version.ToString() : null;
             _status = new WebUpdateStatus(_current.ToString(), state, message, available, progress, _status.Installation);
         }
     }

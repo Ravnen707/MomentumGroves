@@ -1,3 +1,4 @@
+import {parseDecimal} from "../core/utils.js";
 import {ingredientRow, nutritionSummary, roundFoodAmount} from "./ingredient-row.js?v=meal-edit";
 import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
 
@@ -16,10 +17,7 @@ export const openEntryEditor = (() => {
     const nutrientKeys = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
     const requiredKeys = ['grams', 'kcal', 'protein', 'carbs', 'fat'];
     const numericKeys = [...requiredKeys, 'fiber'];
-    const parseDecimal = value => {
-        const text = String(value ?? '').trim().replace(',', '.');
-        return text && /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
-    };
+
     const round = value => Number(Number(value).toFixed(3));
     const input = key => form.elements.namedItem(key);
     let original = null;
@@ -130,8 +128,8 @@ export const openEntryEditor = (() => {
         editingIngredients = false;
         form.reset();
         for (const key of ['name', 'notes', 'ingredients', ...numericKeys]) {
-            input(key).value = item[key] == null ? '' :
-                numericKeys.includes(key) ? formatNutritionInput(item[key]) : item[key];
+            const value = item[key];
+            input(key).value = value != null && numericKeys.includes(key) ? formatNutritionInput(value) : (value ?? '');
         }
         for (const key of nutrientKeys) input(key).oninput = null;
         ingredientItems = item.type !== 'drink' && Array.isArray(item.ingredientItems)
@@ -148,17 +146,13 @@ export const openEntryEditor = (() => {
         input('name').focus();
     }
 
-    form.addEventListener('submit', async event => {
-        event.preventDefault();
-        if (!original || !save || !form.reportValidity()) {
-            return;
-        }
+    function readMealValues() {
         const values = {};
         for (const key of requiredKeys) {
             const value = parseDecimal(input(key).value);
             if (!Number.isFinite(value) || value < 0 || (key === 'grams' && value <= 0)) {
                 message.textContent = 'Check the amount and nutritional values.';
-                return;
+                return null;
             }
             values[key] = value;
         }
@@ -166,7 +160,7 @@ export const openEntryEditor = (() => {
         values.fiber = fiberText ? parseDecimal(fiberText) : null;
         if (values.fiber != null && (!Number.isFinite(values.fiber) || values.fiber < 0)) {
             message.textContent = 'Check fibre.';
-            return;
+            return null;
         }
         if (!editingIngredients && values.grams === parseDecimal(formatNutritionInput(original.grams))) {
             for (const key of numericKeys) {
@@ -175,6 +169,16 @@ export const openEntryEditor = (() => {
                 }
             }
         }
+        return values;
+    }
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!original || !save || !form.reportValidity()) {
+            return;
+        }
+        const values = readMealValues();
+        if (!values) return;
         const name = input('name').value.trim();
         if (!name) {
             return;

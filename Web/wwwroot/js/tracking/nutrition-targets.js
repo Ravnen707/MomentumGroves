@@ -35,27 +35,31 @@ function nutritionColor(key, value, goal, date) {
 
 const zoneNames = {low: 'Low', good: 'Good', high: 'High', over: 'Above target'};
 
+function zoneDescription(ranges, key, value, date, inactive, unknown) {
+    if (!ranges) return {title: '', text: ''};
+    if (inactive) return {title: 'Fibre was not assessed on this date', text: 'Not active yet'};
+    if (unknown) return {title: 'Fibre is missing for one or more entries', text: 'Partially/not specified'};
+    if (isSickDay(date)) return {title: 'Sick day – target assessment paused', text: 'Sick day – targets paused'};
+    const text = isCheatDay(date) ? 'Cheat day – included in balance' : zoneNames[nutritionZone(value, ranges[key])];
+    return {title: text, text};
+}
+
 function updateZoneDisplay(key, value, goal, date, prefix) {
     const ranges = getNutritionRanges(date);
-    const zoneLabel = ranges ? zoneNames[nutritionZone(value, ranges[key])] : '';
-    const hasTarget = !!ranges;
     const inactive = key === 'fiber' && !fiberActive(date);
     const unknown = key === 'fiber' && !fiberComplete(date);
     const stat = document.querySelector(prefix === 'home' ? `#${key}-stat` : `#food-${key}`);
-    if (stat) {
-        stat.style.color = inactive || unknown ? 'var(--muted)' : nutritionColor(key, value, goal, date);
-        stat.title = !hasTarget ? '' : inactive ? 'Fibre was not assessed on this date' : unknown
-            ? 'Fibre is missing for one or more entries' : isSickDay(date)
-            ? 'Sick day – target assessment paused' : isCheatDay(date)
-            ? 'Cheat day – included in balance' : zoneLabel;
-    }
     const label = document.querySelector(prefix === 'home' ? `#${key}-zone` : `#food-${key}-zone`);
+    if (!stat && !label) return;
+    const description = zoneDescription(ranges, key, value, date, inactive, unknown);
+    const color = inactive || unknown ? 'var(--muted)' : nutritionColor(key, value, goal, date);
+    if (stat) {
+        stat.style.color = color;
+        stat.title = description.title;
+    }
     if (label) {
-        const cheat = !isSickDay(date) && isCheatDay(date);
-        label.textContent = !hasTarget ? '' : inactive ? 'Not active yet' : unknown
-            ? 'Partially/not specified' : isSickDay(date) ? 'Sick day – targets paused' : cheat
-            ? 'Cheat day – included in balance' : zoneLabel;
-        label.style.color = inactive || unknown ? 'var(--muted)' : nutritionColor(key, value, goal, date);
+        label.textContent = description.text;
+        label.style.color = color;
     }
 }
 

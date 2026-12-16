@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using MomentumGroves.Configuration;
 using MomentumGroves.Models;
 
 namespace MomentumGroves.Service;
@@ -204,11 +205,11 @@ internal sealed class WebInstaller
         }
 
         var root = workspace[..^Suffix.Length];
-        var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MomentumGroves", "Web");
         var executable = Path.Combine(root, WebDistribution.Executable);
         var failure = "Installation failed before replacement. Reopen MomentumGroves and see Windows.md.";
         try
         {
+            var profile = WindowsHost.GetProfilePath();
             CheckLocation(root, profile);
             WebDistribution.CheckParents(helper);
             var fields = Console.ReadLine()!.Split(' ');

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MomentumGroves.Infrastructure.Server/MomentumGroves.Infrastructure.Server.csproj" />
+    <None Remove="batch.local.json;**/.mg-staging/**;**/*.mgbackup.sqlite*;**/*.batch.jsonl" />
+    <Folder Include="Cobol\" />
+    <Folder Include="Configuration\" />
+    <Folder Include="Documentation\" />
+    <Folder Include="Jcl\" />
+    <Folder Include="Jobs\Backup\" />
+    <Folder Include="Jobs\Exports\" />
+    <Folder Include="Jobs\Nutrition\" />
+    <Folder Include="Jobs\Reports\" />
+    <Folder Include="Jobs\Training\" />
+    <Folder Include="Jobs\Validation\" />
+    <Folder Include="Monitoring\" />
+    <Folder Include="Scheduling\" />
+    <Folder Include="Scripts\" />
+  </ItemGroup>
+</Project>

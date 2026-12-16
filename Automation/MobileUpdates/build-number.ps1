@@ -59,7 +59,7 @@ function Get-MobileHistory([switch]$ForRelease, [long]$DraftId = 0, [long]$Candi
             $versions.Add($Matches[1])
         }
     }
-    if ($claimed -and ($env:GITHUB_EVENT_NAME -ceq 'pull_request' -or [int]$env:GITHUB_RUN_ATTEMPT -gt 1)) {
+    if ($claimed -and ($env:GITHUB_EVENT_NAME -ceq 'push' -or [int]$env:GITHUB_RUN_ATTEMPT -gt 1)) {
         throw 'This commit already has a Mobile reservation. Inspect releases before a fresh manual dispatch.'
     }
     foreach ($release in (Get-MobileList 'releases?per_page=100')) {
@@ -81,7 +81,7 @@ function Get-MobileHistory([switch]$ForRelease, [long]$DraftId = 0, [long]$Candi
                 $commit = git rev-parse --verify "refs/tags/$($release.tag_name)^{commit}"
                 if ($LASTEXITCODE -or !$commit) { throw 'Cannot verify published Mobile history.' }
                 if ($commit -ceq $env:RELEASE_SHA) { throw 'Mobile already published for this commit. Check latest.' }
-                if ($env:GITHUB_EVENT_NAME -ceq 'pull_request') {
+                if ($env:GITHUB_EVENT_NAME -ceq 'push') {
                     git merge-base --is-ancestor $commit HEAD
                     if ($LASTEXITCODE) { throw 'Published Mobile history is newer than this merge or unrelated.' }
                 }

@@ -18,7 +18,7 @@ async function loadRuntime() {
 export function calculateNutrition(profile) {
     const values = exports.Calculate(Number(profile.weight), Number(profile.targetWeight), Number(profile.height),
         Number(profile.age), String(profile.sex), Boolean(profile.includeTraining), Number(profile.trainingDays),
-        Number(profile.deficit), Number.isFinite(profile.bodyFatPercent) ? profile.bodyFatPercent : NaN,
+        Number(profile.deficit), Number.isFinite(profile.bodyFatPercent) ? profile.bodyFatPercent : Number.NaN,
         Number(profile.proteinFactor), Number(profile.fatPercent));
     if (!values.length) return null;
     const [bmr, factor, maintenance, kcal, protein, carbs, fat, dailyDeficit, weeklyLoss, fiber] = values;

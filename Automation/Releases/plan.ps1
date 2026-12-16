@@ -24,17 +24,47 @@ if ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch') {
     $labels = @("release:$env:APPLICATION")
     if ($increment -ceq 'major') { $labels += "version:$($env:APPLICATION)-major" }
 } else {
-    $pr = $event.pull_request
-    if ($env:GITHUB_EVENT_NAME -cne 'pull_request' -or $event.action -cne 'closed' -or $pr.merged -ne $true -or
-        $pr.base.repo.id -ne $event.repository.id -or $pr.head.repo.id -ne $event.repository.id -or
-        $pr.base.ref -cne 'main' -or $pr.head.ref -cne 'dev-master' -or $pr.merge_commit_sha -cne $env:RELEASE_SHA) {
-        throw 'Invalid production merge event.'
+    if ($env:GITHUB_EVENT_NAME -cne 'push' -or $event.ref -cne $env:GITHUB_REF -or
+        $event.deleted -or $event.forced -or $event.after -cne $env:GITHUB_SHA -or
+        $env:RELEASE_SHA -cne $env:GITHUB_SHA) {
+        throw 'Invalid production push.'
     }
+
+    function Get-ReleaseRecords([string]$Path) {
+        $json = gh api --paginate --slurp "repos/$env:GITHUB_REPOSITORY/${Path}?per_page=100"
+        if ($LASTEXITCODE -or !$json) { throw "Cannot read $Path." }
+        $pages = ConvertFrom-Json -InputObject ($json -join "`n") -AsHashtable -NoEnumerate
+        foreach ($page in $pages) {
+            if ($page -isnot [array]) { throw "Unexpected response for $Path." }
+            $page
+        }
+    }
+
+    $matchesForCommit = @(Get-ReleaseRecords "commits/$env:RELEASE_SHA/pulls" | Where-Object {
+        $_.merged_at -and $_.merge_commit_sha -ceq $env:RELEASE_SHA -and
+        $_.base.repo.id -eq $event.repository.id -and $_.head.repo.id -eq $event.repository.id -and
+        $_.base.ref -ceq 'main' -and $_.head.ref -ceq 'dev-master'
+    })
+    if (!$matchesForCommit.Count) { Write-Host 'No matching production PR. Skipping publication.'; return }
+    if ($matchesForCommit.Count -ne 1) { throw 'Ambiguous production merge.' }
+    $pr = $matchesForCommit[0]
     $parents = (git show -s --format=%P HEAD) -split ' '
-    if ($LASTEXITCODE -or $parents.Count -ne 2 -or $parents[1] -cne $pr.head.sha) {
+    if ($LASTEXITCODE -or $parents.Count -ne 2 -or $parents[0] -cne $event.before -or $parents[1] -cne $pr.head.sha) {
         throw 'Expected a regular merge of the approved dev-master commit.'
     }
-    $labels = @($pr.labels | ForEach-Object { $_.name })
+
+    # Queued runs and reruns must ignore label changes after the merge.
+    $labels = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $foundMerge = $false
+    foreach ($entry in (Get-ReleaseRecords "issues/$($pr.number)/timeline")) {
+        if ($entry.event -ceq 'merged' -and $entry.commit_id -ceq $env:RELEASE_SHA) {
+            $foundMerge = $true
+            break
+        }
+        if ($entry.event -ceq 'labeled') { [void]$labels.Add($entry.label.name) }
+        if ($entry.event -ceq 'unlabeled') { [void]$labels.Remove($entry.label.name) }
+    }
+    if (!$foundMerge) { throw 'Cannot verify labels at merge.' }
 }
 
 $increments = @{}

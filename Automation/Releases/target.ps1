@@ -4,7 +4,8 @@ function Assert-ReleaseTarget {
         throw 'Invalid production checkout.'
     }
     $main = (Get-MobileMetadata 'git/ref/heads/main').object.sha
-    if ($env:GITHUB_EVENT_NAME -ceq 'pull_request') {
+    if ($env:GITHUB_EVENT_NAME -ceq 'push') {
+        if ($env:GITHUB_SHA -cne $env:RELEASE_SHA) { throw 'Unexpected push commit.' }
         if ($main -cne $env:RELEASE_SHA) {
             $comparison = Get-MobileMetadata "compare/$($env:RELEASE_SHA)...$main"
             if ($comparison.status -cne 'ahead' -or $comparison.merge_base_commit.sha -cne $env:RELEASE_SHA) {
