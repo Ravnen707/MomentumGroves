@@ -9,7 +9,7 @@ namespace MomentumGroves.Service;
 /// <param name="database">The configured personal database.</param>
 public sealed class DatabaseInitializationService(PersonalDatabase database)
 {
-    private readonly object _setupLock = new();
+    private readonly System.Threading.Lock _setupLock = new();
 
     /// <summary>
     /// Checks whether the data files required for local setup exist.

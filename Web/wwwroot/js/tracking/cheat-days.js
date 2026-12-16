@@ -1,5 +1,4 @@
 import { read, write, CHEAT_KEY } from "../core/storage.js";
-import { food } from "../food/food-diary.js";
 
     const cheatDays = () => {
         const stored = read(CHEAT_KEY, {});

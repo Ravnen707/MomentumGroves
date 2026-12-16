@@ -85,24 +85,32 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
         }
     }
 
-    public async Task<int> SyncAsync()
+    /// <summary>
+    /// Synchronizes pending weights and caches optional images for the updated programme.
+    /// </summary>
+    /// <param name="token">Cancels reads, image downloads and subsequent batches.</param>
+    /// <returns>The number of local edits that need review.</returns>
+    public async Task<int> SyncAsync(CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         using var client = connection.CreateClient(TimeSpan.FromSeconds(12));
-        while (await SyncBatchAsync(client))
+        while (await SyncBatchAsync(client, token))
         {
             // The API accepts up to 100 queued edits per request.
         }
 
-        var state = await ReadAsync();
+        var state = await ReadAsync(token);
         if (state.Programmes is not null)
         {
-            using var download = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var download = CancellationTokenSource.CreateLinkedTokenSource(token);
+            download.CancelAfter(TimeSpan.FromSeconds(20));
             try
             {
                 await CacheImagesAsync(client, state.Programmes, download.Token);
             }
-            catch (OperationCanceledException) when (download.IsCancellationRequested)
+            catch (OperationCanceledException) when (download.IsCancellationRequested && !token.IsCancellationRequested)
             {
+                // The optional image budget expired after the training state was saved.
             }
             catch (IOException exception)
             {
@@ -113,21 +121,29 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
         return state.Pending.Count(edit => edit.Status is not null);
     }
 
-    private async Task<bool> SyncBatchAsync(HttpClient client, CancellationToken token = default)
+    /// <summary>
+    /// Sends one training batch and reconciles the response with edits made during the request.
+    /// </summary>
+    /// <param name="client">The configured PC client.</param>
+    /// <param name="token">Cancels reads and prevents dispatch of another write batch.</param>
+    /// <returns>Whether another batch of edits is ready to send.</returns>
+    private async Task<bool> SyncBatchAsync(HttpClient client, CancellationToken token)
     {
         await _syncGate.WaitAsync(token);
         try
         {
             var address = connection.Address;
             if (!SyncService.IsHttpsAddress(address))
+            {
                 return false;
+            }
 
             var path = CachePath(address);
             TrainingState snapshot;
             await _storageGate.WaitAsync(token);
             try
             {
-                snapshot = await ReadFileAsync(path);
+                snapshot = await ReadFileAsync(path, token);
             }
             finally
             {
@@ -137,22 +153,33 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
             var sent = snapshot.Pending.Where(edit => edit.Status is null).Take(100).ToList();
             var key = await connection.GetSecretAsync();
             if (key.Length < 16)
+            {
                 throw new InvalidOperationException("Save your PC address and sync key in Food settings.");
+            }
 
             using var request = new HttpRequestMessage(sent.Count == 0 ? HttpMethod.Get : HttpMethod.Post,
                 new Uri(new Uri(address), "/api/mobile/training/sync"));
             if (sent.Count > 0)
+            {
                 request.Content = JsonContent.Create(sent, options: Json);
+            }
             else if (snapshot.Version is not null)
+            {
                 request.Headers.TryAddWithoutValidation("If-None-Match", snapshot.Version);
+            }
 
             request.Headers.Add("X-Momentum-Sync-Key", key);
-            using var response = await client.SendAsync(request, token);
+            // Once a POST starts, finish reading its acknowledgement under the existing HTTP timeout.
+            token.ThrowIfCancellationRequested();
+            var responseToken = sent.Count == 0 ? token : CancellationToken.None;
+            using var response = await client.SendAsync(request, responseToken);
             if (response.StatusCode == System.Net.HttpStatusCode.NotModified && sent.Count == 0)
+            {
                 return false;
+            }
 
             response.EnsureSuccessStatusCode();
-            var result = await response.Content.ReadFromJsonAsync<ServerResult>(Json, token);
+            var result = await response.Content.ReadFromJsonAsync<ServerResult>(Json, responseToken);
             if (result?.Programmes?.Groups is null || result.Results is null ||
                 result.Results.Count != sent.Count ||
                 !result.Results.Select(item => item.ChangeId).ToHashSet()
@@ -162,31 +189,12 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
                 throw new InvalidOperationException("The PC returned an incomplete training sync response.");
             }
 
-            await _storageGate.WaitAsync();
+            // Finish persisting acknowledged edits even if the caller cancels after the response.
+            await _storageGate.WaitAsync(CancellationToken.None);
             try
             {
-                var pending = (await ReadFileAsync(path)).Pending;
-                var statuses = result.Results.ToDictionary(item => item.ChangeId, item => item.Status);
-                foreach (var edit in sent)
-                {
-                    var index = pending.FindIndex(item => item.ExerciseId == edit.ExerciseId);
-                    if (index < 0)
-                        continue;
-
-                    var local = pending[index];
-                    var status = statuses[edit.ChangeId];
-                    if (local.ChangeId == edit.ChangeId)
-                    {
-                        if (status == "saved")
-                            pending.RemoveAt(index);
-                        else
-                            pending[index] = local with { Status = status };
-                    }
-                    else if (status == "saved")
-                    {
-                        pending[index] = local with { BaseKg = edit.Kg };
-                    }
-                }
+                var pending = (await ReadFileAsync(path, CancellationToken.None)).Pending;
+                ReconcileWeights(pending, sent, result);
 
                 await WriteFileAsync(path, new(result.Programmes, pending, response.Headers.ETag?.ToString()));
                 return pending.Any(edit => edit.Status is null);
@@ -199,6 +207,43 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
         finally
         {
             _syncGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Applies acknowledged edits and rebases newer changes without dropping them.
+    /// </summary>
+    /// <param name="pending">The latest local queue under the storage gate.</param>
+    /// <param name="sent">The edits included in this request.</param>
+    /// <param name="result">The validated server acknowledgement.</param>
+    private static void ReconcileWeights(List<WeightEdit> pending, List<WeightEdit> sent, ServerResult result)
+    {
+        var statuses = result.Results.ToDictionary(item => item.ChangeId, item => item.Status);
+        foreach (var edit in sent)
+        {
+            var index = pending.FindIndex(item => item.ExerciseId == edit.ExerciseId);
+            if (index < 0)
+            {
+                continue;
+            }
+
+            var local = pending[index];
+            var status = statuses[edit.ChangeId];
+            if (local.ChangeId == edit.ChangeId)
+            {
+                if (status == "saved")
+                {
+                    pending.RemoveAt(index);
+                }
+                else
+                {
+                    pending[index] = local with { Status = status };
+                }
+            }
+            else if (status == "saved")
+            {
+                pending[index] = local with { BaseKg = edit.Kg };
+            }
         }
     }
 

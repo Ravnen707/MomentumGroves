@@ -1,4 +1,4 @@
-import {DONE_KEY, pendingSave, read, state} from "./storage.js";
+import {DONE_KEY, getPendingSave, read, state} from "./storage.js";
 import {localDate, monday, shift} from "./utils.js";
 
 export const PROGRAM_KEY = 'sunhed.training-programs.v3';
@@ -56,7 +56,7 @@ export async function refreshTrainingCompletion() {
 }
 
 export async function setProgrammeCompleted(programmeId, completed, date) {
-    await pendingSave;
+    await getPendingSave();
     await loadCompletion({
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},

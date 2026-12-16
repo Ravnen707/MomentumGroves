@@ -1,0 +1,123 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Windows.Media;
+using MomentumGroves.BatchManager.ViewModels;
+using MomentumGroves.BatchManager.Models;
+
+namespace MomentumGroves.BatchManager.Views;
+
+public partial class Dashboard : Window
+{
+    private readonly DashboardModel model = new();
+
+    /// <summary>
+    /// Connects the dashboard to its independent workflow model.
+    /// </summary>
+    public Dashboard()
+    {
+        InitializeComponent();
+        DataContext = model;
+        UpdateThemeButton(true);
+    }
+
+    /// <summary>
+    /// Switches application resources without changing selection or execution state.
+    /// </summary>
+    private void ToggleTheme(object sender, RoutedEventArgs e)
+    {
+        UpdateThemeButton(((App)Application.Current).ToggleTheme());
+    }
+
+    /// <summary>
+    /// Shows the destination theme and exposes the same action to assistive technology.
+    /// </summary>
+    private void UpdateThemeButton(bool saved)
+    {
+        bool dark = ((App)Application.Current).IsDark;
+        ThemeIcon.Data = Geometry.Parse(dark
+            ? "M12,7 A5,5 0 1 1 12,17 A5,5 0 1 1 12,7 Z M12,1 V4 M12,20 V23 M1,12 H4 M20,12 H23 M4,4 L6,6 M18,18 L20,20 M4,20 L6,18 M18,6 L20,4"
+            : "M20,15 A10,10 0 1 1 9,3 A9,9 0 0 0 20,15 Z");
+        string action = dark ? "Switch to light theme" : "Switch to dark theme";
+        ThemeButton.ToolTip = saved ? action : action + " · Preference could not be saved.";
+        AutomationProperties.SetName(ThemeButton, action);
+    }
+
+    /// <summary>
+    /// Confirms live retention before submitting a manual request.
+    /// </summary>
+    private async void Backup(object sender, RoutedEventArgs args)
+    {
+        var workflow = (Workflow)((Button)sender).DataContext;
+        model.Selected = workflow;
+        if (model.Selected != workflow || !model.Ready)
+        {
+            return;
+        }
+        if (!workflow.IsLive || new Confirmation(this, "Confirm live backup",
+                "Read live Supabase data and retain the two latest validated batch backups?",
+                "Run live backup").ShowDialog() == true)
+        {
+            await model.RunAsync(false);
+        }
+    }
+
+    /// <summary>
+    /// Requests read-only checks through the orchestration service.
+    /// </summary>
+    private async void Validate(object sender, RoutedEventArgs args)
+    {
+        var workflow = (Workflow)((Button)sender).DataContext;
+        model.Selected = workflow;
+        if (model.Selected == workflow && workflow.CanValidate)
+        {
+            await model.RunAsync(true);
+        }
+    }
+
+    /// <summary>
+    /// Delegates folder navigation to the selected profile.
+    /// </summary>
+    private async void OpenFolder(object sender, RoutedEventArgs args)
+    {
+        await model.OpenAsync((Workflow)((Button)sender).DataContext);
+    }
+
+    /// <summary>
+    /// Sends the same cooperative stop signal as window closure.
+    /// </summary>
+    private void Cancel(object sender, RoutedEventArgs args)
+    {
+        model.Cancel();
+    }
+
+    /// <summary>
+    /// Opens the selected archived execution without rerunning its tasks.
+    /// </summary>
+    private async void Review(object sender, RoutedEventArgs args)
+    {
+        if (SavedRuns.SelectedItem is SavedRun run)
+        {
+            await model.ReviewAsync(run);
+        }
+    }
+
+    /// <summary>
+    /// Keeps the monitor attached during normal workflow completion.
+    /// </summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!model.Ready)
+        {
+            e.Cancel = true;
+            if (new Confirmation(this, "Workflow in progress",
+                    "Cancel this workflow? Close the window once cancellation finishes.",
+                    "Cancel workflow").ShowDialog() == true)
+            {
+                model.Cancel();
+            }
+        }
+    }
+}

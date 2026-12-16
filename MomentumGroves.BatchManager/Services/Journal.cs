@@ -1,0 +1,113 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using MomentumGroves.BatchManager.Configuration;
+using MomentumGroves.BatchManager.Models;
+
+namespace MomentumGroves.BatchManager.Services;
+
+internal sealed class Journal(string id)
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+    private long offset;
+
+    /// <summary>
+    /// Records Windows launch failures only when the controller never created a journal.
+    /// </summary>
+    internal void RecordLaunchFailure(string profile, DateTimeOffset start, int code, string message)
+    {
+        Directory.CreateDirectory(Layout.Logs);
+        string path = Path.Combine(Layout.Logs, id + ".batch.jsonl");
+        if (File.Exists(path))
+        {
+            return;
+        }
+        var end = DateTimeOffset.UtcNow;
+        var entry = new Entry(id, profile, "controller", "Failed", code, message, start, end, (end - start).TotalSeconds);
+        using var output = new StreamWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read));
+        output.WriteLine(JsonSerializer.Serialize(entry, Options));
+    }
+
+    /// <summary>
+    /// Consumes complete UTF-8 lines once and retries an unfinished last line on the next poll.
+    /// </summary>
+    internal Entry[] Read()
+    {
+        if (!Guid.TryParseExact(id, "N", out _))
+        {
+            throw new InvalidDataException();
+        }
+        string path = Path.Combine(Layout.Logs, id + ".batch.jsonl");
+        if (!File.Exists(path))
+        {
+            return [];
+        }
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        stream.Position = offset;
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        byte[] bytes = buffer.ToArray();
+        int length = Array.LastIndexOf(bytes, (byte)'\n') + 1;
+        var result = Encoding.UTF8.GetString(bytes, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => JsonSerializer.Deserialize<Entry>(line, Options)!).Where(item => item.Run == id).ToArray();
+        offset += length;
+        return result;
+    }
+
+    /// <summary>
+    /// Lists saved runs newest first and distinguishes missing completion records.
+    /// </summary>
+    /// <param name="profile">The workflow profile to include.</param>
+    /// <returns>Readable run summaries for this profile in reverse modification order.</returns>
+    internal static SavedRun[] List(string profile)
+    {
+        if (!Directory.Exists(Layout.Logs))
+        {
+            return [];
+        }
+        var result = new List<SavedRun>();
+        foreach (var file in new DirectoryInfo(Layout.Logs).EnumerateFiles("*.batch.jsonl")
+                     .OrderByDescending(file => file.LastWriteTimeUtc))
+        {
+            string key = file.Name.Split('.')[0];
+            if (!Guid.TryParseExact(key, "N", out _))
+            {
+                continue;
+            }
+            try
+            {
+                var events = new Journal(key).Read();
+                if (events.Length == 0 || events[0].Profile != profile)
+                {
+                    continue;
+                }
+                result.Add(DescribeRun(key, events));
+            }
+            catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+            {
+                // An unreadable journal cannot safely be attributed to this workflow.
+                continue;
+            }
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>
+    /// Formats a nonempty journal using its controller outcome and recorded or inferred action.
+    /// </summary>
+    /// <param name="key">The validated run identifier.</param>
+    /// <param name="events">The matching journal entries in recording order.</param>
+    /// <returns>The run summary for the history list.</returns>
+    private static SavedRun DescribeRun(string key, Entry[] events)
+    {
+        string state = events.LastOrDefault(e => e.Job == "controller" && e.Ended != null)?.DisplayState
+            ?? "Active or interrupted";
+        string action = events[0].Detail switch
+        {
+            "check" => "Validate",
+            "backup" => "Run",
+            _ => events.Any(e => e.Job == "history") ? "Validate" : "Run"
+        };
+        return new SavedRun(key, $"{events[0].Started?.ToLocalTime():g}   {action}   {state}   {key[..8]}");
+    }
+}

@@ -8,6 +8,8 @@ namespace MomentumGroves.Service;
 
 public sealed partial class MomentumDataService
 {
+    private const string TrainingGroupsKey = "groups";
+
     public const string TrainingKey = MomentumDataRepository.TrainingKey;
     private const string LegacyTrainingKey = MomentumDataRepository.LegacyTrainingKey;
 
@@ -82,7 +84,7 @@ public sealed partial class MomentumDataService
     {
         Validate(TrainingKey, save.Programmes);
         if (JsonNode.Parse(save.Programmes.GetRawText()) is not JsonObject incoming ||
-            incoming["groups"] is not JsonArray || save.OriginalWeights is null)
+            incoming[TrainingGroupsKey] is not JsonArray || save.OriginalWeights is null)
         {
             throw new ArgumentException("Invalid training programmes.");
         }
@@ -103,34 +105,7 @@ public sealed partial class MomentumDataService
                 throw new TrainingConflictException();
             }
 
-            foreach (var (id, exercise) in submitted)
-            {
-                if (!current.TryGetValue(id, out var savedExercise))
-                {
-                    continue;
-                }
-
-                var stored = Weight(savedExercise);
-                var requested = Weight(exercise);
-                if (!save.OriginalWeights.TryGetValue(id, out var original))
-                {
-                    if (_repository.UsesCloudStorage && requested != stored)
-                    {
-                        throw new TrainingConflictException();
-                    }
-
-                    continue;
-                }
-
-                if (requested == original)
-                {
-                    exercise["kg"] = stored;
-                }
-                else if (_repository.UsesCloudStorage && stored != original && stored != requested)
-                {
-                    throw new TrainingConflictException();
-                }
-            }
+            MergeTrainingWeights(save, submitted, current);
 
             return (true, incoming);
         }, token);
@@ -145,31 +120,12 @@ public sealed partial class MomentumDataService
     private static JsonObject NormalizeTraining(JsonNode? current, JsonNode? legacy)
     {
         var source = (current ?? legacy) as JsonObject;
-        if (source?["groups"] is not JsonArray)
+        if (source?[TrainingGroupsKey] is not JsonArray)
         {
-            var groups = new JsonArray();
-            foreach (var (id, name) in new[]
-                     {
-                         ("full", "My programmes"), ("custom", "My other programmes")
-                     })
-            {
-                if (source?[id] is JsonArray { Count: > 0 } programmes)
-                {
-                    groups.Add(new JsonObject
-                    {
-                        ["id"] = id, ["name"] = name, ["programmes"] = programmes.DeepClone()
-                    });
-                }
-            }
-
-            source = new JsonObject
-            {
-                ["groups"] = groups,
-                ["dashboardGroupId"] = groups.Count > 0 && groups[0]?["id"]?.ToString() == "full" ? "full" : null
-            };
+            source = ConvertLegacyGroups(source);
         }
 
-        foreach (var group in ((JsonArray)source["groups"]!).OfType<JsonObject>())
+        foreach (var group in ((JsonArray)source[TrainingGroupsKey]!).OfType<JsonObject>())
         {
             if (group["programmes"] is not JsonArray programmes)
             {
@@ -183,18 +139,97 @@ public sealed partial class MomentumDataService
                     continue;
                 }
 
-                for (var index = 0; index < exercises.Count; index++)
-                {
-                    if (exercises[index] is JsonObject exercise
-                        && string.IsNullOrWhiteSpace(exercise["id"]?.ToString()))
-                    {
-                        exercise["id"] = $"legacy:{group["id"]}:{programme["id"]}:{index}";
-                    }
-                }
+                AssignLegacyExerciseIds(group, programme, exercises);
             }
         }
 
         return source;
+    }
+
+    /// <summary>
+    /// Fills missing exercise identifiers from their original programme positions.
+    /// </summary>
+    /// <param name="group">The parent training group.</param>
+    /// <param name="programme">The programme containing the exercises.</param>
+    /// <param name="exercises">The ordered exercises to normalize in place.</param>
+    private static void AssignLegacyExerciseIds(JsonObject group, JsonObject programme, JsonArray exercises)
+    {
+        for (var index = 0; index < exercises.Count; index++)
+        {
+            if (exercises[index] is JsonObject exercise
+                && string.IsNullOrWhiteSpace(exercise["id"]?.ToString()))
+            {
+                exercise["id"] = $"legacy:{group["id"]}:{programme["id"]}:{index}";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Merges unchanged weights and rejects conflicting cloud edits inside the existing transaction.
+    /// </summary>
+    /// <param name="save">The submitted document with its original weights.</param>
+    /// <param name="submitted">Exercises in the normalized submission.</param>
+    /// <param name="current">Existing exercises indexed by ID.</param>
+    private void MergeTrainingWeights(TrainingSave save, Dictionary<string, JsonObject> submitted,
+        Dictionary<string, JsonObject> current)
+    {
+        foreach (var (id, exercise) in submitted)
+        {
+            if (!current.TryGetValue(id, out var savedExercise))
+            {
+                continue;
+            }
+
+            var stored = Weight(savedExercise);
+            var requested = Weight(exercise);
+            if (!save.OriginalWeights.TryGetValue(id, out var original))
+            {
+                if (_repository.UsesCloudStorage && requested != stored)
+                {
+                    throw new TrainingConflictException();
+                }
+
+                continue;
+            }
+
+            if (requested == original)
+            {
+                exercise["kg"] = stored;
+            }
+            else if (_repository.UsesCloudStorage && stored != original && stored != requested)
+            {
+                throw new TrainingConflictException();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Converts the two legacy lists in their original order.
+    /// </summary>
+    /// <param name="source">The legacy document, if present.</param>
+    /// <returns>The grouped training document with its dashboard selection.</returns>
+    private static JsonObject ConvertLegacyGroups(JsonObject? source)
+    {
+        var groups = new JsonArray();
+        foreach (var (id, name) in new[]
+                 {
+                     ("full", "My programmes"), ("custom", "My other programmes")
+                 })
+        {
+            if (source?[id] is JsonArray { Count: > 0 } programmes)
+            {
+                groups.Add(new JsonObject
+                {
+                    ["id"] = id, ["name"] = name, ["programmes"] = programmes.DeepClone()
+                });
+            }
+        }
+
+        return new JsonObject
+        {
+            [TrainingGroupsKey] = groups,
+            ["dashboardGroupId"] = groups.Count > 0 && groups[0]?["id"]?.ToString() == "full" ? "full" : null
+        };
     }
 
     /// <summary>
@@ -205,7 +240,7 @@ public sealed partial class MomentumDataService
     private static Dictionary<string, JsonObject> ExercisesById(JsonObject programmes)
     {
         var result = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
-        foreach (var group in ((JsonArray)programmes["groups"]!).OfType<JsonObject>())
+        foreach (var group in ((JsonArray)programmes[TrainingGroupsKey]!).OfType<JsonObject>())
         {
             if (group["programmes"] is not JsonArray groupProgrammes)
             {

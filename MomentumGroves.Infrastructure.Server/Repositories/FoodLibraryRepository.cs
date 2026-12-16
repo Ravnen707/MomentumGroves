@@ -15,6 +15,10 @@ namespace MomentumGroves.Repositories;
 /// <param name="logger">The logger for food library storage failures.</param>
 public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger logger)
 {
+    private const string OperationFailure = "Food library operation {Operation} failed";
+    private const string QueryParameter = "@query";
+    private const string NameParameter = "@name";
+
     /// <summary>
     /// Opens a connection to the library database.
     /// </summary>
@@ -45,7 +49,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
                 "AND (NOT @gramsOnly OR Unit = 'g') ORDER BY Name LIMIT 250";
             command.AddParameter("@id", id, DbType.Int64);
             command.AddParameter("@gramsOnly", gramsOnly);
-            command.AddParameter("@query", query?.Trim() ?? "");
+            command.AddParameter(QueryParameter, query?.Trim() ?? "");
             using var reader = command.ExecuteReader();
             var result = new List<LibraryFood>();
             while (reader.Read())
@@ -57,7 +61,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         }
         catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
         {
-            logger.LogError(exception, "Food library operation {Operation} failed", nameof(Foods));
+            logger.LogError(exception, OperationFailure, nameof(Foods));
             throw;
         }
     }
@@ -78,14 +82,14 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
             using var count = connection.CreateCommand();
             count.CommandText =
                 $"SELECT COUNT(*) FROM CustomFoods WHERE @query = '' OR {database.FoodNameMatch}";
-            count.AddParameter("@query", search);
+            count.AddParameter(QueryParameter, search);
             var total = Convert.ToInt32(count.ExecuteScalar());
             using var command = connection.CreateCommand();
             command.CommandText =
                 $"SELECT Id, Name, Unit, Kcal, Protein, Carbs, Fat, Fiber, {FoodVersionExpression} " +
                 $"FROM CustomFoods AS f WHERE @query = '' OR {database.FoodNameMatch} " +
                 "ORDER BY Id DESC LIMIT @limit OFFSET @offset";
-            command.AddParameter("@query", search);
+            command.AddParameter(QueryParameter, search);
             command.AddParameter("@limit", pageSize);
             command.AddParameter("@offset", (long)(page - 1) * pageSize);
             using var reader = command.ExecuteReader();
@@ -99,7 +103,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         }
         catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
         {
-            logger.LogError(exception, "Food library operation {Operation} failed", nameof(PagedFoods));
+            logger.LogError(exception, OperationFailure, nameof(PagedFoods));
             throw;
         }
     }
@@ -133,7 +137,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
                                             AND NOT EXISTS (SELECT 1 FROM CustomFoods WHERE Id = @id AND lower(trim(Name)) = lower(@name))
                                         LIMIT 1
                                         """;
-                duplicate.AddParameter("@name", food.Name.Trim());
+                duplicate.AddParameter(NameParameter, food.Name.Trim());
                 duplicate.AddParameter("@id", id, System.Data.DbType.Int64);
                 if (duplicate.ExecuteScalar() is not null)
                 {
@@ -153,7 +157,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
                 command.AddParameter("@id", id.Value);
             }
 
-            command.AddParameter("@name", food.Name.Trim());
+            command.AddParameter(NameParameter, food.Name.Trim());
             command.AddParameter("@unit", food.Unit);
             command.AddParameter("@kcal", food.Kcal);
             command.AddParameter("@protein", food.Protein);
@@ -178,7 +182,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         catch (Exception exception)
             when (exception is not (ArgumentException or KeyNotFoundException or InvalidOperationException))
         {
-            logger.LogError(exception, "Food library operation {Operation} failed", nameof(SaveFood));
+            logger.LogError(exception, OperationFailure, nameof(SaveFood));
             throw;
         }
     }
@@ -223,7 +227,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException
                                               or InvalidOperationException))
         {
-            logger.LogError(exception, "Food library operation {Operation} failed", nameof(DeleteFood));
+            logger.LogError(exception, OperationFailure, nameof(DeleteFood));
             throw;
         }
     }
@@ -318,7 +322,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         }
         catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
         {
-            logger.LogError(exception, "Food library operation {Operation} failed", nameof(Recipes));
+            logger.LogError(exception, OperationFailure, nameof(Recipes));
             throw;
         }
     }
@@ -348,7 +352,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
                 command.AddParameter("@id", id.Value);
             }
 
-            command.AddParameter("@name", recipe.Name.Trim());
+            command.AddParameter(NameParameter, recipe.Name.Trim());
             command.AddParameter("@weight", recipe.FinishedWeight, DbType.Double);
             if (!id.HasValue)
             {
@@ -380,7 +384,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         }
         catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
         {
-            logger.LogError(exception, "Food library operation {Operation} failed", nameof(SaveRecipe));
+            logger.LogError(exception, OperationFailure, nameof(SaveRecipe));
             throw;
         }
     }
@@ -404,7 +408,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
                                   VALUES(@id, @position, @name, @unit, @amount, @kcal, @protein, @carbs, @fat, @fiber)
                                   """;
             command.AddParameter("@position", position);
-            command.AddParameter("@name", food.Name.Trim());
+            command.AddParameter(NameParameter, food.Name.Trim());
             command.AddParameter("@unit", food.Unit);
             command.AddParameter("@kcal", food.Kcal);
             command.AddParameter("@protein", food.Protein);
@@ -437,7 +441,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         }
         catch (Exception exception) when (exception is not (ArgumentException or KeyNotFoundException))
         {
-            logger.LogError(exception, "Food library operation {Operation} failed", nameof(DeleteRecipe));
+            logger.LogError(exception, OperationFailure, nameof(DeleteRecipe));
             throw;
         }
     }
@@ -464,7 +468,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
             command.CommandText = command.CommandText.Replace("strpos(", "instr(");
         }
 
-        command.AddParameter("@query", query?.Trim() ?? "");
+        command.AddParameter(QueryParameter, query?.Trim() ?? "");
         command.AddParameter("@id", id, DbType.Int64);
         using var reader = command.ExecuteReader();
         var result = new List<LibraryServing>();
@@ -496,7 +500,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
             command.AddParameter("@id", id.Value);
         }
 
-        command.AddParameter("@name", serving.Name.Trim());
+        command.AddParameter(NameParameter, serving.Name.Trim());
         command.AddParameter("@weight", serving.Weight);
         command.AddParameter("@food", serving.FoodId, DbType.Int64);
         command.AddParameter("@recipe", serving.RecipeId, DbType.Int64);

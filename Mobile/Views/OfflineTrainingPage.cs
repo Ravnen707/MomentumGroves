@@ -10,6 +10,7 @@ namespace MomentumGroves.Mobile.Views;
 
 public sealed class OfflineTrainingPage : ContentPage
 {
+    private const string MutedColor = "#9ba9ac";
     private readonly TrainingSyncService _sync;
     private readonly ITrainingStore _store;
     private readonly DataProvider _provider;
@@ -46,7 +47,7 @@ public sealed class OfflineTrainingPage : ContentPage
         }
     }
 
-    private readonly Label _status = Text("", color: "#9ba9ac");
+    private readonly Label _status = Text("", color: MutedColor);
     private readonly Button _discard = Action("Discard unresolved phone edits");
     private readonly Button _editor = Action("Open full editor (online)");
     private readonly Dictionary<string, (string Text, decimal BaseKg)> _drafts = new();
@@ -72,7 +73,9 @@ public sealed class OfflineTrainingPage : ContentPage
         _groups.SelectedIndexChanged += (_, _) =>
         {
             if (!_bindingGroups)
+            {
                 ShowGroup();
+            }
         };
         _programmes.ItemsSource = _rows;
         if (store is SupabaseTrainingStore cloud)
@@ -88,67 +91,15 @@ public sealed class OfflineTrainingPage : ContentPage
             _completionWeekTimer.Tick += async (_, _) => await _completion.RefreshIfWeekChangedAsync();
         }
 
-        _programmes.ItemTemplate = new DataTemplate(() =>
-        {
-            var cell = new ContentView { Margin = new Thickness(0, 0, 0, 8) };
-            cell.BindingContextChanged += (_, _) =>
-            {
-                if (cell.BindingContext is TrainingRow row)
-                    cell.Content = row.Exercise is { } exercise
-                        ? ExerciseCard(row, exercise)
-                        : new VerticalStackLayout
-                        {
-                            Spacing = 4,
-                            Children =
-                            {
-                                Text(row.Title, 20),
-                                new Label
-                                {
-                                    Text = row.Subtitle, IsVisible = !string.IsNullOrWhiteSpace(row.Subtitle),
-                                    TextColor = Color.FromArgb("#9ba9ac"), FontSize = 14
-                                }
-                            }
-                        };
-                else
-                    cell.Content = null;
-            };
-            return cell;
-        });
+        _programmes.ItemTemplate = new DataTemplate(() => CreateProgrammeCell());
         _programmes.Scrolled += (_, args) => LoadVisibleImages(args.FirstVisibleItemIndex, args.LastVisibleItemIndex);
-        _discard.Clicked += async (_, _) =>
-        {
-            if (_writing || !await DisplayAlert("Discard unresolved weights?",
-                    "Unresolved phone edits will be discarded.",
-                    "Discard", "Cancel") || !_visible || _writing)
-                return;
-
-            var scope = CurrentScope;
-            BeginWrite();
-            try
-            {
-                var oldPending = _pending.Keys.ToArray();
-                var pending = await Task.Run(_store.DiscardConflictsAsync);
-                if (scope == CurrentScope)
-                {
-                    IndexPending(pending);
-                    UpdateRows(oldPending.Concat(_pending.Keys));
-                    ShowStatus();
-                }
-            }
-            catch (Exception)
-            {
-                if (_visible && scope == CurrentScope)
-                    _status.Text = "Couldn't update the training data on this phone.";
-            }
-            finally
-            {
-                await EndWriteAsync(scope);
-            }
-        };
+        _discard.Clicked += async (_, _) => await DiscardConflictsAsync();
         _editor.Clicked += async (_, _) =>
         {
             if (_sync.IsConfigured)
+            {
                 await Navigation.PushAsync(new TrainingPage(_sync.EditorAddress));
+            }
         };
 
         _discard.IsVisible = false;
@@ -168,6 +119,80 @@ public sealed class OfflineTrainingPage : ContentPage
         layout.Add(_programmes, 0, 1);
         layout.Add(footer, 0, 2);
         Content = layout;
+    }
+
+    /// <summary>
+    /// Binds each recycled programme cell to a heading or exercise card.
+    /// </summary>
+    /// <returns>The cell used by the training collection.</returns>
+    private ContentView CreateProgrammeCell()
+    {
+        var cell = new ContentView { Margin = new Thickness(0, 0, 0, 8) };
+        cell.BindingContextChanged += (_, _) =>
+        {
+            if (cell.BindingContext is TrainingRow row)
+            {
+                cell.Content = row.Exercise is { } exercise
+                    ? ExerciseCard(row, exercise)
+                    : new VerticalStackLayout
+                    {
+                        Spacing = 4,
+                        Children =
+                        {
+                            Text(row.Title, 20),
+                            new Label
+                            {
+                                Text = row.Subtitle, IsVisible = !string.IsNullOrWhiteSpace(row.Subtitle),
+                                TextColor = Color.FromArgb(MutedColor), FontSize = 14
+                            }
+                        }
+                    };
+            }
+            else
+            {
+                cell.Content = null;
+            }
+        };
+        return cell;
+    }
+
+    /// <summary>
+    /// Confirms conflict removal and refreshes the affected rows for the current account.
+    /// </summary>
+    /// <returns>The discard and deferred refresh task.</returns>
+    private async Task DiscardConflictsAsync()
+    {
+        if (_writing || !await DisplayAlert("Discard unresolved weights?",
+                "Unresolved phone edits will be discarded.",
+                "Discard", "Cancel") || !_visible || _writing)
+        {
+            return;
+        }
+
+        var scope = CurrentScope;
+        BeginWrite();
+        try
+        {
+            var oldPending = _pending.Keys.ToArray();
+            var pending = await Task.Run(_store.DiscardConflictsAsync, CancellationToken.None);
+            if (scope == CurrentScope)
+            {
+                IndexPending(pending);
+                UpdateRows(oldPending.Concat(_pending.Keys));
+                ShowStatus();
+            }
+        }
+        catch (Exception)
+        {
+            if (_visible && scope == CurrentScope)
+            {
+                _status.Text = "Couldn't update the training data on this phone.";
+            }
+        }
+        finally
+        {
+            await EndWriteAsync(scope);
+        }
     }
 
     /// <summary>
@@ -260,14 +285,23 @@ public sealed class OfflineTrainingPage : ContentPage
         return Task.WhenAll(RefreshAsync(reviewDrafts: true), _completion?.RefreshAsync() ?? Task.CompletedTask);
     }
 
+    /// <summary>
+    /// Refreshes the active training group when no write is pending.
+    /// </summary>
+    /// <param name="reviewDrafts">Whether to refresh draft baselines and retry missing pictures.</param>
+    /// <returns>The guarded refresh task.</returns>
     private async Task RefreshAsync(bool reviewDrafts = false)
     {
         if (!_visible || _writing)
+        {
             return;
+        }
 
         _reviewDrafts |= reviewDrafts;
         if (_refresh is { IsCancellationRequested: false })
+        {
             return;
+        }
 
         using var request = new CancellationTokenSource();
         _refresh = request;
@@ -286,21 +320,14 @@ public sealed class OfflineTrainingPage : ContentPage
             }
 
             if (request.IsCancellationRequested || !_visible || scope != CurrentScope)
+            {
                 return;
+            }
 
             var groups = state.Programmes?.Groups ?? [];
             if (_reviewDrafts)
             {
-                foreach (var exercise in groups.SelectMany(group => group.Programmes)
-                             .SelectMany(programme => programme.Exercises))
-                {
-                    if (_drafts.TryGetValue(exercise.Id, out var draft))
-                        _drafts[exercise.Id] = (draft.Text, exercise.Kg);
-                }
-
-                foreach (var missing in _imageSources.Where(item => item.Value is null).Select(item => item.Key)
-                             .ToList())
-                    _imageSources.Remove(missing);
+                RefreshDrafts(groups);
             }
 
             _reviewDrafts = false;
@@ -322,12 +349,38 @@ public sealed class OfflineTrainingPage : ContentPage
         catch (Exception exception)
         {
             if (!request.IsCancellationRequested && _visible && scope == CurrentScope)
+            {
                 _status.Text = exception is DataStoreException ? exception.Message : "Couldn't load training data.";
+            }
         }
         finally
         {
             if (_refresh == request)
+            {
                 _refresh = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rebases unsaved weights and clears missing pictures for the next load.
+    /// </summary>
+    /// <param name="groups">The refreshed programme groups.</param>
+    private void RefreshDrafts(IEnumerable<TrainingGroup> groups)
+    {
+        foreach (var exercise in groups.SelectMany(group => group.Programmes)
+                     .SelectMany(programme => programme.Exercises))
+        {
+            if (_drafts.TryGetValue(exercise.Id, out var draft))
+            {
+                _drafts[exercise.Id] = (draft.Text, exercise.Kg);
+            }
+        }
+
+        foreach (var missing in _imageSources.Where(item => item.Value is null).Select(item => item.Key)
+                     .ToList())
+        {
+            _imageSources.Remove(missing);
         }
     }
 
@@ -375,32 +428,55 @@ public sealed class OfflineTrainingPage : ContentPage
             await RefreshAsync();
     }
 
+    /// <summary>
+    /// Describes programme availability for the active provider.
+    /// </summary>
+    /// <returns>The status shown when no operation message is supplied.</returns>
+    private string ProgrammeStatus()
+    {
+        if (_provider.IsCloud)
+        {
+            return "Shared training programmes. The full editor still requires the PC.";
+        }
+
+        if (!_sync.IsConfigured)
+        {
+            return "Open Settings > PC Settings to pair and download your programmes.";
+        }
+
+        if (_state.Programmes is null)
+        {
+            return "Open Settings > PC Settings and tap Sync now to download your programmes.";
+        }
+
+        return _state.Programmes.Groups.Count == 0
+            ? "No saved programmes yet. Create one in the full editor."
+            : "Your programmes are saved on this phone.";
+    }
+
+    /// <summary>
+    /// Displays the programme status and outstanding weight changes.
+    /// </summary>
+    /// <param name="message">An optional operation message.</param>
     private void ShowStatus(string? message = null)
     {
-        var detail = _provider.IsCloud
-            ? "Shared training programmes. The full editor still requires the PC."
-            : !_sync.IsConfigured
-                ? "Open Settings > PC Settings to pair and download your programmes."
-                : _state.Programmes is null
-                    ? "Open Settings > PC Settings and tap Sync now to download your programmes."
-                    : _state.Programmes.Groups.Count == 0
-                        ? "No saved programmes yet. Create one in the full editor."
-                        : "Your programmes are saved on this phone.";
         var pending = _pending.Values.Count(edit => edit.Status is null);
         var conflicts = _pending.Count - pending;
         _status.Text = string.Join("\n", new[]
         {
-            message ?? detail,
+            message ?? ProgrammeStatus(),
             pending > 0 ? $"Weight changes waiting to sync: {pending}." : null,
             conflicts > 0 ? $"Weights to review: {conflicts}. The PC changed or removed these exercises." : null
         }.OfType<string>());
     }
 
-    private void ShowGroup(IEnumerable<string>? changed = null)
+    /// <summary>
+    /// Flattens the selected programmes into ordered headings and exercise rows.
+    /// </summary>
+    /// <param name="group">The selected group, if any.</param>
+    /// <returns>The expected rows for the selected group.</returns>
+    private static List<(string Title, string? Subtitle, Exercise? Exercise)> ProgrammeRows(TrainingGroup? group)
     {
-        var group = _groups.SelectedItem as TrainingGroup;
-        var previousSelection = _selectedGroup;
-        _selectedGroup = group?.Id;
         var rows = new List<(string Title, string? Subtitle, Exercise? Exercise)>();
         if (group is not null)
         {
@@ -408,9 +484,25 @@ public sealed class OfflineTrainingPage : ContentPage
             {
                 rows.Add((programme.Title, programme.Subtitle, null));
                 foreach (var exercise in programme.Exercises)
+                {
                     rows.Add((exercise.Name, null, exercise));
+                }
             }
         }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Rebinds the selected programme group while retaining unchanged rows.
+    /// </summary>
+    /// <param name="changed">Exercise IDs whose pending status changed.</param>
+    private void ShowGroup(IEnumerable<string>? changed = null)
+    {
+        var group = _groups.SelectedItem as TrainingGroup;
+        var previousSelection = _selectedGroup;
+        _selectedGroup = group?.Id;
+        var rows = ProgrammeRows(group);
 
         if (previousSelection != _selectedGroup || rows.Count != _rows.Count ||
             !rows.Select(row => (row.Title, Id: row.Exercise?.Id))
@@ -421,7 +513,9 @@ public sealed class OfflineTrainingPage : ContentPage
             _programmes.ItemsSource = null;
             _rows.Clear();
             foreach (var row in rows)
+            {
                 _rows.Add(row.Exercise is { } exercise ? CreateRow(exercise) : new(row.Title, row.Subtitle));
+            }
             _programmes.ItemsSource = _rows;
             LoadVisibleImages(0, 5);
             return;
@@ -434,7 +528,9 @@ public sealed class OfflineTrainingPage : ContentPage
             if (row.Exercise is { } exercise)
             {
                 if (exercise != _rows[index].Exercise || changedIds.Contains(exercise.Id))
+                {
                     _rows[index] = CreateRow(exercise);
+                }
             }
             else if (row.Subtitle != _rows[index].Subtitle)
             {
@@ -458,23 +554,59 @@ public sealed class OfflineTrainingPage : ContentPage
         }
     }
 
-    private async void LoadVisibleImages(int first, int last)
+    /// <summary>
+    /// Starts a replacement image request when the visible rows need different images.
+    /// </summary>
+    /// <param name="first">The first visible row index.</param>
+    /// <param name="last">The last visible row index.</param>
+    private void LoadVisibleImages(int first, int last)
     {
         if (!_visible || first < 0 || last < first || first >= _rows.Count)
+        {
             return;
+        }
         last = Math.Min(last, _rows.Count - 1);
         _imageRange = (first, last);
         var references = _rows.Skip(first).Take(last - first + 1)
             .Select(row => row.Exercise?.Image).OfType<string>()
             .Distinct(StringComparer.Ordinal).Where(reference => !_imageSources.ContainsKey(reference)).ToList();
         if (_images is { IsCancellationRequested: false } && references.All(_requestedImages.Contains))
+        {
             return;
+        }
 
         _images?.Cancel();
         if (references.Count == 0)
+        {
             return;
+        }
 
         _requestedImages = references;
+        // Image downloads must not delay scrolling or programme refreshes.
+        _ = LoadImagesAsync(references).ContinueWith(ReportImageFailure, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Records unexpected image task failures without exception messages, file paths or account data.
+    /// </summary>
+    /// <param name="task">The faulted viewport image task.</param>
+    private static void ReportImageFailure(Task task)
+    {
+        foreach (var error in task.Exception!.Flatten().InnerExceptions)
+        {
+            var stack = new System.Diagnostics.StackTrace(error, false);
+            System.Diagnostics.Trace.TraceError($"Training image failure: {error.GetType().FullName} {stack}");
+        }
+    }
+
+    /// <summary>
+    /// Loads optional exercise pictures and observes failures independently of programme updates.
+    /// </summary>
+    /// <param name="references">The missing image references for this viewport.</param>
+    /// <returns>The image loading and UI update task.</returns>
+    private async Task LoadImagesAsync(IReadOnlyList<string> references)
+    {
         using var request = new CancellationTokenSource();
         _images = request;
         try
@@ -488,29 +620,149 @@ public sealed class OfflineTrainingPage : ContentPage
                         : _sync.CachedImage(reference);
                     await MainThread.InvokeOnMainThreadAsync(() =>
                     {
-                        if (token.IsCancellationRequested || !_visible)
-                            return;
-                        var source = path is null ? null : ImageSource.FromFile(path);
-                        _imageSources[reference] = source;
-                        foreach (var row in _rows.Where(row => row.Exercise?.Image == reference))
-                            row.Picture = source;
+                        ApplyImage(reference, path, token);
                     });
                 });
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
+            return;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                          HttpRequestException)
         {
-            System.Diagnostics.Debug.WriteLine(exception.GetType().Name);
+            System.Diagnostics.Trace.WriteLine($"Training image unavailable: {exception.GetType().Name}");
         }
         finally
         {
             if (_images == request)
+            {
                 _images = null;
+            }
         }
     }
 
+    /// <summary>
+    /// Updates the image cache and matching rows while the page still accepts the result.
+    /// </summary>
+    /// <param name="reference">The exercise image identifier.</param>
+    /// <param name="path">The local image path, or null when unavailable.</param>
+    /// <param name="token">The cancellation token for the visible image batch.</param>
+    private void ApplyImage(string reference, string? path, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || !_visible)
+        {
+            return;
+        }
+        var source = path is null ? null : ImageSource.FromFile(path);
+        _imageSources[reference] = source;
+        foreach (var row in _rows.Where(row => row.Exercise?.Image == reference))
+        {
+            row.Picture = source;
+        }
+    }
+
+    /// <summary>
+    /// Saves the displayed weight against its captured baseline and refreshes the active account.
+    /// </summary>
+    /// <param name="exercise">The displayed exercise.</param>
+    /// <param name="edit">The pending edit when the card was rendered.</param>
+    /// <param name="entry">The weight field.</param>
+    /// <param name="save">The button disabled during the write.</param>
+    /// <returns>The write and deferred refresh task.</returns>
+    private async Task SaveExerciseWeightAsync(Exercise exercise, WeightEdit? edit, Entry entry, Button save)
+    {
+        if (_writing)
+        {
+            return;
+        }
+        if (!decimal.TryParse(entry.Text?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var kg))
+        {
+            await DisplayAlert("Invalid weight", "Enter a weight of zero or more kilograms.", "OK");
+            return;
+        }
+
+        var scope = CurrentScope;
+        BeginWrite();
+        save.IsEnabled = false;
+        entry.IsEnabled = false;
+        try
+        {
+            var baseline = edit?.Status != "conflict" && _drafts.TryGetValue(exercise.Id, out var input)
+                ? input.BaseKg
+                : exercise.Kg;
+            var result = await Task.Run(() => _store.SaveWeightAsync(exercise.Id, kg, baseline), CancellationToken.None);
+            if (scope != CurrentScope)
+            {
+                return;
+            }
+
+            ApplySavedWeight(exercise, result);
+        }
+        catch (DataStoreException exception)
+        {
+            if (_visible && scope == CurrentScope)
+            {
+                _status.Text = exception.Message;
+            }
+        }
+        catch (Exception)
+        {
+            if (_visible && scope == CurrentScope)
+            {
+                _status.Text = "Couldn't complete the weight update. Check the saved weight and try again.";
+            }
+        }
+        finally
+        {
+            entry.IsEnabled = true;
+            save.IsEnabled = true;
+            await EndWriteAsync(scope);
+        }
+    }
+
+    /// <summary>
+    /// Updates every instance of the exercise and reconciles the displayed pending edits.
+    /// </summary>
+    /// <param name="exercise">The exercise that was saved.</param>
+    /// <param name="result">The store acknowledgement and pending edits.</param>
+    private void ApplySavedWeight(Exercise exercise, WeightSave result)
+    {
+        _drafts.Remove(exercise.Id);
+        var programmeKg = result.ProgrammeKg ?? result.Kg;
+        var updated = exercise with { Kg = programmeKg };
+        foreach (var programme in _state.Programmes?.Groups.SelectMany(group => group.Programmes) ?? [])
+        {
+            var index = programme.Exercises.FindIndex(item => item.Id == exercise.Id);
+            if (index >= 0)
+            {
+                programme.Exercises[index] = programme.Exercises[index] with { Kg = programmeKg };
+            }
+        }
+
+        if (result.Pending is { } pending)
+        {
+            var oldPending = new Dictionary<string, WeightEdit>(_pending);
+            IndexPending(pending);
+            UpdateRows(oldPending.Keys.Concat(_pending.Keys)
+                .Where(id => oldPending.GetValueOrDefault(id) != _pending.GetValueOrDefault(id))
+                .Append(exercise.Id), updated);
+        }
+        else
+        {
+            UpdateRows([exercise.Id], updated);
+        }
+
+        ShowStatus(_provider.TrainingSaved);
+    }
+
+    /// <summary>
+    /// Builds an exercise card with an optional image and weight editor.
+    /// </summary>
+    /// <param name="model">The row supplying the picture binding.</param>
+    /// <param name="exercise">The exercise to display.</param>
+    /// <returns>The card for the programme list.</returns>
     private Border ExerciseCard(TrainingRow model, Exercise exercise)
     {
         var cardio = exercise.Type == "cardio";
@@ -527,9 +779,11 @@ public sealed class OfflineTrainingPage : ContentPage
         }
 
         content.Children.Add(Text(cardio ? $"{exercise.Minutes} min" : $"{exercise.Sets} sets · {exercise.Reps} reps",
-            color: "#9ba9ac"));
+            color: MutedColor));
         if (!string.IsNullOrWhiteSpace(exercise.Description))
-            content.Children.Add(Text(exercise.Description, color: "#9ba9ac"));
+        {
+            content.Children.Add(Text(exercise.Description, color: MutedColor));
+        }
 
         if (!cardio)
         {
@@ -549,77 +803,16 @@ public sealed class OfflineTrainingPage : ContentPage
             };
             var save = Action(edit?.Status == "conflict" ? "Save this weight" : "Save weight");
             if (edit?.Status == "conflict")
+            {
                 content.Children.Add(Text($"PC weight: {exercise.Kg} kg. Save this weight to replace it.",
                     color: "#ecd08c"));
+            }
             else if (_provider.IsCloud && _drafts.ContainsKey(exercise.Id))
-                content.Children.Add(Text($"Saved weight: {exercise.Kg} kg", color: "#ecd08c"));
-
-            save.Clicked += async (_, _) =>
             {
-                if (_writing)
-                    return;
-                if (!decimal.TryParse(entry.Text?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint,
-                        CultureInfo.InvariantCulture, out var kg))
-                {
-                    await DisplayAlert("Invalid weight", "Enter a weight of zero or more kilograms.", "OK");
-                    return;
-                }
+                content.Children.Add(Text($"Saved weight: {exercise.Kg} kg", color: "#ecd08c"));
+            }
 
-                var scope = CurrentScope;
-                BeginWrite();
-                save.IsEnabled = false;
-                entry.IsEnabled = false;
-                try
-                {
-                    var baseline = edit?.Status != "conflict" && _drafts.TryGetValue(exercise.Id, out var input)
-                        ? input.BaseKg
-                        : exercise.Kg;
-                    var result = await Task.Run(() => _store.SaveWeightAsync(exercise.Id, kg, baseline));
-                    if (scope != CurrentScope)
-                        return;
-
-                    _drafts.Remove(exercise.Id);
-                    var programmeKg = result.ProgrammeKg ?? result.Kg;
-                    var updated = exercise with { Kg = programmeKg };
-                    foreach (var programme in _state.Programmes?.Groups.SelectMany(group => group.Programmes) ?? [])
-                    {
-                        var index = programme.Exercises.FindIndex(item => item.Id == exercise.Id);
-                        if (index >= 0)
-                            programme.Exercises[index] = programme.Exercises[index] with { Kg = programmeKg };
-                    }
-
-                    if (result.Pending is { } pending)
-                    {
-                        var oldPending = new Dictionary<string, WeightEdit>(_pending);
-                        IndexPending(pending);
-                        UpdateRows(oldPending.Keys.Concat(_pending.Keys)
-                            .Where(id => oldPending.GetValueOrDefault(id) != _pending.GetValueOrDefault(id))
-                            .Append(exercise.Id), updated);
-                    }
-                    else
-                    {
-                        UpdateRows([exercise.Id], updated);
-                    }
-
-                    ShowStatus(_provider.TrainingSaved);
-                }
-                catch (DataStoreException exception)
-                {
-                    if (_visible && scope == CurrentScope)
-                        _status.Text = exception.Message;
-                }
-                catch (Exception)
-                {
-                    if (_visible && scope == CurrentScope)
-                        _status.Text = "Couldn't complete the weight update. Check the saved weight and try again.";
-                }
-                finally
-                {
-                    entry.IsEnabled = true;
-                    save.IsEnabled = true;
-                    await EndWriteAsync(scope);
-                }
-            };
+            save.Clicked += async (_, _) => await SaveExerciseWeightAsync(exercise, edit, entry, save);
             var row = new Grid
             {
                 ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },

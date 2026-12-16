@@ -1,6 +1,9 @@
 ﻿namespace MomentumGroves.Mobile.Data;
 
-internal sealed class NutritionQueuedException : Exception
+/// <summary>
+/// Signals that a nutrition change was stored locally for later synchronization.
+/// </summary>
+public class NutritionQueuedException : Exception
 {
     /// <summary>
     /// Indicates that the change is safely stored for later synchronization.

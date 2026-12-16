@@ -31,8 +31,8 @@
         {
             <section id="web-update" class="admin-card" aria-labelledby="web-heading">
                 <h2 id="web-heading">MomentumGroves Web <span id="web-version">@updates.Snapshot().Current</span></h2>
-                <p id="web-installation" role="status"></p>
-                <p id="web-status" class="status" role="status"></p>
+                <output id="web-installation" data-status-message></output>
+                <output id="web-status" class="status" data-status-message></output>
                 <progress id="web-progress" aria-label="Download progress" max="100" hidden></progress>
                 <form id="web-actions" class="button-row" method="post" action="/Admin/api/web-update">
                     @Html.AntiForgeryToken()
@@ -83,7 +83,7 @@
             <div class="button-row">
                 <button id="check-button" type="button" class="button primary">Check for updates</button>
             </div>
-            <div id="status" class="status" role="status" aria-live="polite">Ready to check for updates.</div>
+            <output id="status" class="status" aria-live="polite">Ready to check for updates.</output>
             <div id="update-prompt" class="update-prompt" hidden>
                 <h3>New version available</h3>
                 <p id="update-description"></p>
@@ -93,18 +93,18 @@
                     <button id="cancel-button" class="button secondary" type="button">No, cancel</button>
                 </div>
             </div>
-            <div id="loading" class="loading" role="status" aria-live="polite" hidden>
+            <output id="loading" class="loading" hidden>
                 <span class="spinner" aria-hidden="true"></span>
-                <div><strong>Update in progress</strong>
-                    <p>Update in progress; this may take a while. Keep this page open.</p></div>
-            </div>
+                <span><strong>Update in progress</strong>
+                    <span class="loading-description">Update in progress; this may take a while. Keep this page open.</span></span>
+            </output>
         </section>
         <section class="admin-card" aria-labelledby="test-heading">
             <h2 id="test-heading">Test</h2>
             <p>Check the connection to DTU and the version lookup without downloading the Excel file or changing the
                 database.</p>
             <button id="test-button" class="button secondary" type="button">Test DTU connection</button>
-            <div id="test-result" class="status" role="status" aria-live="polite">No test run yet.</div>
+            <output id="test-result" class="status" aria-live="polite">No test run yet.</output>
         </section>
         <p class="footnote">The admin page is accessible only from this computer. Frida updates save a backup as
             frida.db.backup.</p>

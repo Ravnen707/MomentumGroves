@@ -41,7 +41,7 @@
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-    padding: 12px;
+    padding: 9px 12px;
     border: 1px solid var(--border);
     border-radius: 10px;
 }
@@ -98,10 +98,6 @@
 .library-page #standard-meal-panel:not([hidden]) {
     display: grid;
     gap: 12px;
-}
-
-.library-item {
-    padding: 9px 12px;
 }
 
 .library-recipe-rows {

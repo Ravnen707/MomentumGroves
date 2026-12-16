@@ -193,13 +193,9 @@ internal static class WebDistribution
         {
             foreach (var group in library.Value.EnumerateObject().Where(property => property.Name is "runtime" or "native"))
             {
-                foreach (var asset in group.Value.EnumerateObject())
-                {
-                    if (asset.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                    {
-                        libraries.Add(Path.GetFileName(asset.Name));
-                    }
-                }
+                libraries.UnionWith(group.Value.EnumerateObject()
+                    .Where(asset => asset.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    .Select(asset => Path.GetFileName(asset.Name)));
             }
         }
 

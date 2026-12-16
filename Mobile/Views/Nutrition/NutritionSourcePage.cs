@@ -6,6 +6,7 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal sealed class NutritionSourcePage : ContentPage
 {
+    private const string UnknownValue = "unknown";
     private readonly object _source;
     private readonly Func<object, Page> _editor;
     private readonly Label _status = Text("", true);
@@ -76,8 +77,8 @@ internal sealed class NutritionSourcePage : ContentPage
     private static void ShowNutrition(VerticalStackLayout layout, Nutrients nutrition)
     {
         layout.Children.Add(Text($"{nutrition.Kcal?.ToString("0.#") ?? "Unknown"} kcal"));
-        layout.Children.Add(Text($"Protein {nutrition.Protein?.ToString("0.#") ?? "unknown"} g · Carbs {nutrition.Carbs?.ToString("0.#") ?? "unknown"} g\n" +
-            $"Fat {nutrition.Fat?.ToString("0.#") ?? "unknown"} g · Fibre {nutrition.Fiber?.ToString("0.#") ?? "unknown"} g"));
+        layout.Children.Add(Text($"Protein {nutrition.Protein?.ToString("0.#") ?? UnknownValue} g · Carbs {nutrition.Carbs?.ToString("0.#") ?? UnknownValue} g\n" +
+            $"Fat {nutrition.Fat?.ToString("0.#") ?? UnknownValue} g · Fibre {nutrition.Fiber?.ToString("0.#") ?? UnknownValue} g"));
     }
 
     /// <summary>

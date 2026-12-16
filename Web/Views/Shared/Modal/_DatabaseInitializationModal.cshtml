@@ -1,8 +1,7 @@
 @model MomentumGroves.Models.DatabaseInitializationStatus
 <div id="database-setup-overlay" class="database-setup-overlay">
-    <section class="database-setup-dialog" role="dialog" aria-modal="true"
-             aria-labelledby="database-setup-title" aria-describedby="database-setup-description">
-        <h2 id="database-setup-title">Database initialization</h2>
+    <main class="database-setup-dialog" aria-labelledby="database-setup-title" aria-describedby="database-setup-description">
+        <h1 id="database-setup-title">Database initialization</h1>
         @if (ViewData.ModelState.IsValid && !Model.RequiresLocalSetup)
         {
             <p id="database-setup-description">Both local SQLite databases are ready. Open Admin to download and install
@@ -32,13 +31,13 @@
                 <input type="hidden" name="showSetupModal" value="true"/>
                 <button type="submit" class="btn" id="database-setup-confirm" autofocus>Create SQLite databases</button>
             </form>
-            <div id="database-setup-loading" class="loading" role="status" aria-live="polite" hidden>
+            <output id="database-setup-loading" class="loading" hidden>
                 <span class="spinner" aria-hidden="true"></span>
-                <div>
+                <span>
                     <strong>Creating SQLite databases…</strong>
-                    <p>Keep this page open.</p>
-                </div>
-            </div>
+                    <span class="loading-description">Keep this page open.</span>
+                </span>
+            </output>
         }
-    </section>
+    </main>
 </div>

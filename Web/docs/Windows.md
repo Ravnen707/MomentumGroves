@@ -12,6 +12,19 @@ Extract the complete ZIP into a stable directory such as `%LOCALAPPDATA%\Program
 
 **Existing profile:** Both personal files are reused together. If one is missing or prior storage remains without the pair, startup stops for recovery. Keep the `sqlite.initialized` and `supabase.configured` markers when present. They prevent accidental recreation or fallback if files or configuration disappear.
 
+## Windows host settings
+
+The standalone host uses the defaults in `Web/.env.example` when no private settings exist. To override them, stop the host and edit `%LOCALAPPDATA%\MomentumGroves\Web\.env`.
+
+```dotenv
+WindowsHost__ApplicationFolder=MomentumGroves
+WindowsHost__DesktopUrl=http://127.0.0.1:5000
+```
+
+The host and updater read the folder name from the default profile before opening the selected profile. Use one directory name under `%LOCALAPPDATA%`. Changing it selects a separate profile without moving databases or settings. Keep the folder selection in the default profile and put the desktop URL and provider settings in the selected profile's `Web\.env`.
+
+Use an HTTP address on `127.0.0.1` with a fixed port. The browser opens on localhost using that port. Changing the port changes the browser storage origin.
+
 ## Optional persistent provider configuration
 
 With the host stopped, create or edit the profile's private `.env` file, one setting per line. Restart after changes.
@@ -25,11 +38,11 @@ With the host stopped, create or edit the profile's private `.env` file, one set
 2. For SQLite copy consistent snapshots of `Web\src\Data\momentum.db` (nutrition, training and settings) and `food_and_recipes.db` (custom library) to `src\Data` beneath the profile. Use SQLite backup tooling if journals or WAL files remain. Keep Frida local in either mode. Preserve `frida.db` and its backups there or reinstall via Admin.
 3. Preserve `Web\Backups` separately before transferring any backups to profile `Backups`. The active Supabase snapshot `momentum-backup.db` refreshes on its existing schedule. Transfer personal pictures from `Web\wwwroot\TrainingImages` to profile `TrainingImages`. Bundled examples ship with Web. Never overwrite existing destinations. Resolve differences offline first.
 4. Review development `Web\.env`, environment variables and .NET User Secrets privately. Re-enter required values in the profile or user environment. Profile dotenv entries override existing environment variables. Production does not load development User Secrets. Preserve route API settings, `MobileDataApi__Enabled`, `TrainingImages__SupabaseUrl`, `TrainingImages__ServerKey` and sync credentials as applicable. Restrict access to this plaintext profile. Keep certificates outside application files.
-5. The desktop listener uses loopback on port 5000. For existing private mobile sync retain `MobileSync__Key`, `MobileSync__Port`, `Kestrel__Endpoints__MobileSync__Url` (HTTPS with the matching port and a specific private LAN IP) and the existing certificate Path and Password under `Kestrel__Endpoints__MobileSync__Certificate`. Use an absolute certificate path. Omit development hosting settings. Keep the same browser profile and localhost origin for browser storage. Sign in again if required.
+5. The desktop listener uses loopback on port 5000 by default. For existing private mobile sync retain `MobileSync__Key`, `MobileSync__Port`, `Kestrel__Endpoints__MobileSync__Url` (HTTPS with the matching port and a specific private LAN IP) and the existing certificate Path and Password under `Kestrel__Endpoints__MobileSync__Certificate`. Use an absolute certificate path. Omit development hosting settings. Keep the same browser profile and localhost origin for browser storage. Sign in again if required.
 
 ## Run and stop
 
-Open `MomentumGroves.exe`. The browser opens at http://localhost:5000 after startup. Keep the console open. Press Ctrl+C there and wait for exit before replacing files. Closing a tab leaves the server running. A second launch cannot acquire the profile lock. Reopen the URL for the running instance. Resolve port conflicts by stopping the conflicting host.
+Open `MomentumGroves.exe`. By default, the browser opens at http://localhost:5000 after startup. Keep the console open. Press Ctrl+C there and wait for exit before replacing files. Closing a tab leaves the server running. A second launch cannot acquire the profile lock. Reopen the URL for the running instance. Resolve port conflicts by stopping the conflicting host.
 
 For a shortcut run `.\CreateShortcut.ps1` from the extracted directory in PowerShell, or use Explorer's Send to desktop shortcut on the executable. Keep the same full executable path across replacements.
 

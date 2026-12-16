@@ -1,0 +1,135 @@
+using MomentumGroves.Batch.Configuration;
+
+namespace MomentumGroves.Batch.Jobs;
+
+internal sealed class BatchJob(string run, string profile, string checkout)
+{
+    internal int Code { get; private set; } = 10;
+    internal string Hint { get; private set; } = "Check category setup and path isolation.";
+
+    /// <summary>
+    /// Holds the category lease until the controller closes its pipe. Delete-on-close
+    /// keeps the reservation active while any admitted Windows job still has a reader.
+    /// </summary>
+    private async Task HoldAsync(string path)
+    {
+        Code = 75;
+        Hint = "Category reservation failed. Check concurrent workflows.";
+        using var owner = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read,
+            4096, FileOptions.DeleteOnClose);
+        using var writer = new StreamWriter(owner);
+        writer.Write(run + "/" + profile);
+        writer.Flush();
+        Console.WriteLine("READY");
+        Console.Out.Flush();
+        await Task.Run(() => Console.ReadLine()).WaitAsync(TimeSpan.FromMinutes(42));
+    }
+
+    /// <summary>
+    /// Rechecks physical isolation and lease membership independently for every job.
+    /// Ansible selects each operation and controls dependency order.
+    /// </summary>
+    internal async Task ExecuteAsync(string name)
+    {
+        bool practice = profile != "live";
+        string folder = Store.Category(checkout, practice);
+        string registry = Store.Registry(folder, practice);
+        var retention = new Retention(folder, registry, run);
+        using var guard = new DirectoryGuard();
+        guard.Pin(folder);
+        guard.Pin(registry);
+        guard.Pin(retention.Staging);
+        string lease = Path.Combine(retention.Staging, "workflow.lock");
+        if (name == "lease")
+        {
+            await HoldAsync(lease);
+            return;
+        }
+
+        Code = 75;
+        Hint = "Missing or conflicting workflow reservation.";
+        using var member = new FileStream(lease, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(member);
+        if (reader.ReadToEnd() != run + "/" + profile)
+        {
+            throw new InvalidDataException();
+        }
+        using var exclusive = new FileStream(Path.Combine(retention.Staging, "operation.lock"), FileMode.CreateNew,
+            FileAccess.Write, FileShare.None, 4096, FileOptions.DeleteOnClose);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(29));
+        using var watchdog = new Timer(_ => Environment.Exit(76), null, TimeSpan.FromMinutes(30), Timeout.InfiniteTimeSpan);
+        string cancel = Path.Combine(checkout, "Automation", "Ansible", "practice", run + ".cancel");
+        await using var monitor = new Timer(_ =>
+        {
+            if (!timeout.IsCancellationRequested && File.Exists(cancel))
+            {
+                watchdog.Change(TimeSpan.FromSeconds(12), Timeout.InfiniteTimeSpan);
+                timeout.Cancel();
+            }
+        }, null, 0, 500);
+        var token = timeout.Token;
+        if (File.Exists(cancel))
+        {
+            throw new OperationCanceledException();
+        }
+        Code = 10;
+        Hint = "Check preflight and interrupted publication records.";
+        if (name == "validate")
+        {
+            guard.Pin(retention.Work, false);
+        }
+        switch (name)
+        {
+            case "preflight":
+                retention.Recover();
+                break;
+            case "connect":
+                Code = 20;
+                Hint = "Check the Supabase user secret and read permissions.";
+                await Snapshot.ConnectAsync(practice, token);
+                break;
+            case "create":
+                Code = 30;
+                Hint = "Snapshot creation failed. Check source schema and storage.";
+                retention.Begin();
+                guard.Pin(retention.Work);
+                await Snapshot.CreateAsync(retention.Temp, retention.Record, profile, token);
+                break;
+            case "validate":
+                Code = 40;
+                Hint = "Check checksum, schema, source counts and SQLite integrity.";
+                Manifest.Verify(retention.Temp, retention.Record);
+                File.Move(retention.Record, retention.Seal);
+                break;
+            case "history":
+                Code = 41;
+                Hint = retention.ValidateHistory();
+                if (Hint.Length != 0)
+                {
+                    throw new InvalidDataException();
+                }
+                break;
+            case "publish":
+                Code = 50;
+                Hint = "Publication incomplete. Run preflight recovery before retrying.";
+                try
+                {
+                    using (var work = new DirectoryGuard())
+                    {
+                        work.Pin(retention.Work, false);
+                        retention.Publish(token);
+                    }
+                    retention.Finish();
+                }
+                catch when (retention.Published)
+                {
+                    Code = 51;
+                    Hint = "Published. Retention incomplete. Inspect previous files and permissions.";
+                    throw;
+                }
+                break;
+            default:
+                throw new ArgumentException();
+        }
+    }
+}

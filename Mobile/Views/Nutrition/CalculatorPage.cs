@@ -236,8 +236,7 @@ internal sealed class CalculatorPage : ContentPage
     private void ApplySettings(NutritionSettings settings)
     {
         _model.Apply(settings);
-        _effective.Text = settings.Target is null ? "No target applies to this date." :
-            settings.EffectiveDate is null ? "Historical baseline target" : $"Saved target effective {settings.EffectiveDate}";
+        _effective.Text = NutritionLayout.EffectiveTarget(settings, "Saved target effective");
         if (settings.Target is { } target)
         {
             RenderCalculation(NutritionCalculator.Describe(target));

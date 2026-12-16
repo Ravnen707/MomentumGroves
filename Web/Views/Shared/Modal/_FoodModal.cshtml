@@ -3,12 +3,12 @@
         <div class="section-head"><h2 id="food-dialog-heading">Create meal</h2>
             <button type="button" class="btn secondary" id="close-food" aria-label="Close">×</button>
         </div>
-        <div class="food-source-tabs" role="group" aria-label="Choose food source">
+        <fieldset class="food-source-tabs" aria-label="Choose food source">
             <button type="button" class="btn secondary" data-food-source="library">My Foods</button>
             <button type="button" class="btn secondary" data-food-source="recipes">My Recipes</button>
             <button type="button" class="btn secondary" data-food-source="frida">DTU Frida</button>
             <button type="button" class="btn secondary" data-food-source="servings">Servings</button>
-        </div>
+        </fieldset>
         <div id="standard-meal-panel">
             <div id="food-source-picker">
                 <div class="food-search-row">
@@ -17,7 +17,7 @@
                     </label>
                     <button type="button" class="btn secondary" id="food-manual">+ Manual</button>
                 </div>
-                <p class="muted tiny" id="food-search-status" role="status"></p>
+                <output class="muted tiny" id="food-search-status" data-status-message></output>
                 <div id="food-search-results" class="drink-results"></div>
             </div>
             <div id="serving-meal-picker" hidden>
@@ -27,7 +27,7 @@
                                autocomplete="off">
                     </label>
                 </div>
-                <p id="serving-meal-message" class="muted tiny" role="status"></p>
+                <output id="serving-meal-message" class="muted tiny" data-status-message></output>
                 <div id="serving-meal-results" class="drink-results"></div>
             </div>
             <section class="food-ingredients-section">
@@ -43,7 +43,7 @@
                     <input id="food-meal-name" maxlength="200" required placeholder="e.g. chicken with rice">
                 </label>
                 <label>Note (optional)<textarea id="food-meal-notes" rows="2"></textarea></label></section>
-            <p class="muted tiny" id="food-warning" role="status"></p>
+            <output class="muted tiny" id="food-warning" data-status-message></output>
             <div class="modal-actions">
                 <button type="button" class="btn secondary" id="cancel-food">Cancel</button>
                 <button type="button" class="btn" id="food-save-meal">Save meal</button>

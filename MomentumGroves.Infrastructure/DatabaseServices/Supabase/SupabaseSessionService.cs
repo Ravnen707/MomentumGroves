@@ -124,43 +124,30 @@ public sealed class SupabaseSessionService(
         return document.RootElement.Deserialize<T>(SupabaseJson.Options) ?? throw new DataStoreException("Supabase returned no nutrition data.");
     }
 
-    private async Task<T> UseAsync<T>(Func<global::Supabase.Client, Task<T>> action, CancellationToken token = default, bool classifyNutritionTransport = false)
+    /// <summary>
+    /// Runs one request while holding the shared authenticated client gate.
+    /// </summary>
+    /// <param name="action">The operation using the initialized client.</param>
+    /// <param name="token">Cancels waiting or prevents dispatch.</param>
+    /// <param name="classifyNutritionTransport">Whether transport failures should defer nutrition replay.</param>
+    /// <returns>The operation result.</returns>
+    /// <typeparam name="T">The operation result type.</typeparam>
+    private async Task<T> UseAsync<T>(Func<global::Supabase.Client, Task<T>> action,
+        CancellationToken token = default, bool classifyNutritionTransport = false)
     {
         // The SDK exposes one mutable authenticated client and no per-RPC cancellation.
         // Leave the gate held until an in-flight call finishes, even if its reader leaves.
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (_client is null)
-            {
-                var client = new global::Supabase.Client(configuration.Url, configuration.Key, new global::Supabase.SupabaseOptions
-                {
-                    Schema = "momentum_groves",
-                    HttpClient = http,
-                    SessionHandler = persistence,
-                    AutoRefreshToken = true,
-                    AutoConnectRealtime = false
-                });
-                await client.InitializeAsync().ConfigureAwait(false);
-                _client = client;
-            }
+            _client ??= await InitializeClientAsync().ConfigureAwait(false);
 
             token.ThrowIfCancellationRequested();
             return await action(_client).ConfigureAwait(false);
         }
         catch (GotrueException exception)
         {
-            if (exception.ErrorCode is "refresh_token_not_found" or "refresh_token_already_used" or "session_not_found")
-            {
-                _client?.Auth.StopAutoRefresh();
-                _client = null;
-                await persistence.DestroySessionAsync();
-                throw new DataStoreException("Your Supabase session expired. Sign in again.");
-            }
-
-            throw new DataStoreException(exception.StatusCode is 400 or 401 or 403
-                ? "Supabase rejected the sign-in. Check your account details."
-                : "Supabase authentication is unavailable. Try again.");
+            throw await AuthenticationFailureAsync(exception).ConfigureAwait(false);
         }
         catch (PostgrestException exception) when (classifyNutritionTransport && (exception.StatusCode == 0 || exception.StatusCode >= 500))
         {
@@ -191,5 +178,44 @@ public sealed class SupabaseSessionService(
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Initializes the account client under the session gate before publishing it.
+    /// </summary>
+    /// <returns>The initialized Supabase client.</returns>
+    private async Task<global::Supabase.Client> InitializeClientAsync()
+    {
+        var client = new global::Supabase.Client(configuration.Url, configuration.Key,
+            new global::Supabase.SupabaseOptions
+        {
+            Schema = "momentum_groves",
+            HttpClient = http,
+            SessionHandler = persistence,
+            AutoRefreshToken = true,
+            AutoConnectRealtime = false
+        });
+        await client.InitializeAsync().ConfigureAwait(false);
+        return client;
+    }
+
+    /// <summary>
+    /// Clears expired sessions and translates authentication failures into safe messages.
+    /// </summary>
+    /// <param name="exception">The SDK authentication failure.</param>
+    /// <returns>The error to present to the caller.</returns>
+    private async Task<DataStoreException> AuthenticationFailureAsync(GotrueException exception)
+    {
+        if (exception.ErrorCode is "refresh_token_not_found" or "refresh_token_already_used" or "session_not_found")
+        {
+            _client?.Auth.StopAutoRefresh();
+            _client = null;
+            await persistence.DestroySessionAsync();
+            return new DataStoreException("Your Supabase session expired. Sign in again.");
+        }
+
+        return new DataStoreException(exception.StatusCode is 400 or 401 or 403
+            ? "Supabase rejected the sign-in. Check your account details."
+            : "Supabase authentication is unavailable. Try again.");
     }
 }

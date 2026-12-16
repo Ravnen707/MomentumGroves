@@ -39,3 +39,9 @@ release.sha256
 MomentumGrovesSigning/
 
 /artifacts/web/
+
+*.mgbackup.sqlite*
+*.batch.jsonl
+batch.local.json
+.mg-staging/
+/Automation/Ansible/__pycache__/

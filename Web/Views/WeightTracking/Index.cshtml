@@ -38,7 +38,7 @@
     <p class="muted tiny" id="weight-final-detail">From Health & Nutrition Calculator</p>
   </section>
 </div>
-<p class="muted tiny weight-goal-message" id="weight-goal-message" role="status"></p>
+<output class="muted tiny weight-goal-message" id="weight-goal-message" data-status-message></output>
 <div class="two-col weight-layout">
   <section class="panel">
     <h2>Log weight</h2>
@@ -55,7 +55,7 @@
         <button class="btn" type="submit">Save entry</button>
         <button class="btn secondary" type="button" id="weight-delete">Delete selected date</button>
       </div>
-      <p class="muted tiny" id="weight-message" role="status"></p>
+      <output class="muted tiny" id="weight-message" data-status-message></output>
     </form>
   </section>
   <section class="panel">
@@ -85,7 +85,7 @@
   <div class="weight-legend"><span class="weight-dot"></span> Actual weight <span class="weight-line">
       </span> Estimated weight trend
   </div>
-  <div id="weight-chart" class="weight-chart" role="img" aria-label="Weight chart"></div>
+  <div id="weight-chart" class="weight-chart"></div>
   <p
     class="muted tiny">The chart shows last week and this week by default. Move backwards or forwards one week at a
     time. Your full history is kept in SQLite. Days marked “Not weighed” add no measurement points. Lines connect

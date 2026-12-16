@@ -64,27 +64,11 @@ internal sealed class DiaryEditorPage : ContentPage
         _name.Text = entry["name"]?.ToString();
         _name.MaxLength = 200;
         _notes.Text = entry["notes"]?.ToString();
-        var label = drink ? "Volume (ml)" : servings ? "Number of servings" : mixed ? "Portion multiplier" : "Consumed quantity";
+        var label = QuantityLabel(drink, servings, mixed);
         _amount = Field(label, Keyboard.Numeric);
-        var amount = servings ? DiaryPortions.Number(item?["servingQuantity"]) ?? 1 :
-            mixed ? 1 : DiaryPortions.Number((drink ? entry["ml"] : null) ?? entry["grams"] ?? item?["grams"]) ?? 100;
+        var amount = InitialQuantity(entry, item, drink, servings, mixed);
         _amount.Text = amount.ToString(CultureInfo.CurrentCulture);
-        var recipeUnit = item?["recipeMeasurementUnit"]?.ToString();
-        var recipeSize = entry["ingredientItems"] is JsonArray { Count: 1 } ? DiaryPortions.Number(item?["recipeFinishedWeight"]) : null;
-        var convertibleRecipe = recipeSize is > 0 && recipeUnit is "g" or "ml";
-        if (convertibleRecipe)
-        {
-            _unit.ItemsSource = new[] { recipeUnit!, "pc" };
-        }
-        var originalUnit = entry["unit"]?.ToString() ?? (_manualFood ? item?["unit"]?.ToString() : null) ?? "g";
-        _unit.SelectedIndex = Math.Max(0, _unit.ItemsSource.IndexOf(originalUnit));
-        _unit.IsEnabled = (_editableBasis || convertibleRecipe) && !drink;
-        if (convertibleRecipe)
-        {
-            _previousRecipeUnit = originalUnit;
-            _unit.SelectedIndexChanged += (_, _) => ConvertRecipeAmount(recipeSize!.Value);
-        }
-        _unit.IsVisible = !drink && !servings && !mixed;
+        ConfigureUnit(entry, item, drink, servings, mixed);
         var size = NutritionLayout.Input(label, _amount, drink ? "ml" : null);
         var quantity = _unit.IsVisible ? NutritionLayout.Row(size, NutritionLayout.Input("Unit", _unit)) : size;
         var intake = new VerticalStackLayout { Spacing = 9, Children = { NutritionLayout.Input("Name", _name), quantity } };
@@ -96,21 +80,7 @@ internal sealed class DiaryEditorPage : ContentPage
         _form.Children.Add(NutritionLayout.Section("Intake details", intake));
         if (_editableBasis)
         {
-            var storedBasis = (drink ? entry["per100ml"] : entry["per100g"] ?? item?["per100g"]) as JsonObject;
-            var keys = new[] { "kcal", "protein", "carbs", "fat", "fiber" };
-            for (var index = 0; index < keys.Length; index++)
-            {
-                var value = _manualFood ? DiaryPortions.Number(entry[keys[index]]) : DiaryPortions.Number(storedBasis?[keys[index]]) ??
-                    (storedBasis is null && amount > 0 ? DiaryPortions.Number(entry[keys[index]]) * 100 / amount : null);
-                _basis[index].Text = value?.ToString(CultureInfo.CurrentCulture);
-            }
-        }
-        if (_editableBasis)
-        {
-            _form.Children.Add(NutritionLayout.Section(_manualFood ? "Total nutrition" : drink ? "Nutrition per 100 ml" : "Nutrition per 100 units",
-                NutritionLayout.Input("Calories", _basis[0], "kcal"),
-                NutritionLayout.Row(NutritionLayout.Input("Protein", _basis[1], "g"), NutritionLayout.Input("Carbohydrates", _basis[2], "g")),
-                NutritionLayout.Row(NutritionLayout.Input("Fat", _basis[3], "g"), NutritionLayout.Input("Fibre (optional)", _basis[4], "g"))));
+            AddNutritionFields(entry, item, drink, amount);
         }
         _initialBasis = _basis.Select(field => field.Text).ToArray();
         _form.Children.Add(NutritionLayout.Input("Notes", _notes));
@@ -127,6 +97,123 @@ internal sealed class DiaryEditorPage : ContentPage
     }
 
     private readonly string?[] _initialBasis;
+
+    /// <summary>
+    /// Selects the quantity prompt for the current entry.
+    /// </summary>
+    /// <param name="drink">Whether the entry is a drink.</param>
+    /// <param name="servings">Whether the quantity counts servings.</param>
+    /// <param name="mixed">Whether the quantity scales a mixed meal.</param>
+    /// <returns>The visible field label.</returns>
+    private static string QuantityLabel(bool drink, bool servings, bool mixed)
+    {
+        if (drink)
+        {
+            return "Volume (ml)";
+        }
+
+        if (servings)
+        {
+            return "Number of servings";
+        }
+
+        return mixed ? "Portion multiplier" : "Consumed quantity";
+    }
+
+    /// <summary>
+    /// Reads the initial quantity using the stored measurement precedence.
+    /// </summary>
+    /// <param name="entry">The original entry.</param>
+    /// <param name="item">Its first ingredient, if present.</param>
+    /// <param name="drink">Whether the entry is a drink.</param>
+    /// <param name="servings">Whether the quantity counts servings.</param>
+    /// <param name="mixed">Whether the quantity scales a mixed meal.</param>
+    /// <returns>The quantity shown before editing.</returns>
+    private static double InitialQuantity(JsonObject entry, JsonObject? item, bool drink, bool servings, bool mixed)
+    {
+        if (servings)
+        {
+            return DiaryPortions.Number(item?["servingQuantity"]) ?? 1;
+        }
+
+        if (mixed)
+        {
+            return 1;
+        }
+
+        var volume = drink ? entry["ml"] : null;
+        return DiaryPortions.Number(volume ?? entry["grams"] ?? item?["grams"]) ?? 100;
+    }
+
+    /// <summary>
+    /// Configures the available units before attaching the recipe conversion handler.
+    /// </summary>
+    /// <param name="entry">The original entry.</param>
+    /// <param name="item">Its first ingredient, if present.</param>
+    /// <param name="drink">Whether the entry is a drink.</param>
+    /// <param name="servings">Whether the quantity counts servings.</param>
+    /// <param name="mixed">Whether the quantity scales a mixed meal.</param>
+    private void ConfigureUnit(JsonObject entry, JsonObject? item, bool drink, bool servings, bool mixed)
+    {
+        var recipeUnit = item?["recipeMeasurementUnit"]?.ToString();
+        var recipeSize = entry["ingredientItems"] is JsonArray { Count: 1 }
+            ? DiaryPortions.Number(item?["recipeFinishedWeight"]) : null;
+        var convertibleRecipe = recipeSize is > 0 && recipeUnit is "g" or "ml";
+        if (convertibleRecipe)
+        {
+            _unit.ItemsSource = new[] { recipeUnit!, "pc" };
+        }
+        var originalUnit = entry["unit"]?.ToString() ?? (_manualFood ? item?["unit"]?.ToString() : null) ?? "g";
+        _unit.SelectedIndex = Math.Max(0, _unit.ItemsSource.IndexOf(originalUnit));
+        _unit.IsEnabled = (_editableBasis || convertibleRecipe) && !drink;
+        if (convertibleRecipe)
+        {
+            _previousRecipeUnit = originalUnit;
+            _unit.SelectedIndexChanged += (_, _) => ConvertRecipeAmount(recipeSize!.Value);
+        }
+
+        _unit.IsVisible = !drink && !servings && !mixed;
+    }
+
+    /// <summary>
+    /// Populates manual totals or the stored nutrition basis for editable entries.
+    /// </summary>
+    /// <param name="entry">The original entry.</param>
+    /// <param name="item">Its first ingredient, if present.</param>
+    /// <param name="drink">Whether the entry is a drink.</param>
+    /// <param name="amount">The initial quantity used to derive a missing basis.</param>
+    private void AddNutritionFields(JsonObject entry, JsonObject? item, bool drink, double amount)
+    {
+        var storedBasis = (drink ? entry["per100ml"] : entry["per100g"] ?? item?["per100g"]) as JsonObject;
+        var keys = new[] { "kcal", "protein", "carbs", "fat", "fiber" };
+        for (var index = 0; index < keys.Length; index++)
+        {
+            var key = keys[index];
+            double? value;
+            if (_manualFood)
+            {
+                value = DiaryPortions.Number(entry[key]);
+            }
+            else if (storedBasis is null && amount > 0)
+            {
+                value = DiaryPortions.Number(entry[key]) * 100 / amount;
+            }
+            else
+            {
+                value = DiaryPortions.Number(storedBasis?[key]);
+            }
+
+            _basis[index].Text = value?.ToString(CultureInfo.CurrentCulture);
+        }
+
+        var heading = drink ? "Nutrition per 100 ml" : "Nutrition per 100 units";
+        _form.Children.Add(NutritionLayout.Section(_manualFood ? "Total nutrition" : heading,
+            NutritionLayout.Input("Calories", _basis[0], "kcal"),
+            NutritionLayout.Row(NutritionLayout.Input("Protein", _basis[1], "g"),
+                NutritionLayout.Input("Carbohydrates", _basis[2], "g")),
+            NutritionLayout.Row(NutritionLayout.Input("Fat", _basis[3], "g"),
+                NutritionLayout.Input("Fibre (optional)", _basis[4], "g"))));
+    }
 
     /// <summary>
     /// Leaves the form using the same navigation as the page back action.
@@ -247,8 +334,16 @@ internal sealed class DiaryEditorPage : ContentPage
         var carbs = DiaryPortions.Number(entry["carbs"]);
         var fat = DiaryPortions.Number(entry["fat"]);
         var fibre = DiaryPortions.Number(entry["fiber"]);
-        var amount = entry["type"]?.ToString() == "drink" ? $"{DiaryPortions.Number(entry["ml"] ?? entry["grams"]):0.###} ml" :
-            entry["unit"] is { } unit ? $"{DiaryPortions.Number(entry["grams"]):0.###} {unit}" : "Mixed portion";
+        string amount;
+        if (entry["type"]?.ToString() == "drink")
+        {
+            amount = $"{DiaryPortions.Number(entry["ml"] ?? entry["grams"]):0.###} ml";
+        }
+        else
+        {
+            amount = entry["unit"] is { } unit
+                ? $"{DiaryPortions.Number(entry["grams"]):0.###} {unit}" : "Mixed portion";
+        }
         _portionDescription = $"{kcal:0.#} kcal \u00b7 Protein {protein:0.#} g\nCarbs {carbs:0.#} g \u00b7 Fat {fat:0.#} g \u00b7 Fibre {fibre?.ToString("0.#") ?? "unknown"}\n{parts}".TrimEnd();
         var summary = new VerticalStackLayout
         {
@@ -357,6 +452,35 @@ internal sealed class DiaryEditorPage : ContentPage
     }
 
     /// <summary>
+    /// Checks measurement compatibility before applying a draft to a newer version.
+    /// </summary>
+    /// <param name="entry">The refreshed version shown in the editor.</param>
+    /// <returns>The user decision and draft update task.</returns>
+    private async Task ReviewSavedEntryAsync(DiaryEntry entry)
+    {
+        var prior = _model.Original;
+        if (entry.Entry["type"]?.ToString() != prior["type"]?.ToString() ||
+            entry.Entry["unit"]?.ToString() != prior["unit"]?.ToString() ||
+            DiaryPortions.IsManualFood(entry.Entry) != _manualFood ||
+            (FirstIngredient(entry.Entry)?["servingBasis"] is JsonObject) !=
+            (FirstIngredient(prior)?["servingBasis"] is JsonObject))
+        {
+            _status.Text = "The entry's measurement changed. Your draft is still here. " +
+                "Reopen the entry from the diary to edit the new measurement.";
+            return;
+        }
+        if (await DisplayAlert("Review saved entry",
+                $"{entry.Entry["name"]} · {entry.Entry["grams"]} {entry.Entry["unit"]}\n" +
+                $"{_portionDescription}\nNotes: {entry.Entry["notes"]}\nUse this version with your draft?",
+                "Use version", "Keep draft"))
+        {
+            _useDraftBasis = _editableBasis && !_basis.Select(field => field.Text).SequenceEqual(_initialBasis);
+            _model.ReapplyAgainst(entry);
+            _status.Text = "Your inputs were kept. Review the portion preview, then save again.";
+        }
+    }
+
+    /// <summary>
     /// Reconciles a lost response and asks before retrying or using a newer version.
     /// </summary>
     /// <returns>The review task.</returns>
@@ -408,22 +532,7 @@ internal sealed class DiaryEditorPage : ContentPage
                 return;
             }
 
-            var prior = _model.Original;
-            if (entry.Entry["type"]?.ToString() != prior["type"]?.ToString() || entry.Entry["unit"]?.ToString() != prior["unit"]?.ToString() ||
-                DiaryPortions.IsManualFood(entry.Entry) != _manualFood ||
-                (FirstIngredient(entry.Entry)?["servingBasis"] is JsonObject) != (FirstIngredient(prior)?["servingBasis"] is JsonObject))
-            {
-                _status.Text = "The entry's measurement changed. Your draft is still here. Reopen the entry from the diary to edit the new measurement.";
-                return;
-            }
-            if (await DisplayAlert("Review saved entry",
-                    $"{entry.Entry["name"]} · {entry.Entry["grams"]} {entry.Entry["unit"]}\n{_portionDescription}\nNotes: {entry.Entry["notes"]}\nUse this version with your draft?",
-                    "Use version", "Keep draft"))
-            {
-                _useDraftBasis = _editableBasis && !_basis.Select(field => field.Text).SequenceEqual(_initialBasis);
-                _model.ReapplyAgainst(entry);
-                _status.Text = "Your inputs were kept. Review the portion preview, then save again.";
-            }
+            await ReviewSavedEntryAsync(entry);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {

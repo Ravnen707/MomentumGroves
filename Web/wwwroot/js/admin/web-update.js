@@ -6,7 +6,7 @@
     const form = document.getElementById('web-actions');
     const status = document.getElementById('web-status');
     const progress = document.getElementById('web-progress');
-    const active = ['checking', 'downloading', 'validating', 'installing'];
+    const active = new Set(['checking', 'downloading', 'validating', 'installing']);
     let latest;
     let timer;
     let restarting = false;
@@ -26,9 +26,12 @@
         progress.hidden = data.progress == null;
         progress.value = data.progress || 0;
         for (const button of form.querySelectorAll('button')) {
-            button.disabled = active.includes(data.state) || data.state === 'disabled';
-            button.hidden = button.value === 'check' ? data.state === 'ready' :
-                button.value === 'download' ? data.state !== 'available' : data.state !== 'ready';
+            button.disabled = active.has(data.state) || data.state === 'disabled';
+            if (button.value === 'check') {
+                button.hidden = data.state === 'ready';
+            } else {
+                button.hidden = data.state !== (button.value === 'download' ? 'available' : 'ready');
+            }
             if (button.value === 'download') {
                 button.textContent = `Download Web ${latest}`;
             }
@@ -39,7 +42,7 @@
         try {
             const response = await fetch(endpoint, {cache: 'no-store'});
             if (!response.ok) {
-                throw new Error();
+                throw new Error('Could not retrieve the web update status.');
             }
             const data = await response.json();
             if (form && restarting && data.state !== 'installing' && data.current !== document.getElementById('web-version').textContent) {
@@ -49,7 +52,7 @@
             restarting = data.state === 'installing';
             retries = 0;
             display(data);
-            if (active.includes(data.state)) {
+            if (active.has(data.state)) {
                 timer = setTimeout(refresh, 1000);
             }
         } catch {

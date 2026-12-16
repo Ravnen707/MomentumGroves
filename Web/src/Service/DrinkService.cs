@@ -70,6 +70,23 @@ public sealed class DrinkService
     }
 
     /// <summary>
+    /// Spaces Open Food Facts requests across service instances while the caller holds SearchGate.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the delay without reserving a search time.</param>
+    /// <returns>A task that completes when the next search can start.</returns>
+    private static async Task WaitForSearchIntervalAsync(CancellationToken cancellationToken)
+    {
+        var wait = TimeSpan.FromSeconds(7) - (DateTimeOffset.UtcNow - _lastSearch);
+
+        if (wait > TimeSpan.Zero)
+        {
+            await Task.Delay(wait, cancellationToken);
+        }
+
+        _lastSearch = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
     /// Fetches and parses beverage candidates from Open Food Facts.
     /// </summary>
     /// <param name="query">The name fragment to search for.</param>
@@ -81,14 +98,7 @@ public sealed class DrinkService
 
         try
         {
-            var wait = TimeSpan.FromSeconds(7) - (DateTimeOffset.UtcNow - _lastSearch);
-
-            if (wait > TimeSpan.Zero)
-            {
-                await Task.Delay(wait, cancellationToken);
-            }
-
-            _lastSearch = DateTimeOffset.UtcNow;
+            await WaitForSearchIntervalAsync(cancellationToken);
 
             var client = _clients.CreateClient("openfoodfacts");
             var url = SearchUrl + "?q=" + Uri.EscapeDataString(query) + "&page_size=20&langs=da,en";
@@ -212,6 +222,79 @@ public sealed class DrinkService
     /// <returns>The parsed drink, or null for an unusable product.</returns>
     private static DrinkResult? ParseDrink(JsonElement product)
     {
+        var name = DrinkName(product);
+        if (name is null)
+        {
+            return null;
+        }
+
+        if (!product.TryGetProperty("nutriments", out var nutrients) ||
+            nutrients.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        // Værdier pr. 100 g må ikke behandles som værdier pr. 100 ml uden en dokumenteret omregning.
+        var kcal = GetNumber(nutrients, "energy-kcal_100ml");
+        var protein = GetNumber(nutrients, "proteins_100ml");
+        var carbs = GetNumber(nutrients, "carbohydrates_100ml");
+        var fat = GetNumber(nutrients, "fat_100ml");
+
+        var nutritionUnit = GetString(product, "nutrition_data_per");
+        var approximate = false;
+
+        if (string.Equals(nutritionUnit, "100ml", StringComparison.OrdinalIgnoreCase) || IsBeverage(product))
+        {
+            approximate = !string.Equals(nutritionUnit, "100ml", StringComparison.OrdinalIgnoreCase) &&
+                          UsesGramValues(nutrients, kcal, protein, carbs, fat);
+
+            kcal ??= GetNumber(nutrients, "energy-kcal_100g");
+            protein ??= GetNumber(nutrients, "proteins_100g");
+            carbs ??= GetNumber(nutrients, "carbohydrates_100g");
+            fat ??= GetNumber(nutrients, "fat_100g");
+        }
+
+        if (kcal is null && protein is null && carbs is null && fat is null)
+        {
+            return null;
+        }
+
+        var danish = IsDanish(product);
+
+        var source = danish ? "Open Food Facts (Danmark)" : "Open Food Facts";
+
+        if (approximate)
+        {
+            source += " (ca. pr. 100 ml, baseret på 100 g)";
+        }
+
+        return new DrinkResult(name, source, kcal, protein, carbs, fat, danish);
+    }
+
+    /// <summary>
+    /// Identifies missing volume values that will be filled from the provider's gram-based data.
+    /// </summary>
+    /// <param name="nutrients">The provider nutrient fields.</param>
+    /// <param name="kcal">Energy per 100 ml.</param>
+    /// <param name="protein">Protein per 100 ml.</param>
+    /// <param name="carbs">Carbohydrates per 100 ml.</param>
+    /// <param name="fat">Fat per 100 ml.</param>
+    /// <returns>True when at least one nutrient requires a gram-based fallback.</returns>
+    private static bool UsesGramValues(JsonElement nutrients, double? kcal, double? protein, double? carbs, double? fat)
+    {
+        return (kcal is null && GetNumber(nutrients, "energy-kcal_100g") is not null) ||
+               (protein is null && GetNumber(nutrients, "proteins_100g") is not null) ||
+               (carbs is null && GetNumber(nutrients, "carbohydrates_100g") is not null) ||
+               (fat is null && GetNumber(nutrients, "fat_100g") is not null);
+    }
+
+    /// <summary>
+    /// Selects the available product name and prefixes a missing brand.
+    /// </summary>
+    /// <param name="product">The provider product.</param>
+    /// <returns>The display name or null for an unnamed product.</returns>
+    private static string? DrinkName(JsonElement product)
+    {
         var name = GetString(product, "product_name");
 
         if (string.IsNullOrWhiteSpace(name))
@@ -236,50 +319,7 @@ public sealed class DrinkService
             name = brand + " – " + name;
         }
 
-        if (!product.TryGetProperty("nutriments", out var nutrients) ||
-            nutrients.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        // Værdier pr. 100 g må ikke behandles som værdier pr. 100 ml uden en dokumenteret omregning.
-        var kcal = GetNumber(nutrients, "energy-kcal_100ml");
-        var protein = GetNumber(nutrients, "proteins_100ml");
-        var carbs = GetNumber(nutrients, "carbohydrates_100ml");
-        var fat = GetNumber(nutrients, "fat_100ml");
-
-        var nutritionUnit = GetString(product, "nutrition_data_per");
-        var approximate = false;
-
-        if (string.Equals(nutritionUnit, "100ml", StringComparison.OrdinalIgnoreCase) || IsBeverage(product))
-        {
-            approximate = !string.Equals(nutritionUnit, "100ml", StringComparison.OrdinalIgnoreCase) &&
-                          ((kcal is null && GetNumber(nutrients, "energy-kcal_100g") is not null) ||
-                           (protein is null && GetNumber(nutrients, "proteins_100g") is not null) ||
-                           (carbs is null && GetNumber(nutrients, "carbohydrates_100g") is not null) ||
-                           (fat is null && GetNumber(nutrients, "fat_100g") is not null));
-
-            kcal ??= GetNumber(nutrients, "energy-kcal_100g");
-            protein ??= GetNumber(nutrients, "proteins_100g");
-            carbs ??= GetNumber(nutrients, "carbohydrates_100g");
-            fat ??= GetNumber(nutrients, "fat_100g");
-        }
-
-        if (kcal is null && protein is null && carbs is null && fat is null)
-        {
-            return null;
-        }
-
-        var danish = IsDanish(product);
-
-        var source = danish ? "Open Food Facts (Danmark)" : "Open Food Facts";
-
-        if (approximate)
-        {
-            source += " (ca. pr. 100 ml, baseret på 100 g)";
-        }
-
-        return new DrinkResult(name, source, kcal, protein, carbs, fat, danish);
+        return name;
     }
 
 

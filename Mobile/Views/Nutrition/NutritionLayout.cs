@@ -152,6 +152,77 @@ internal static class NutritionLayout
     }
 
     /// <summary>
+    /// Describes when a saved nutrition target takes effect.
+    /// </summary>
+    /// <param name="settings">The settings for the selected date.</param>
+    /// <param name="prefix">The page-specific wording for a dated target.</param>
+    /// <returns>The target history label.</returns>
+    public static string EffectiveTarget(NutritionSettings? settings, string prefix)
+    {
+        if (settings?.Target is null)
+        {
+            return "No target applies to this date.";
+        }
+
+        return settings.EffectiveDate is null ? "Historical baseline target" : $"{prefix} {settings.EffectiveDate}";
+    }
+
+    /// <summary>
+    /// Translates an assessed band into the status displayed on the card.
+    /// </summary>
+    /// <param name="band">The assessed nutrient band.</param>
+    /// <returns>The status label, or null when unassessed.</returns>
+    private static string? MetricStatus(NutrientBand band)
+    {
+        return band.Assessment switch
+        {
+            "Low" => "Below range",
+            "In range" when band.Name == "Fibre" => "Minimum reached",
+            "In range" => "Within range",
+            "High" or "Above target" => "Above range",
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Formats a bounded range or a minimum intake.
+    /// </summary>
+    /// <param name="band">The calculated band.</param>
+    /// <param name="unit">The displayed unit.</param>
+    /// <returns>The range label, or null without a lower bound.</returns>
+    private static string? MetricRange(NutrientBand band, string unit)
+    {
+        if (band.Low is not double low)
+        {
+            return null;
+        }
+
+        return band.Good is double good ? $"{low:0.#}\u2013{good:0.#} {unit}" : $"\u2265 {low:0.#} {unit}";
+    }
+
+    /// <summary>
+    /// Formats intake and target values while distinguishing missing data from zero.
+    /// </summary>
+    /// <param name="band">The calculated band.</param>
+    /// <param name="unit">The displayed unit.</param>
+    /// <param name="preview">Whether to show the target alone.</param>
+    /// <returns>The formatted metric value.</returns>
+    private static string MetricAmount(NutrientBand band, string unit, bool preview)
+    {
+        if (preview)
+        {
+            return $"{band.Target:0.#} {unit}";
+        }
+
+        if (band.Actual is double known)
+        {
+            return band.Target is double goal ? $"{known:0.#} / {goal:0.#} {unit}" : $"{known:0.#} {unit}";
+        }
+
+        return band.Target is null ? "Unknown" : $"Unknown / {band.Target:0.#} {unit}";
+    }
+
+    /// <summary>
     /// Presents one metric with its values, progress and applicable range.
     /// </summary>
     /// <param name="band">The calculated nutrient band.</param>
@@ -162,11 +233,7 @@ internal static class NutritionLayout
     {
         var primary = band.Name == "Calories";
         var unit = primary ? "kcal" : "g";
-        var status = assessed && !preview ? band.Assessment switch
-        {
-            "Low" => "Below range", "In range" => band.Name == "Fibre" ? "Minimum reached" : "Within range",
-            "High" or "Above target" => "Above range", _ => null
-        } : null;
+        var status = assessed && !preview ? MetricStatus(band) : null;
         var (color, tint) = status switch
         {
             "Below range" => (Color.FromArgb("#E5B556"), Color.FromArgb("#28241A")),
@@ -177,23 +244,18 @@ internal static class NutritionLayout
 
         var fraction = assessed && !preview && band.Actual is double actual && band.Target is > 0
             ? actual / band.Target.Value : (double?)null;
-        var range = band.Low is double low
-            ? band.Good is double good ? $"{low:0.#}\u2013{good:0.#} {unit}" : $"\u2265 {low:0.#} {unit}"
-            : null;
+        var range = MetricRange(band, unit);
         var remaining = band.Actual is double eaten && band.Target is double target
             ? Math.Max(0, target - eaten) : (double?)null;
-        var amount = preview ? $"{band.Target:0.#} {unit}" : band.Actual is double known
-            ? band.Target is double goal ? $"{known:0.#} / {goal:0.#} {unit}" : $"{known:0.#} {unit}"
-            : band.Target is null ? "Unknown" : $"Unknown / {band.Target:0.#} {unit}";
 
         if (primary && !preview)
         {
-            return CalorieCard(band, amount, fraction, remaining, range, status, color, tint);
+            return CalorieCard(band, fraction, remaining, range, status, color, tint);
         }
 
         var layout = new VerticalStackLayout { Spacing = 3 };
         layout.Children.Add(MetricTitle(band.Name, color));
-        var value = NutritionControls.Text(amount);
+        var value = NutritionControls.Text(MetricAmount(band, unit, preview));
         value.FontAttributes = FontAttributes.Bold;
         value.FontSize = primary ? 23 : 15;
         if (status is not null)
@@ -207,15 +269,7 @@ internal static class NutritionLayout
             layout.Children.Add(new NutritionProgress(fill, color));
             layout.Children.Add(Caption($"{fill:P0} \u00b7 {remaining:0.#} {unit} left"));
         }
-        if (range is not null)
-        {
-            var label = Caption(status is null ? $"Range {range}" : $"{range} \u00b7 {status}");
-            if (status is not null)
-            {
-                label.TextColor = color;
-            }
-            layout.Children.Add(label);
-        }
+        AddMetricRange(layout, range, status, color);
 
         var card = Surface(layout, primary);
         if (status is not null)
@@ -227,10 +281,29 @@ internal static class NutritionLayout
     }
 
     /// <summary>
+    /// Adds the target range and its assessment when a range is available.
+    /// </summary>
+    /// <param name="layout">The nutrient card content.</param>
+    /// <param name="range">The formatted target range.</param>
+    /// <param name="status">The optional assessment label.</param>
+    /// <param name="color">The foreground for assessed values.</param>
+    private static void AddMetricRange(VerticalStackLayout layout, string? range, string? status, Color color)
+    {
+        if (range is not null)
+        {
+            var label = Caption(status is null ? $"Range {range}" : $"{range} \u00b7 {status}");
+            if (status is not null)
+            {
+                label.TextColor = color;
+            }
+            layout.Children.Add(label);
+        }
+    }
+
+    /// <summary>
     /// Places the daily calorie ring next to its target range and remaining intake.
     /// </summary>
     /// <param name="band">The calculated calorie band.</param>
-    /// <param name="amount">The formatted intake and target.</param>
     /// <param name="fraction">The uncapped percentage of target, when assessed.</param>
     /// <param name="remaining">The nonnegative amount remaining.</param>
     /// <param name="range">The formatted target range.</param>
@@ -238,8 +311,8 @@ internal static class NutritionLayout
     /// <param name="color">The status foreground.</param>
     /// <param name="tint">The status background.</param>
     /// <returns>The themed calorie summary.</returns>
-    private static View CalorieCard(NutrientBand band, string amount, double? fraction, double? remaining,
-        string? range, string? status, Color color, Color tint)
+    private static View CalorieCard(NutrientBand band, double? fraction, double? remaining, string? range,
+        string? status, Color color, Color tint)
     {
         var summary = new VerticalStackLayout { Spacing = 3, VerticalOptions = LayoutOptions.Center };
         summary.Children.Add(MetricTitle("Daily calories", color, NutritionSymbol.Calories));
@@ -269,7 +342,7 @@ internal static class NutritionLayout
             return card;
         }
 
-        summary.Children.Add(NutritionControls.Text(amount));
+        summary.Children.Add(NutritionControls.Text(MetricAmount(band, "kcal", false)));
         AddCalorieStatus(summary, range, status, color);
         return Surface(summary);
     }

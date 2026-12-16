@@ -7,12 +7,18 @@ namespace MomentumGroves.Repositories;
 /// <summary>
 /// Copies the personal PostgreSQL tables into an independent SQLite backup.
 /// </summary>
-public sealed class SupabaseBackupRepository
+public static class SupabaseBackupRepository
 {
-    private static readonly string[] Tables =
+    /// <summary>
+    /// Lists the expected application tables for independent snapshot verification.
+    /// </summary>
+    public static IReadOnlyList<string> Tables { get; } =
         ["appstate", "customfoods", "recipes", "recipeingredients", "manualrecipeingredients", "mobilefoodimports", "servings"];
 
-    private const string BackupSchema = """
+    /// <summary>
+    /// Defines the same destination schema for real and disposable snapshots.
+    /// </summary>
+    public const string BackupSchema = """
         CREATE TABLE appstate (
             key TEXT PRIMARY KEY NOT NULL, jsonvalue TEXT NOT NULL, updatedutc TEXT NOT NULL
         );
@@ -56,6 +62,17 @@ public sealed class SupabaseBackupRepository
     /// <returns>A task that completes after the verified database has been closed.</returns>
     public static async Task WriteSnapshotAsync(NpgsqlConnection source, string path, CancellationToken token)
     {
+        await WriteCountedSnapshotAsync(source, path, token);
+    }
+
+    /// <summary>
+    /// Returns source counts observed in the same read-only transaction as the copy.
+    /// Each count has also been checked against the destination before commit.
+    /// </summary>
+    public static async Task<Dictionary<string, long>> WriteCountedSnapshotAsync(
+        NpgsqlConnection source, string path, CancellationToken token)
+    {
+        var counts = new Dictionary<string, long>();
         await source.OpenAsync(token);
         await using var snapshot = await source.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         await using var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY; SET LOCAL row_security = off", source, snapshot);
@@ -70,7 +87,7 @@ public sealed class SupabaseBackupRepository
         };
         await using var destination = new SqliteConnection(options.ToString());
         await destination.OpenAsync(token);
-        await using (var transaction = destination.BeginTransaction())
+        await using (var transaction = (SqliteTransaction)await destination.BeginTransactionAsync(token))
         {
             await using var create = destination.CreateCommand();
             create.Transaction = transaction;
@@ -79,7 +96,7 @@ public sealed class SupabaseBackupRepository
 
             foreach (var table in Tables)
             {
-                await CopyTableAsync(snapshot, transaction, table, token);
+                counts.Add(table, await CopyTableAsync(snapshot, transaction, table, token));
             }
 
             await snapshot.CommitAsync(token);
@@ -98,6 +115,7 @@ public sealed class SupabaseBackupRepository
         {
             throw new InvalidDataException("SQLite backup foreign key check failed.");
         }
+        return counts;
     }
 
     /// <summary>
@@ -108,7 +126,7 @@ public sealed class SupabaseBackupRepository
     /// <param name="table">A table from the backup's fixed table list.</param>
     /// <param name="token">The token used to cancel the transfer.</param>
     /// <returns>A task that completes when the table's row count has been verified.</returns>
-    private static async Task CopyTableAsync(NpgsqlTransaction snapshot, SqliteTransaction transaction, string table,
+    private static async Task<long> CopyTableAsync(NpgsqlTransaction snapshot, SqliteTransaction transaction, string table,
         CancellationToken token)
     {
         await using var select = new NpgsqlCommand($"SELECT * FROM momentum_groves.{table}", snapshot.Connection, snapshot);
@@ -119,7 +137,7 @@ public sealed class SupabaseBackupRepository
         var values = Enumerable.Range(0, rows.FieldCount).Select(index => "$value" + index).ToArray();
         insert.CommandText = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)})";
         var parameters = values.Select(name => insert.Parameters.AddWithValue(name, DBNull.Value)).ToArray();
-        insert.Prepare();
+        await insert.PrepareAsync(token);
 
         long rowCount = 0;
         while (await rows.ReadAsync(token))
@@ -147,5 +165,6 @@ public sealed class SupabaseBackupRepository
         {
             throw new InvalidDataException($"SQLite backup row count did not match the snapshot for {table}.");
         }
+        return rowCount;
     }
 }

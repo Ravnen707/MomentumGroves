@@ -21,7 +21,7 @@ internal sealed class NutritionPage : ContentPage
     private readonly Button _flags;
     private readonly VerticalStackLayout _overview = new() { Spacing = 8 };
     private readonly Grid _root = new();
-    private Grid? _screen;
+    private readonly Grid _screen;
     private DayFlagsDialog? _flagsDialog;
     private IReadOnlyList<NutrientBand> _displayedBands = [];
     private (string Target, bool Sick, bool Cheat, bool Fibre, bool Incomplete)? _displayedOverview;
@@ -191,29 +191,23 @@ internal sealed class NutritionPage : ContentPage
         {
             return;
         }
-        _read?.Cancel();
+        var previous = _read;
         using var request = new CancellationTokenSource();
         _read = request;
         _loadingDate = date;
         var syncRevision = _store.SyncRevision;
 
-        if (_model.Day?.Date != key)
-        {
-            _entries.Clear();
-            _overview.Children.Clear();
-            _displayedOverview = null;
-            _empty.IsVisible = false;
-            _entryActions.IsEnabled = _calculator.IsEnabled = _flags.IsEnabled = false;
-        }
-        else if (_model.Day is { } cached)
-        {
-            ApplyDay(cached);
-            _entryActions.IsEnabled = _calculator.IsEnabled = _flags.IsEnabled = true;
-        }
+        PrepareDayDisplay(key);
         _status.Text = "Loading nutrition…";
 
         try
         {
+            if (previous is not null)
+            {
+                await previous.CancelAsync();
+                request.Token.ThrowIfCancellationRequested();
+            }
+
             var result = await _model.ReadAsync(date, request.Token);
             if (!request.IsCancellationRequested && _visible && Date == date)
             {
@@ -230,14 +224,7 @@ internal sealed class NutritionPage : ContentPage
         }
         catch (Exception exception)
         {
-            if (!request.IsCancellationRequested && _visible)
-            {
-                _status.Text = Error(exception);
-                if (_store.IsOffline)
-                {
-                    _entryActions.IsEnabled = true;
-                }
-            }
+            ShowLoadFailure(exception, request.Token);
         }
         finally
         {
@@ -248,7 +235,47 @@ internal sealed class NutritionPage : ContentPage
         }
     }
 
+    /// <summary>
+    /// Displays the load error and keeps offline entry actions available.
+    /// </summary>
+    /// <param name="exception">The failure reported by the day request.</param>
+    /// <param name="token">The token for the selected day request.</param>
+    private void ShowLoadFailure(Exception exception, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || !_visible)
+        {
+            return;
+        }
+
+        _status.Text = Error(exception);
+        if (_store.IsOffline)
+        {
+            _entryActions.IsEnabled = true;
+        }
+    }
+
     private DateOnly _loadingDate;
+
+    /// <summary>
+    /// Clears a different date or displays the cached diary while refreshing.
+    /// </summary>
+    /// <param name="key">The requested calendar date key.</param>
+    private void PrepareDayDisplay(string key)
+    {
+        if (_model.Day?.Date != key)
+        {
+            _entries.Clear();
+            _overview.Children.Clear();
+            _displayedOverview = null;
+            _empty.IsVisible = false;
+            _entryActions.IsEnabled = _calculator.IsEnabled = _flags.IsEnabled = false;
+        }
+        else if (_model.Day is { } cached)
+        {
+            ApplyDay(cached);
+            _entryActions.IsEnabled = _calculator.IsEnabled = _flags.IsEnabled = true;
+        }
+    }
 
     /// <summary>
     /// Applies a confirmed diary response and refreshes the overview.
@@ -288,8 +315,7 @@ internal sealed class NutritionPage : ContentPage
         _empty.IsVisible = _entries.Count == 0;
         var settings = _model.Settings;
         var (bands, completeFiber) = _model.Overview();
-        var effective = settings?.Target is null ? "No target applies to this date." :
-            settings.EffectiveDate is null ? "Historical baseline target" : $"Targets effective {settings.EffectiveDate}";
+        var effective = NutritionLayout.EffectiveTarget(settings, "Targets effective");
         var display = (effective, day.SickDay, day.CheatDay, day.FiberActive, day.Entries.Count > 0 && !completeFiber);
         if (_displayedOverview == display && _displayedBands.SequenceEqual(bands))
         {
@@ -303,8 +329,13 @@ internal sealed class NutritionPage : ContentPage
         _overview.Children.Add(Text(effective, true));
         if (day.SickDay || day.CheatDay)
         {
-            _overview.Children.Add(NutritionLayout.Surface(Text(day.SickDay && day.CheatDay
-                ? "Sick Day + Cheat Day \u00b7 assessment paused" : day.SickDay ? "Sick Day \u00b7 assessment paused" : "Cheat Day")));
+            var status = (day.SickDay, day.CheatDay) switch
+            {
+                (true, true) => "Sick Day + Cheat Day \u00b7 assessment paused",
+                (true, false) => "Sick Day \u00b7 assessment paused",
+                _ => "Cheat Day"
+            };
+            _overview.Children.Add(NutritionLayout.Surface(Text(status)));
         }
 
         if (bands.Count == 5)
@@ -447,14 +478,29 @@ internal sealed class NutritionPage : ContentPage
             if (card.BindingContext is DiaryEntry entry)
             {
                 title.Text = entry.Entry["name"]?.ToString();
-                var quantity = entry.Entry["type"]?.ToString() == "drink" ? $"{entry.Entry["ml"] ?? entry.Entry["grams"]} ml" :
-                    entry.Entry["unit"] is { } unit ? $"{entry.Entry["grams"]} {unit}" : entry.Entry["ingredients"]?.ToString();
+                var quantity = EntryQuantity(entry);
                 details.Text = $"{quantity} · {DiaryPortions.Number(entry.Entry["kcal"]):0.#} kcal\n{entry.Entry["notes"]}".TrimEnd();
             }
         };
         var surface = NutritionLayout.Surface(card);
         surface.Margin = new Thickness(0, 0, 0, 8);
         return surface;
+    }
+
+    /// <summary>
+    /// Formats a diary quantity using the drink volume, measured amount or ingredient description.
+    /// </summary>
+    /// <param name="entry">The diary entry bound to the card.</param>
+    /// <returns>The displayed quantity or null when no description is available.</returns>
+    private static string? EntryQuantity(DiaryEntry entry)
+    {
+        if (entry.Entry["type"]?.ToString() == "drink")
+        {
+            return $"{entry.Entry["ml"] ?? entry.Entry["grams"]} ml";
+        }
+
+        return entry.Entry["unit"] is { } unit
+            ? $"{entry.Entry["grams"]} {unit}" : entry.Entry["ingredients"]?.ToString();
     }
 
     /// <summary>
@@ -629,7 +675,7 @@ internal sealed class NutritionPage : ContentPage
         {
             var dialog = new DayFlagsDialog(day.SickDay, day.CheatDay);
             _flagsDialog = dialog;
-            _screen!.IsEnabled = false;
+            _screen.IsEnabled = false;
             AutomationProperties.SetExcludedWithChildren(_screen, true);
             NavigationPage.SetHasBackButton(this, false);
             _root.Add(dialog);
