@@ -7,12 +7,15 @@ export function openMealEditor(item, openFoodModal, food, refresh) {
         return;
     }
 
-    openEntryEditor?.(item, async updated => {
+    openEntryEditor?.(item, async (updated, report) => {
         const entries = [...food()];
         const index = entries.findIndex(entry => String(entry.id) === String(item.id));
-        if (index < 0) return false;
+        if (index < 0) {
+            report('This entry is no longer in the diary.');
+            return false;
+        }
         entries[index] = {...entries[index], ...updated};
-        if (!await write(FOOD_KEY, entries)) return false;
+        if (!await write(FOOD_KEY, entries, report)) return false;
         refresh();
         return true;
     });

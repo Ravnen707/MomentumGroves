@@ -19,9 +19,10 @@ const saveState = {pending: Promise.resolve(), ready: false};
 const read = (key, fallback) => Object.prototype.hasOwnProperty.call(state, key) ? state[key] : fallback;
 const failedNutritionKeys = new Set();
 const pendingNutritionKeys = new Set();
-const write = (key, value) => [FOOD_KEY, SICK_KEY, CHEAT_KEY].includes(key) ? saveNutrition({[key]: value}) : queueSave({[key]: value});
+const write = (key, value, onValidationError) => [FOOD_KEY, SICK_KEY, CHEAT_KEY].includes(key)
+    ? saveNutrition({[key]: value}, onValidationError) : queueSave({[key]: value});
 
-function saveNutrition(values) {
+function saveNutrition(values, onValidationError) {
     const keys = Object.keys(values);
     if (keys.some(key => failedNutritionKeys.has(key))) {
         showDataError('Reload the page to check stored nutrition data before saving again.', true);
@@ -31,9 +32,9 @@ function saveNutrition(values) {
         showDataError('A nutrition save is still in progress. Wait for it before saving again.');
         return Promise.resolve(false);
     }
-    const saved = queueSave(values, true);
+    const saved = queueSave(values, true, onValidationError);
     keys.forEach(key => pendingNutritionKeys.add(key));
-    return saved.finally(() => keys.forEach(key => pendingNutritionKeys.deconste(key)));
+    return saved.finally(() => keys.forEach(key => pendingNutritionKeys.delete(key)));
 }
 
 function getPendingSave() {
@@ -54,7 +55,7 @@ function showSaveConflict(details, nutrition, keys) {
     showDataError(nutrition ? details.message + ' Your change was not saved.' : details.message, nutrition);
 }
 
-function queueSave(values, nutrition = false) {
+function queueSave(values, nutrition = false, onValidationError) {
     if (!saveState.ready) {
         throw new Error('The database is not ready.');
     }
@@ -66,7 +67,7 @@ function queueSave(values, nutrition = false) {
     const snapshot = structuredClone(values);
     const body = JSON.stringify(nutrition ? Object.fromEntries(keys.map(key =>
         [key, {original: read(key, null), value: snapshot[key]}])) : snapshot[key]);
-    if (!nutrition) {
+    if (!nutrition && key !== trainingKey) {
         Object.assign(state, snapshot);
     }
     saveState.pending = saveState.pending.catch(() => {
@@ -87,10 +88,15 @@ function queueSave(values, nutrition = false) {
         }
         if (!response.ok) {
             const details = await response.json().catch(() => ({}));
+            if (nutrition && response.status === 400) {
+                const report = onValidationError ?? showDataError;
+                report(details.message || 'Check the nutrition values and try again.');
+                return false;
+            }
             throw new Error('The database could not save the change (' + response.status + ').' +
                 (details.message ? ' ' + details.message : ''));
         }
-        if (nutrition) Object.assign(state, snapshot);
+        if (nutrition || training) Object.assign(state, snapshot);
         if (training) savedTrainingWeights = trainingWeights(JSON.parse(body));
         return true;
     }).catch(error => {

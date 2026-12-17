@@ -1,3 +1,4 @@
+import {saveDialog} from "../modals/save-dialog.js";
 import {parseDecimal} from "../core/utils.js";
 import {ingredientRow, nutritionSummary, roundFoodAmount} from "./ingredient-row.js?v=meal-edit";
 import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
@@ -181,6 +182,8 @@ export const openEntryEditor = (() => {
         if (!values) return;
         const name = input('name').value.trim();
         if (!name) {
+            message.textContent = 'Enter a name.';
+            input('name').focus();
             return;
         }
         const updated = {
@@ -206,16 +209,7 @@ export const openEntryEditor = (() => {
             }
         }
         const submit = form.querySelector('[type="submit"]');
-        submit.disabled = true;
-        try {
-            if (!await save(updated)) {
-                message.textContent = 'Save not confirmed. Close this dialog and check the page message before trying again.';
-                return;
-            }
-            close();
-        } finally {
-            submit.disabled = false;
-        }
+        await saveDialog(dialog, submit, message, report => save(updated, report));
     });
     return open;
 })();

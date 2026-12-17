@@ -1,3 +1,4 @@
+import {saveDialog} from '../modals/save-dialog.js';
 import {parseDecimal} from '../core/utils.js';
 import {initializeNutritionRuntime} from '../tracking/nutrition-runtime.js';
 import {nutritionSummary} from './ingredient-row.js?v=diary-units';
@@ -25,7 +26,6 @@ try {
 let editingId;
 let selected;
 let editorGeneration = 0;
-let saving = false;
 
 const loadServings = debounceSearch(async current => {
     list.replaceChildren();
@@ -99,16 +99,15 @@ function updatePreview() {
     const nutrition = selected && Number.isFinite(weight) && weight > 0
         ? scaleNutrition(selected.nutrition, weight / selected.weight) : null;
     const valid = nutrition && Object.values(nutrition).every(value => value === null || Number.isFinite(value));
-    preview.textContent = valid ? nutritionSummary(nutrition) : '';
-    saveButton.disabled = saving || !valid;
+    const weightError = selected && !valid && input('weight').value ? 'Enter a valid serving weight greater than zero.' : '';
+    preview.textContent = valid ? nutritionSummary(nutrition) : weightError;
+    saveButton.disabled = !valid;
 }
 
 async function openEditor(serving = null) {
     const current = ++editorGeneration;
     editingId = serving?.id;
     selected = null;
-    saving = false;
-    form.inert = false;
     form.reset();
     input('source').value = serving?.recipeId != null ? 'recipes' : 'foods';
     input('name').value = serving?.name ?? '';
@@ -149,27 +148,25 @@ document.querySelector('#cancel-serving-editor').addEventListener('click', () =>
 dialog.addEventListener('close', () => loadSources(null));
 form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!selected || saveButton.disabled) return;
-    const current = editorGeneration;
-    saving = true;
-    form.inert = true;
-    updatePreview();
-    try {
-        await saveServing(editingId, {
-            name: input('name').value.trim(), weight: parseDecimal(input('weight').value),
-            foodId: selected.foodId, recipeId: selected.recipeId
-        });
-        if (current === editorGeneration && dialog.open) dialog.close();
-        loadServings(0);
-    } catch (error) {
-        if (current !== editorGeneration || !dialog.open) return;
-        message.textContent = error.message;
-    } finally {
-        if (current === editorGeneration && dialog.open) {
-            saving = false;
-            form.inert = false;
-            updatePreview();
-        }
+    if (!selected) return;
+    const name = input('name').value.trim();
+    if (!name) {
+        message.textContent = 'Enter a serving name.';
+        input('name').focus();
+        return;
     }
+    const current = editorGeneration;
+    const saved = await saveDialog(dialog, saveButton, message, async report => {
+        try {
+            await saveServing(editingId, {
+                name, weight: parseDecimal(input('weight').value), foodId: selected.foodId, recipeId: selected.recipeId
+            });
+            return true;
+        } catch (error) {
+            report(error.message);
+            return false;
+        }
+    }, () => current === editorGeneration);
+    if (saved) loadServings(0);
 });
 loadServings(0);
