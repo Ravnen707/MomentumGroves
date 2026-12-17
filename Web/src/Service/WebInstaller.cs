@@ -11,6 +11,11 @@ internal sealed class WebInstaller
 {
     private const string Suffix = ".web-update";
     private const string Worker = "worker";
+    private const string InstalledName = "installed";
+    private const string ArmedName = "armed";
+    private const string AcknowledgedName = "acknowledged";
+    private const string StartedName = "started";
+    private const string RetiringName = "retiring";
     private const uint Synchronize = 0x00100000;
     private const uint QueryLimitedInformation = 0x1000;
     private const uint MoveWriteThrough = 0x8;
@@ -59,7 +64,7 @@ internal sealed class WebInstaller
     internal FileStream Begin(string profile)
     {
         CheckLocation(_root, profile);
-        _installedHash = WebDistribution.Verify(_root, RunningVersion());
+        _installedHash = WebDistribution.Verify(_root, RunningVersion(), installed: true);
         if (Directory.Exists(Workspace))
         {
             throw new IOException();
@@ -106,12 +111,12 @@ internal sealed class WebInstaller
     internal void Validate(WebRelease release)
     {
         _candidateHash = WebDistribution.Verify(Candidate, release.Version);
-        if (WebDistribution.Verify(_root, RunningVersion()) != _installedHash)
+        if (WebDistribution.Verify(_root, RunningVersion(), installed: true) != _installedHash)
         {
             throw new InvalidDataException();
         }
 
-        foreach (var file in WebDistribution.Files(_root))
+        foreach (var file in WebDistribution.InstalledFiles(_root))
         {
             var destination = Path.Combine(Helper, Path.GetRelativePath(_root, file));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
@@ -161,7 +166,7 @@ internal sealed class WebInstaller
 
         await worker.StandardInput.WriteLineAsync($"{remoteHandle.ToInt64()} {version} {_installedHash} {_candidateHash}");
         using var timeout = new CancellationTokenSource(HandshakeTimeout);
-        while (!File.Exists(Path.Combine(Workspace, "armed")))
+        while (!File.Exists(Path.Combine(Workspace, ArmedName)))
         {
             if (worker.HasExited)
             {
@@ -226,7 +231,7 @@ internal sealed class WebInstaller
 
             using (Gate(profile))
             {
-                File.Open(Path.Combine(workspace, "armed"), FileMode.CreateNew).Dispose();
+                File.Open(Path.Combine(workspace, ArmedName), FileMode.CreateNew).Dispose();
                 // Redirected console reads can block synchronously. Only the worker's main thread can authorize replacement.
                 var commit = Task.Run(Console.ReadLine);
                 if (!commit.Wait(HandshakeTimeout))
@@ -251,9 +256,9 @@ internal sealed class WebInstaller
             failure = "Startup failed or is still pending. Keep the previous files and check database compatibility. See Windows.md.";
             for (var attempt = 0; attempt < 1200; attempt++)
             {
-                if (File.Exists(Path.Combine(workspace, "started")))
+                if (File.Exists(Path.Combine(workspace, StartedName)))
                 {
-                    File.Open(Path.Combine(workspace, "acknowledged"), FileMode.CreateNew).Dispose();
+                    File.Open(Path.Combine(workspace, AcknowledgedName), FileMode.CreateNew).Dispose();
                     return 0;
                 }
 
@@ -263,9 +268,9 @@ internal sealed class WebInstaller
                 }
             }
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // Diagnostics must not include the environment, command line or private file paths.
+            WebUpdateCleanup.Log("worker replacement", error);
         }
 
         Console.Error.WriteLine(failure);
@@ -354,7 +359,7 @@ internal sealed class WebInstaller
     {
         var previous = Path.Combine(workspace, "previous");
         var candidate = Path.Combine(workspace, "candidate");
-        if (WebDistribution.Verify(root, RunningVersion()) != oldHash || WebDistribution.Verify(candidate, version) != newHash)
+        if (WebDistribution.Verify(root, RunningVersion(), installed: true) != oldHash || WebDistribution.Verify(candidate, version) != newHash)
         {
             throw new InvalidDataException();
         }
@@ -367,7 +372,7 @@ internal sealed class WebInstaller
             receipt.Flush(true);
         }
 
-        if (!MoveFileExW(pending, Path.Combine(workspace, "installed"), MoveWriteThrough))
+        if (!MoveFileExW(pending, Path.Combine(workspace, InstalledName), MoveWriteThrough))
         {
             throw new IOException();
         }
@@ -408,81 +413,182 @@ internal sealed class WebInstaller
         {
             CheckLocation(_root, profile);
             WebDistribution.CheckParents(new DirectoryInfo(Workspace));
-            if (Directory.Exists(Previous))
+            if (Directory.Exists(Previous) || File.Exists(Path.Combine(Workspace, RetiringName)) ||
+                File.Exists(Path.Combine(Workspace, AcknowledgedName)))
             {
-                var fields = File.ReadAllText(Path.Combine(Workspace, "installed")).Split(' ');
-                if (fields[0] != RunningVersion().ToString() || WebDistribution.Verify(_root, RunningVersion()) != fields[3])
+                try
                 {
-                    throw new InvalidDataException();
+                    ReadReceipt();
+                }
+                catch (Exception error)
+                {
+                    WebUpdateCleanup.Log("startup validation", error);
+                    throw;
                 }
             }
         }
     }
 
-    /// <summary>
-    /// Confirms startup after initialization and retires only unchanged recovery copies once the worker exits.
-    /// </summary>
-    /// <returns>A status for Admin, or null when no transaction exists.</returns>
-    internal string? Finish()
+    /// <summary>Validates the target against a bounded, regular transaction receipt.</summary>
+    /// <returns>Prior release and pinned inventory digest.</returns>
+    private (Version Old, string Hash) ReadReceipt()
     {
-        if (!Directory.Exists(Workspace))
+        var receipt = new FileInfo(Path.Combine(Workspace, InstalledName));
+        if (!receipt.Exists || receipt.Length > 160 || receipt.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            return null;
+            throw new InvalidDataException();
         }
 
-        try
+        var fields = File.ReadAllText(receipt.FullName).Split(' ');
+        if (fields.Length != 4 || fields[0] != RunningVersion().ToString() ||
+            !Version.TryParse(fields[1], out var old) || old.Build != -1 || old >= RunningVersion() ||
+            fields[2].Length != 64 || !fields[2].All(Uri.IsHexDigit) ||
+            WebDistribution.Verify(_root, RunningVersion(), installed: true) != fields[3])
         {
-            WebDistribution.CheckParents(new DirectoryInfo(Workspace));
-            var installed = Path.Combine(Workspace, "installed");
-            var fields = File.ReadAllText(installed).Split(' ');
-            var old = Version.Parse(fields[1]);
-            if (fields[0] != RunningVersion().ToString() || WebDistribution.Verify(_root, RunningVersion()) != fields[3] ||
-                WebDistribution.Verify(Previous, old) != fields[2] || WebDistribution.Verify(Helper, old) != fields[2])
+            throw new InvalidDataException();
+        }
+
+        return (old, fields[2]);
+    }
+
+    /// <summary>Rejects unexpected transaction entries before any cleanup or signalling.</summary>
+    private void ValidateWorkspace()
+    {
+        foreach (var entry in new DirectoryInfo(Workspace).EnumerateFileSystemInfos())
+        {
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 throw new InvalidDataException();
             }
 
-            var started = Path.Combine(Workspace, "started");
-            var acknowledged = Path.Combine(Workspace, "acknowledged");
-            File.Open(started, FileMode.OpenOrCreate).Dispose();
-            var workerReleased = false;
-            for (var attempt = 0; attempt < 50; attempt++)
+            var valid = entry switch
             {
-                if (!File.Exists(acknowledged))
+                DirectoryInfo => entry.Name is "previous" or Worker,
+                FileInfo { Name: InstalledName } => true,
+                FileInfo { Length: 0 } => entry.Name is ArmedName or StartedName or AcknowledgedName or RetiringName,
+                _ => false
+            };
+            if (!valid)
+            {
+                throw new InvalidDataException();
+            }
+        }
+    }
+
+    /// <summary>Verifies the old copies before signalling startup, respecting a prior acknowledgement.</summary>
+    /// <param name="old">Previous release version.</param>
+    /// <param name="hash">Pinned inventory fingerprint.</param>
+    private void ConfirmStartup(Version old, string hash)
+    {
+        var armed = Path.Combine(Workspace, ArmedName);
+        var acknowledged = Path.Combine(Workspace, AcknowledgedName);
+        var started = Path.Combine(Workspace, StartedName);
+        // Older hosts may already have removed part of previous after acknowledgement.
+        if (!File.Exists(armed) || WebDistribution.Verify(Helper, old) != hash)
+        {
+            throw new InvalidDataException();
+        }
+
+        if (!File.Exists(acknowledged))
+        {
+            if (WebDistribution.Verify(Previous, old, installed: true) != hash)
+            {
+                throw new InvalidDataException();
+            }
+
+            File.Open(started, FileMode.OpenOrCreate).Dispose();
+        }
+    }
+
+    /// <summary>Confirms startup and resumes only acknowledged cleanup of the pinned distributions.</summary>
+    /// <returns>Installation message and its display severity.</returns>
+    internal (string? Message, string? Severity) Finish()
+    {
+        if (!Directory.Exists(Workspace))
+        {
+            return (null, null);
+        }
+
+        var stage = "receipt validation";
+        var verified = false;
+        try
+        {
+            WebDistribution.CheckParents(new DirectoryInfo(Workspace));
+            if (!Directory.EnumerateFileSystemEntries(Workspace).Any())
+            {
+                WebUpdateCleanup.RemoveEmpty(Workspace);
+                return (null, null);
+            }
+
+            var (old, hash) = ReadReceipt();
+            verified = true;
+            stage = "cleanup validation";
+            var started = Path.Combine(Workspace, StartedName);
+            var acknowledged = Path.Combine(Workspace, AcknowledgedName);
+            var armed = Path.Combine(Workspace, ArmedName);
+            var retiring = Path.Combine(Workspace, RetiringName);
+            var installed = Path.Combine(Workspace, InstalledName);
+            ValidateWorkspace();
+
+            if (Directory.Exists(Previous) || Directory.Exists(Helper) || File.Exists(armed))
+            {
+                if (!File.Exists(retiring))
                 {
-                    Thread.Sleep(100);
-                    continue;
+                    ConfirmStartup(old, hash);
+                    stage = "worker acknowledgement";
+                    WaitForWorker(started, acknowledged);
+                    File.Move(armed, retiring);
                 }
 
+                stage = "recovery copy cleanup";
+                WebUpdateCleanup.Resume(Workspace, hash);
+            }
+
+            stage = "receipt cleanup";
+            File.Delete(acknowledged);
+            File.Delete(started);
+            File.Delete(retiring);
+            File.Delete(installed);
+            WebUpdateCleanup.RemoveEmpty(Workspace);
+            return ($"Web {RunningVersion()} installed successfully.", "success");
+        }
+        catch (Exception error)
+        {
+            WebUpdateCleanup.Log(stage, error);
+            return verified
+                ? ($"Web {RunningVersion()} installed. Cleanup pending. Restart Web or see Windows.md before updating again.", "warning")
+                : ("Installation unconfirmed. Preserve .web-update and review Windows.md before updating again.", "error");
+        }
+    }
+
+    /// <summary>Requires the worker handshake and exclusive access before retiring either copy.</summary>
+    /// <param name="started">Host startup signal.</param>
+    /// <param name="acknowledged">Worker response.</param>
+    private void WaitForWorker(string started, string acknowledged)
+    {
+        if (!File.Exists(started))
+        {
+            throw new InvalidDataException();
+        }
+
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            if (File.Exists(acknowledged))
+            {
                 try
                 {
                     using var access = File.Open(Path.Combine(Helper, WebDistribution.Executable), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                    workerReleased = true;
-                    break;
+                    return;
                 }
                 catch (IOException)
                 {
-                    Thread.Sleep(100);
+                    // The worker may still be releasing its executable.
                 }
             }
 
-            if (!workerReleased)
-            {
-                return "Web started. Recovery files retained because worker shutdown was not confirmed. See Windows.md.";
-            }
+            Thread.Sleep(100);
+        }
 
-            Directory.Delete(Previous, true);
-            Directory.Delete(Helper, true);
-            File.Delete(acknowledged);
-            File.Delete(started);
-            File.Delete(installed);
-            File.Delete(Path.Combine(Workspace, "armed"));
-            Directory.Delete(Workspace);
-            return $"Web {RunningVersion()} installed successfully.";
-        }
-        catch (Exception)
-        {
-            return "Installation or cleanup incomplete. Review the .web-update folder and Windows.md before another update.";
-        }
+        throw new TimeoutException();
     }
 }

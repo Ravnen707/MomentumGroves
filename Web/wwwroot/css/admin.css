@@ -171,6 +171,16 @@ body {
     color: #d0e0ee;
 }
 
+#web-installation[data-installation-severity="warning"],
+#web-installation[data-installation-severity="error"] {
+    padding: .65rem .9rem;
+    border: 1px solid currentColor;
+    border-radius: .5rem;
+    background: #fff3cd;
+    color: #664d03;
+}
+
+#web-installation[data-installation-severity="error"],
 .status.error {
     background: #45262b;
     color: #ffb6bb;
