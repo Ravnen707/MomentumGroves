@@ -1,3 +1,4 @@
+import {saveDialog} from "../modals/save-dialog.js";
 import {read, write, DONE_KEY, showDataError} from "../core/storage.js";
 import {esc, setText, localDate, shift, monday} from "../core/utils.js";
 import {selectedDate} from "../core/selected-date.js";
@@ -246,8 +247,10 @@ function renderTraining() {
         const version = ++saveVersion;
         setText('#save-message', 'Saving training programme…');
         const saved = await write(PROGRAM_KEY, settings);
-        if (version !== saveVersion) return;
-        setText('#save-message', saved ? successMessage : 'Could not save the training programme.');
+        if (version === saveVersion) {
+            setText('#save-message', saved ? successMessage : 'Could not save the training programme.');
+        }
+        return saved;
     };
     const collect = () => {
         const group = currentGroup();
@@ -279,6 +282,7 @@ function renderTraining() {
     let imageBusy = false;
 
     const runImageAction = async action => {
+        if (imageBusy) return;
         imageBusy = true;
         pickImage.disabled = uploadImage.disabled = closeImage.disabled = true;
         try {
@@ -288,11 +292,17 @@ function renderTraining() {
             pickImage.disabled = uploadImage.disabled = closeImage.disabled = false;
         }
     };
-    const setExerciseImage = image => {
+    const setExerciseImage = async image => {
+        const {image: previous, imageRemoved} = imageTarget;
         imageTarget.image = image.url;
         imageTarget.imageRemoved = false;
+        if (!await persist()) {
+            imageTarget.image = previous;
+            imageTarget.imageRemoved = imageRemoved;
+            imageStatus.textContent = 'Could not save the exercise picture. Choose a picture to try again.';
+            return;
+        }
         imageDialog.close();
-        persist();
         draw();
     };
 
@@ -314,9 +324,7 @@ function renderTraining() {
                     <span>${esc(image.name)}</span>
                 </button>`).join('');
             [...imageGallery.children].forEach((button, index) => {
-                button.addEventListener('click', () => {
-                    if (!imageBusy) setExerciseImage(images[index]);
-                });
+                button.addEventListener('click', () => runImageAction(() => setExerciseImage(images[index])));
             });
             imageGallery.querySelector('button')?.focus();
         } catch {
@@ -349,7 +357,7 @@ function renderTraining() {
                         : 'Could not upload the picture. Try again.';
                     return;
                 }
-                setExerciseImage(await response.json());
+                await setExerciseImage(await response.json());
             } catch {
                 imageStatus.textContent = 'Could not upload the picture. Try again.';
             }
@@ -567,11 +575,13 @@ function renderTraining() {
     const groupDialog = document.querySelector('#training-group-dialog');
     const groupForm = groupDialog.querySelector('form');
     const groupName = groupForm.elements.groupName;
+    const groupMessage = groupForm.querySelector('output');
     let groupToRename;
     const openGroupDialog = (group = null) => {
         groupToRename = group;
         groupDialog.querySelector('h2').textContent = group ? 'Rename programme group' : 'New programme group';
         groupName.value = group?.name ?? '';
+        groupMessage.textContent = '';
         groupName.setCustomValidity('');
         groupDialog.showModal();
         groupName.select();
@@ -580,7 +590,7 @@ function renderTraining() {
     renameGroup.addEventListener('click', () => openGroupDialog(currentGroup()));
     groupDialog.querySelector('[data-cancel-group]').addEventListener('click', () => groupDialog.close());
     groupName.addEventListener('input', () => groupName.setCustomValidity(''));
-    groupForm.addEventListener('submit', event => {
+    groupForm.addEventListener('submit', async event => {
         event.preventDefault();
         const name = groupName.value.trim();
         if (!name) {
@@ -588,17 +598,23 @@ function renderTraining() {
             groupName.reportValidity();
             return;
         }
-        collect();
-        if (groupToRename) {
-            groupToRename.name = name;
-        } else {
-            const group = {id: crypto.randomUUID(), name, programmes: []};
-            groups.push(group);
+        const submit = groupForm.querySelector('[type="submit"]');
+        const saved = await saveDialog(groupDialog, submit, groupMessage, async report => {
+            collect();
+            const group = groupToRename ?? {id: crypto.randomUUID(), programmes: []};
+            const previousName = group.name;
+            group.name = name;
+            if (!groupToRename) groups.push(group);
+            if (!await persist()) {
+                if (groupToRename) group.name = previousName;
+                else groups.pop();
+                report('Could not save the programme group. Check the programme data and try again.');
+                return false;
+            }
             active = group.id;
-        }
-        groupDialog.close();
-        persist();
-        draw();
+            return true;
+        });
+        if (saved) draw();
     });
 
     dashboardGroup.addEventListener('click', () => {

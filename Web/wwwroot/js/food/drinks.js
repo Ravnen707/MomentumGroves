@@ -1,3 +1,4 @@
+import {saveDialog} from "../modals/save-dialog.js";
 import {FOOD_KEY, read, write} from "../core/storage.js";
 import {parseDecimal, fmt} from "../core/utils.js";
 import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
@@ -71,11 +72,11 @@ function setupDrinks(picker, refresh) {
 
     form.addEventListener('input', recalc);
 
-    function close() {
+    function stopSearch() {
         if (request) request.abort();
         clearTimeout(timer);
-        dialog.close();
     }
+    dialog.addEventListener('close', stopSearch);
 
     document.querySelector('#open-drink').addEventListener('click', () => {
         form.reset();
@@ -86,8 +87,8 @@ function setupDrinks(picker, refresh) {
         dialog.showModal();
         search.focus();
     });
-    document.querySelector('#close-drink').addEventListener('click', close);
-    document.querySelector('#cancel-drink').addEventListener('click', close);
+    document.querySelector('#close-drink').addEventListener('click', () => dialog.close());
+    document.querySelector('#cancel-drink').addEventListener('click', () => dialog.close());
     search.addEventListener('input', () => {
         clearTimeout(timer);
         if (request) request.abort();
@@ -139,7 +140,10 @@ function setupDrinks(picker, refresh) {
         warning.textContent = '';
         if (!form.reportValidity()) return;
         const ml = parseDecimal(form.elements.ml.value), name = form.elements.name.value.trim();
-        if (!name || !Number.isFinite(ml) || ml <= 0) return;
+        if (!name || !Number.isFinite(ml) || ml <= 0) {
+            warning.textContent = !name ? 'Enter a drink name.' : 'Enter an amount greater than 0 ml.';
+            return;
+        }
         const values = {};
         for (const k of fields) {
             const raw = form.elements[k].value;
@@ -148,8 +152,7 @@ function setupDrinks(picker, refresh) {
                 continue;
             }
             if (raw === '' || !Number.isFinite(parseDecimal(raw)) || parseDecimal(raw) < 0) {
-                warning.textContent =
-                    'All four nutritional values are required. Missing values cannot be treated as 0.';
+                warning.textContent = 'Enter non-negative numbers for calories, protein, carbohydrates and fat. Fibre is optional.';
                 return;
             }
             values[k] = parseDecimal(raw);
@@ -167,18 +170,11 @@ function setupDrinks(picker, refresh) {
         };
         const entries = read(FOOD_KEY, []);
         const submit = form.querySelector('[type="submit"]');
-        submit.disabled = true;
-        try {
-            if (!await write(FOOD_KEY, [...(Array.isArray(entries) ? entries : []), item])) {
-                warning.textContent = 'Save not confirmed. Close this dialog and check the page message before trying again.';
-                return;
-            }
+        const updated = [...(Array.isArray(entries) ? entries : []), item];
+        if (await saveDialog(dialog, submit, warning, report => write(FOOD_KEY, updated, report))) {
             const old = saved().filter(x => x.name.toLowerCase() !== name.toLowerCase());
             write('momentum.drinks.recent.v1', [{name, source: 'Tidligere anvendt', ...values}, ...old].slice(0, 30));
-            close();
             refresh();
-        } finally {
-            submit.disabled = false;
         }
     });
 }
