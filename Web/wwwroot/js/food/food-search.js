@@ -1,3 +1,4 @@
+import {saveDialog} from "../modals/save-dialog.js";
 import {ingredientRow, nutritionSummary, roundFoodAmount as round2} from "./ingredient-row.js?v=diary-units";
 import {amountByUnit, foodUnit, unitLabel} from "./food-amount.js";
 import {formatNutritionInput, limitNutritionInputPrecision, readManualIngredient} from "./nutrition-inputs.js?v=manual-ingredients";
@@ -833,16 +834,8 @@ function setupFoodSearch(picker, food, refresh) {
         } else {
             entries = [...entries, item];
         }
-        saveButton.disabled = true;
-        try {
-            if (!await write(FOOD_KEY, entries)) {
-                warning.textContent = 'Save not confirmed. Close this dialog and check the page message before trying again.';
-                return;
-            }
-            dialog.close();
+        if (await saveDialog(dialog, saveButton, warning, report => write(FOOD_KEY, entries, report))) {
             refresh();
-        } finally {
-            saveButton.disabled = false;
         }
     });
     renderSummary();
