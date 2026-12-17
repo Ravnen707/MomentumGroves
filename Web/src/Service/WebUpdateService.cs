@@ -6,6 +6,7 @@ namespace MomentumGroves.Service;
 internal sealed class WebUpdateService
 {
     private const string CheckAction = "check";
+    private const string InstallAction = "install";
     private const string ReadyState = "ready";
 
     private readonly WebReleaseSource _source;
@@ -61,7 +62,13 @@ internal sealed class WebUpdateService
                 return;
             }
 
-            _status = _status with { Installation = _installer.Finish() };
+            var result = _installer.Finish();
+            _status = _status with
+            {
+                Installation = result.Message,
+                InstallationSeverity = result.Severity,
+                RecoveryRequired = result.Severity is "warning" or "error"
+            };
             try
             {
                 var stamp = Path.Combine(_profile, "web-update-check");
@@ -115,11 +122,12 @@ internal sealed class WebUpdateService
                 _nextManual = DateTimeOffset.UtcNow.AddMinutes(1);
                 Set("checking", "Checking GitHub Releases…");
             }
-            else if (action == "download" && _status.State == "available" && _release?.Version.ToString() == version)
+            else if (action == "download" && !_status.RecoveryRequired &&
+                     _status.State == "available" && _release?.Version.ToString() == version)
             {
                 Set("downloading", "Preparing a separate download folder…", 0);
             }
-            else if (action == "install" && _status.State == ReadyState && _release?.Version.ToString() == version)
+            else if (action == InstallAction && _status.State == ReadyState && _release?.Version.ToString() == version)
             {
                 if (!FridaUpdateService.InstallLock.Wait(0, CancellationToken.None))
                 {
@@ -127,6 +135,7 @@ internal sealed class WebUpdateService
                     return false;
                 }
 
+                _status = _status with { Installation = null, InstallationSeverity = null };
                 Set("installing", "Verifying files before shutdown and automatic restart…");
             }
             else
@@ -157,9 +166,9 @@ internal sealed class WebUpdateService
         {
             _installer.Discard();
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            await Console.Error.WriteLineAsync("Web update staging cleanup incomplete. See Windows.md.");
+            WebUpdateCleanup.Log("shutdown staging cleanup", error);
         }
     }
 
@@ -171,6 +180,7 @@ internal sealed class WebUpdateService
     private async Task ExecuteAsync(string action)
     {
         var handingOff = false;
+        var stage = "release check";
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.ApplicationStopping);
@@ -193,15 +203,11 @@ internal sealed class WebUpdateService
             else if (action == "download")
             {
                 timeout.CancelAfter(TimeSpan.FromMinutes(15));
-                await using var file = _installer.Begin(_profile);
-                await _source.DownloadAsync(_release!, file, percent => Set("downloading", $"Downloading… {percent}%", percent), timeout.Token);
-                Set("validating", "Validating archive, application version and files…");
-                WebDistribution.Extract(file, _installer.Candidate);
-                _installer.Validate(_release!);
-                Set(ReadyState, $"Web {_release!.Version} is ready. Save work in every tab before installing.");
+                await DownloadAsync(timeout.Token, value => stage = value);
             }
             else
             {
+                stage = "installation handoff";
                 await _installer.HandOffAsync(_release!.Version);
                 handingOff = true;
                 _lifetime.StopApplication();
@@ -209,13 +215,14 @@ internal sealed class WebUpdateService
         }
         catch (Exception error)
         {
+            WebUpdateCleanup.Log(stage, error);
             HandleUpdateFailure(action, error);
         }
         finally
         {
             if (!handingOff)
             {
-                if (action == "install")
+                if (action == InstallAction)
                 {
                     FridaUpdateService.InstallLock.Release();
                 }
@@ -226,6 +233,24 @@ internal sealed class WebUpdateService
                 }
             }
         }
+    }
+
+    /// <summary>Stages the release and identifies the active validation step for failure diagnostics.</summary>
+    /// <param name="token">Transfer deadline and shutdown cancellation.</param>
+    /// <param name="reportStage">Records the current operation for the failure handler.</param>
+    /// <returns>A task completed once the candidate and worker are verified.</returns>
+    private async Task DownloadAsync(CancellationToken token, Action<string> reportStage)
+    {
+        reportStage("installed validation");
+        await using var file = _installer.Begin(_profile);
+        reportStage("download verification");
+        await _source.DownloadAsync(_release!, file, percent => Set("downloading", $"Downloading… {percent}%", percent), token);
+        Set("validating", "Validating archive, application version and files…");
+        reportStage("archive validation");
+        WebDistribution.Extract(file, _installer.Candidate);
+        reportStage("candidate and worker validation");
+        _installer.Validate(_release!);
+        Set(ReadyState, $"Web {_release!.Version} is ready. Save work in every tab before installing.");
     }
 
     /// <summary>
@@ -248,16 +273,25 @@ internal sealed class WebUpdateService
         var operation = action switch
         {
             CheckAction => "Update check unavailable",
-            "install" => "Installation failed",
+            InstallAction => "Installation failed",
             _ => "Download failed"
         };
+        if (action == InstallAction)
+        {
+            lock (_sync)
+            {
+                _status = _status with { Installation = "Installation failed before restart.", InstallationSeverity = "error" };
+            }
+        }
+
         Set("idle", $"{operation}. {reason}");
         try
         {
             _installer.Discard();
         }
-        catch (Exception)
+        catch (Exception cleanupError)
         {
+            WebUpdateCleanup.Log("staging cleanup", cleanupError);
             Set("idle", $"{operation}. Staging cleanup failed. See Windows.md.");
         }
     }
@@ -290,7 +324,8 @@ internal sealed class WebUpdateService
         {
             var available = state is "available" or "downloading" or "validating" or ReadyState or "installing"
                 ? _release?.Version.ToString() : null;
-            _status = new WebUpdateStatus(_current.ToString(), state, message, available, progress, _status.Installation);
+            _status = new WebUpdateStatus(_current.ToString(), state, message, available, progress,
+                _status.Installation, _status.InstallationSeverity, _status.RecoveryRequired);
         }
     }
 }

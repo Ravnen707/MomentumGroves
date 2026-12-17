@@ -6,12 +6,14 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("MomentumGroves.UnitTests")]
+
 namespace MomentumGroves.Service;
 
 internal static class WebDistribution
 {
     internal const string Executable = "MomentumGroves.exe";
-    private const string Inventory = "distribution.sha256";
+    internal const string Inventory = "distribution.sha256";
     private const string Allowed = @"\A(?:[A-Za-z0-9._-]+\.dll|MomentumGroves\.exe|createdump\.exe|" +
         @"MomentumGroves(?:\.Browser)?\.(?:runtimeconfig|deps|staticwebassets\.endpoints)\.json|src/Data/frida-fiber\.json|" +
         @"wwwroot/(?:js|css|Logo|TrainingImages|nutrition-runtime)/[A-Za-z0-9_./ -]+\.(?:js|css|png|jpe?g|webp|wasm)(?:\.br|\.gz)?|" +
@@ -77,7 +79,7 @@ internal static class WebDistribution
     /// </summary>
     /// <param name="name">Slash-separated relative path.</param>
     /// <returns>Whether every component is safe for extraction.</returns>
-    private static bool SafeName(string name)
+    internal static bool SafeName(string name)
     {
         return name.Length <= 240 && Regex.IsMatch(name, Allowed, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) &&
             name.Split('/').All(part => part.Length > 0 && !part.EndsWith('.') && part.Trim() == part &&
@@ -103,8 +105,9 @@ internal static class WebDistribution
     /// Enumerates a distribution without following any nested reparse point.
     /// </summary>
     /// <param name="root">Directory whose contents are being checked.</param>
+    /// <param name="visitDirectory">Optional observer for checked child directories.</param>
     /// <returns>Regular files in the tree.</returns>
-    internal static IEnumerable<string> Files(string root)
+    internal static IEnumerable<string> Files(string root, Action<string>? visitDirectory = null)
     {
         foreach (var path in Directory.EnumerateFileSystemEntries(root))
         {
@@ -116,7 +119,8 @@ internal static class WebDistribution
 
             if (attributes.HasFlag(FileAttributes.Directory))
             {
-                foreach (var child in Files(path))
+                visitDirectory?.Invoke(path);
+                foreach (var child in Files(path, visitDirectory))
                 {
                     yield return child;
                 }
@@ -128,16 +132,55 @@ internal static class WebDistribution
         }
     }
 
+    /// <summary>Excludes only the observed Explorer localization record from the installed tree.</summary>
+    /// <param name="root">Installed or previous application directory.</param>
+    /// <returns>All distribution files, excluding verified shell metadata.</returns>
+    internal static IEnumerable<string> InstalledFiles(string root)
+    {
+        foreach (var file in Files(root))
+        {
+            if (file != Path.Combine(root, "desktop.ini"))
+            {
+                yield return file;
+                continue;
+            }
+
+            VerifyDesktopMetadata(file);
+        }
+    }
+
+    /// <summary>Accepts only the bounded hidden system localization record observed on Windows.</summary>
+    /// <param name="file">Root desktop.ini checked for redirects during enumeration.</param>
+    internal static void VerifyDesktopMetadata(string file)
+    {
+        const FileAttributes required = FileAttributes.Hidden | FileAttributes.System;
+        var info = new FileInfo(file);
+        if ((info.Attributes & required) != required || info.Length > 256)
+        {
+            throw new InvalidDataException("Invalid shell metadata.");
+        }
+
+        var bytes = File.ReadAllBytes(file);
+        var contents = bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xfe })
+            ? System.Text.Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2)
+            : System.Text.Encoding.UTF8.GetString(bytes);
+        if (!Regex.IsMatch(contents, @"\A\uFEFF?\[LocalizedFileNames\]\r?\nMomentumGroves\.exe=@MomentumGroves,0(?:\r?\n)?\z"))
+        {
+            throw new InvalidDataException("Unexpected shell metadata.");
+        }
+    }
+
     /// <summary>
     /// Checks the entire installed tree against the package inventory before moving or retiring it.
     /// </summary>
     /// <param name="root">Application directory, excluding the persistent profile.</param>
     /// <param name="version">Expected numeric product version.</param>
+    /// <param name="installed">Allow verified Explorer metadata only for an installed tree.</param>
     /// <returns>Inventory fingerprint for verification across process and rename boundaries.</returns>
-    internal static string Verify(string root, Version version)
+    internal static string Verify(string root, Version version, bool installed = false)
     {
         CheckParents(new DirectoryInfo(root));
-        var files = Files(root).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
+        var files = (installed ? InstalledFiles(root) : Files(root)).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
         if (!files.Remove(Inventory) || files.Count > 8192 || files.Any(path => !SafeName(path)) ||
             !files.Any(name => name.StartsWith("wwwroot/nutrition-runtime/_framework/MomentumGroves.Browser.", StringComparison.Ordinal) &&
                 name.EndsWith(".wasm", StringComparison.Ordinal)))
@@ -234,7 +277,7 @@ internal static class WebDistribution
     /// </summary>
     /// <param name="path">Regular file within the distribution.</param>
     /// <returns>The file digest in hexadecimal.</returns>
-    private static string Hash(string path)
+    internal static string Hash(string path)
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));

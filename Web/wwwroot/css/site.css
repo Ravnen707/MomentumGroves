@@ -1485,3 +1485,17 @@ body:has(#food-list) .two-col {
     padding: 12px 20px;
     text-align: center;
 }
+
+#web-update-notice[data-installation-severity="warning"],
+#web-update-notice[data-installation-severity="error"] {
+    padding: .65rem .9rem;
+    border: 1px solid currentColor;
+    border-radius: .5rem;
+    background: #fff3cd;
+    color: #664d03;
+}
+
+#web-update-notice[data-installation-severity="error"] {
+    background: #fce8e6;
+    color: #842029;
+}
