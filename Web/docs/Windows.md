@@ -60,6 +60,25 @@ The updater uses anonymous HTTPS and checks the GitHub asset size and SHA-256, a
 
 ## Interrupted updates
 
+### Windows shell metadata and interrupted cleanup
+
+Explorer can create a hidden system `desktop.ini` in the application folder. Web 1.0 and 1.1 can report “Release or application files failed validation” before downloading. With Web stopped, verify that the only extra file is the root hidden system record containing exactly these two lines.
+
+```ini
+[LocalizedFileNames]
+MomentumGroves.exe=@MomentumGroves,0
+```
+
+On affected older versions move just that verified file outside the application and retry. Preserve unexpected files for investigation. Use a clean verified release if the distribution has changed. Updated hosts exclude only this record when validating installed files and copying the worker. ZIPs and staged releases must never contain it.
+
+Explorer can also mark the directory read-only. Web 1.1 could remove the contents of `previous` and fail to remove the directory, leaving a persistent warning after a successful restart. “Web is up to date” only describes release availability. A cleanup warning means the running version matches the installation receipt. Updated hosts retry cleanup on restart. The worker must acknowledge startup before retirement. The `retiring` checkpoint records worker release. Remaining files must match the old inventory pinned by the receipt. Never create or edit these markers.
+
+For a legacy cleanup warning, confirm the stable executable is running the target version. Stop Web and verify that no worker remains. Check the `installed` receipt (target version, old version, old inventory SHA-256, target inventory SHA-256), both `started` and `acknowledged`, and the complete stable distribution against the verified target release. For the confirmed empty read-only `previous` case, verify the intact worker against the original release too. Rename the entire sibling folder from `MomentumGrovesWebApp.web-update` to an unused name such as `MomentumGrovesWebApp.web-update-recovery`. Keep it intact. Reopen only the stable executable. Leave the persistent profile untouched. Never restore an empty or partially deleted backup. For missing evidence or unexpected files use the ambiguous-state procedure below.
+
+Validation and cleanup diagnostics go to standard error with the operation, exception type and numeric error code. They omit file paths, URLs, credentials and exception messages.
+
+### Recovery by transaction state
+
 If staging fails, check disk space, directory permissions, security software and open files. The temporary sibling folder is named after the install directory with `.web-update` appended. Never run copies from this folder. Close all hosts and wait for the worker to exit before manual recovery.
 
 The worker flushes a `pending` file and renames it to `installed` before moving either directory. This receipt records the target version, original version and both inventory hashes. Its presence alone does not confirm replacement or startup. Do not edit or fabricate it.

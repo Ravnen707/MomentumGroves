@@ -1,0 +1,194 @@
+using System.IO.Compression;
+using System.Text;
+using MomentumGroves.Service;
+
+namespace MomentumGroves.Tests.Services;
+
+[TestFixture]
+public sealed class WebUpdateCleanupTests
+{
+    private const string Localization = "[LocalizedFileNames]\r\nMomentumGroves.exe=@MomentumGroves,0\r\n";
+    private string _root = null!;
+    private string _previous = null!;
+    private string _worker = null!;
+    private string _fingerprint = null!;
+
+    /// <summary>Creates two independent recovery copies with a pinned inventory in temporary storage.</summary>
+    [SetUp]
+    public void CreateCopies()
+    {
+        _root = Directory.CreateTempSubdirectory().FullName;
+        _previous = Directory.CreateDirectory(Path.Combine(_root, "previous")).FullName;
+        _worker = Directory.CreateDirectory(Path.Combine(_root, "worker")).FullName;
+        foreach (var copy in new[] { _previous, _worker })
+        {
+            var executable = Path.Combine(copy, WebDistribution.Executable);
+            File.WriteAllText(executable, "original");
+            var script = Path.Combine(Directory.CreateDirectory(Path.Combine(copy, "wwwroot", "js")).FullName, "app.js");
+            File.WriteAllText(script, "script");
+            File.WriteAllLines(Path.Combine(copy, WebDistribution.Inventory),
+            new[]
+            {
+                $"{WebDistribution.Hash(executable)} MomentumGroves.exe",
+                $"{WebDistribution.Hash(script)} wwwroot/js/app.js"
+            });
+        }
+
+        _fingerprint = WebDistribution.Hash(Path.Combine(_worker, WebDistribution.Inventory));
+    }
+
+    /// <summary>Disposes only the temporary fixture owned by this case.</summary>
+    [TearDown]
+    public void DeleteCopies()
+    {
+        Directory.Delete(_root, true);
+    }
+
+    /// <summary>Explorer localization is ignored only for installed files and never becomes a package name.</summary>
+    [Test]
+    [NetPlatform("windows")]
+    public void InstalledFiles_ExplorerMetadata_ExcludesOnlyVerifiedRecord()
+    {
+        var path = Path.Combine(_previous, "desktop.ini");
+        File.WriteAllText(path, Localization, Encoding.Unicode);
+        File.SetAttributes(path, FileAttributes.Hidden | FileAttributes.System);
+
+        Assert.That(WebDistribution.InstalledFiles(_previous), Does.Not.Contain(path));
+        Assert.That(WebDistribution.Files(_previous), Does.Contain(path));
+        Assert.That(WebDistribution.SafeName("desktop.ini"), Is.False);
+        WebUpdateCleanup.Retire(_previous, _worker, _fingerprint);
+        Assert.That(Directory.Exists(_previous), Is.False);
+    }
+
+    /// <summary>Rejects lookalike metadata and extra shell directives.</summary>
+    /// <param name="attributes">Whether the record has both Windows shell attributes.</param>
+    /// <param name="suffix">Extra content following the localization record.</param>
+    [TestCase(false, "")]
+    [TestCase(true, "[.ShellClassInfo]\r\nIconResource=other.exe,0")]
+    [NetPlatform("windows")]
+    public void InstalledFiles_InvalidMetadata_RejectsRecord(bool attributes, string suffix)
+    {
+        var file = Path.Combine(_previous, "desktop.ini");
+        File.WriteAllText(file, Localization + suffix);
+        if (attributes)
+        {
+            File.SetAttributes(file, FileAttributes.Hidden | FileAttributes.System);
+        }
+
+        Assert.Throws<InvalidDataException>(() => WebDistribution.InstalledFiles(_previous).ToArray());
+    }
+
+    /// <summary>Even genuine shell metadata must never be accepted from a downloaded package.</summary>
+    /// <param name="name">Forbidden ZIP entry.</param>
+    [TestCase("desktop.ini")]
+    [TestCase("wwwroot/js/desktop.ini")]
+    [TestCase("unexpected.exe")]
+    public void Extract_UnexpectedEntry_RejectsPackage(string name)
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+        {
+            using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+            writer.Write(Localization);
+        }
+
+        var candidate = Directory.CreateDirectory(Path.Combine(_root, "candidate")).FullName;
+        Assert.Throws<InvalidDataException>(() => WebDistribution.Extract(stream, candidate));
+        Assert.That(Directory.EnumerateFileSystemEntries(candidate), Is.Empty);
+    }
+
+    /// <summary>Reproduces the empty read-only previous directory left by Web 1.1.</summary>
+    [Test]
+    [NetPlatform("windows")]
+    public void Retire_EmptyReadOnlyPrevious_RemovesDirectoryAndPreservesWorker()
+    {
+        Directory.Delete(_previous, true);
+        Directory.CreateDirectory(_previous).Attributes |= FileAttributes.ReadOnly;
+
+        WebUpdateCleanup.Retire(_previous, _worker, _fingerprint);
+
+        Assert.That(Directory.Exists(_previous), Is.False);
+        Assert.That(File.Exists(Path.Combine(_worker, WebDistribution.Executable)), Is.True);
+    }
+
+    /// <summary>Cleanup can restart after losing either the old inventory or a worker payload file.</summary>
+    [Test]
+    public void Retire_InterruptedCopies_ResumesAndCanRepeat()
+    {
+        File.Delete(Path.Combine(_previous, WebDistribution.Inventory));
+        File.Delete(Path.Combine(_previous, WebDistribution.Executable));
+        WebUpdateCleanup.Retire(_previous, _worker, _fingerprint);
+        File.Delete(Path.Combine(_worker, WebDistribution.Executable));
+        WebUpdateCleanup.Retire(_worker, _worker, _fingerprint);
+        WebUpdateCleanup.Retire(_previous, _worker, _fingerprint);
+        WebUpdateCleanup.Retire(_worker, _worker, _fingerprint);
+
+        Assert.That(Directory.EnumerateFileSystemEntries(_root), Is.Empty);
+    }
+
+    /// <summary>Rejects altered and unlisted files before deleting any verified sibling.</summary>
+    /// <param name="name">Modified executable, unlisted library or unexpected application file.</param>
+    [TestCase("MomentumGroves.exe")]
+    [TestCase("extra.dll")]
+    [TestCase("unexpected.ini")]
+    [TestCase("wwwroot/js/desktop.ini")]
+    public void Retire_UnexpectedApplicationFile_PreservesBothCopies(string name)
+    {
+        var file = Path.Combine(_previous, name);
+        File.WriteAllText(file, "unexpected");
+
+        Assert.Throws<InvalidDataException>(() => WebUpdateCleanup.Retire(_previous, _worker, _fingerprint));
+        Assert.That(File.Exists(file), Is.True);
+        Assert.That(File.Exists(Path.Combine(_previous, WebDistribution.Inventory)), Is.True);
+        Assert.That(File.Exists(Path.Combine(_worker, WebDistribution.Inventory)), Is.True);
+    }
+
+    /// <summary>Partial recovery data cannot be retired until all handshake evidence is present.</summary>
+    /// <param name="missing">Signal lost before cleanup could safely resume.</param>
+    [TestCase("started")]
+    [TestCase("acknowledged")]
+    [TestCase("retiring")]
+    public void Resume_MissingEvidence_PreservesPartialCopies(string missing)
+    {
+        File.Delete(Path.Combine(_previous, WebDistribution.Executable));
+        foreach (var signal in new[] { "started", "acknowledged", "retiring" })
+        {
+            if (signal != missing)
+            {
+                File.WriteAllText(Path.Combine(_root, signal), "");
+            }
+        }
+
+        Assert.Throws<InvalidDataException>(() => WebUpdateCleanup.Resume(_root, _fingerprint));
+        Assert.That(File.Exists(Path.Combine(_previous, WebDistribution.Inventory)), Is.True);
+        Assert.That(File.Exists(Path.Combine(_worker, WebDistribution.Executable)), Is.True);
+    }
+
+    /// <summary>Resuming a partially retired worker preserves all transaction evidence for finalization.</summary>
+    [Test]
+    public void Resume_AcknowledgedPartialWorker_PreservesReceipts()
+    {
+        foreach (var marker in new[] { "installed", "started", "acknowledged", "retiring" })
+        {
+            File.WriteAllText(Path.Combine(_root, marker), "");
+        }
+
+        Directory.Delete(_previous, true);
+        File.Delete(Path.Combine(_worker, WebDistribution.Executable));
+        WebUpdateCleanup.Resume(_root, _fingerprint);
+        WebUpdateCleanup.Resume(_root, _fingerprint);
+
+        Assert.That(Directory.Exists(_worker), Is.False);
+        Assert.That(Directory.GetFiles(_root).Select(path => Path.GetFileName(path)),
+            Is.EquivalentTo(new[] { "installed", "started", "acknowledged", "retiring" }));
+    }
+
+    /// <summary>A changed reference inventory cannot authorize partial cleanup.</summary>
+    [Test]
+    public void Retire_ChangedWorkerInventory_PreservesPrevious()
+    {
+        File.AppendAllText(Path.Combine(_worker, WebDistribution.Inventory), "changed");
+        Assert.Throws<InvalidDataException>(() => WebUpdateCleanup.Retire(_previous, _worker, _fingerprint));
+        Assert.That(File.Exists(Path.Combine(_previous, WebDistribution.Executable)), Is.True);
+    }
+}

@@ -14,19 +14,24 @@
 
     function display(data) {
         latest = data.available;
+        const installation = notice || document.getElementById('web-installation');
+        const blocked = data.recoveryRequired;
+        installation.dataset.installationSeverity = data.installationSeverity || '';
+        installation.textContent = data.installation || '';
         if (notice) {
             notice.hidden = !latest && !data.installation;
-            notice.textContent = latest ? `Web ${latest} available · Open Admin` : data.installation || '';
+            if (latest && !blocked && data.installationSeverity !== 'error') {
+                notice.textContent = `Web ${latest} available · Open Admin`;
+            }
             return;
         }
 
         document.getElementById('web-version').textContent = data.current;
-        document.getElementById('web-installation').textContent = data.installation || '';
         status.textContent = data.message;
         progress.hidden = data.progress == null;
         progress.value = data.progress || 0;
         for (const button of form.querySelectorAll('button')) {
-            button.disabled = active.has(data.state) || data.state === 'disabled';
+            button.disabled = (blocked && button.value !== 'check') || active.has(data.state) || data.state === 'disabled';
             if (button.value === 'check') {
                 button.hidden = data.state === 'ready';
             } else {
@@ -39,31 +44,31 @@
     }
 
     async function refresh() {
-        try {
-            const response = await fetch(endpoint, {cache: 'no-store'});
-            if (!response.ok) {
-                throw new Error('Could not retrieve the web update status.');
-            }
-            const data = await response.json();
-            if (form && restarting && data.state !== 'installing' && data.current !== document.getElementById('web-version').textContent) {
-                location.reload();
-                return;
-            }
-            restarting = data.state === 'installing';
-            retries = 0;
-            display(data);
-            if (active.has(data.state)) {
-                timer = setTimeout(refresh, 1000);
-            }
-        } catch {
-            if (status) {
-                status.textContent = restarting ? 'Waiting for Web to restart…' : 'Cannot reach Web. Reload to check the update status.';
-            }
-            if (restarting && retries++ < 120) {
-                timer = setTimeout(refresh, 1500);
-            } else if (restarting && status) {
-                status.textContent = 'Restart unconfirmed. Check the console and Windows.md before reopening Web.';
-            }
+        const response = await fetch(endpoint, {cache: 'no-store'});
+        if (!response.ok) {
+            throw new Error('Could not retrieve the web update status.');
+        }
+        const data = await response.json();
+        if (form && restarting && data.state !== 'installing' && data.current !== document.getElementById('web-version').textContent) {
+            location.reload();
+            return;
+        }
+        restarting = data.state === 'installing';
+        retries = 0;
+        display(data);
+        if (active.has(data.state)) {
+            timer = setTimeout(requestRefresh, 1000);
+        }
+    }
+
+    function handleRefreshFailure() {
+        if (status) {
+            status.textContent = restarting ? 'Waiting for Web to restart…' : 'Cannot reach Web. Reload to check the update status.';
+        }
+        if (restarting && retries++ < 120) {
+            timer = setTimeout(requestRefresh, 1500);
+        } else if (restarting && status) {
+            status.textContent = 'Restart unconfirmed. Check the console and Windows.md before reopening Web.';
         }
     }
 
@@ -91,8 +96,12 @@
                 return;
             }
         }
-        await refresh();
+        await refresh().catch(handleRefreshFailure);
     });
 
-    refresh();
+    function requestRefresh() {
+        refresh().catch(handleRefreshFailure);
+    }
+
+    requestRefresh();
 })();
