@@ -183,6 +183,114 @@ public sealed class WebUpdateCleanupTests
             Is.EquivalentTo(new[] { "installed", "started", "acknowledged", "retiring" }));
     }
 
+    /// <summary>A prior signal cannot authorize a worker before its own handoff or replacement launch.</summary>
+    /// <param name="signal">Unexpected evidence from a different phase.</param>
+    [TestCase("armed")]
+    [TestCase("started")]
+    [TestCase("acknowledged")]
+    [TestCase("retiring")]
+    public void ValidateBeforeLaunch_StaleSignal_RejectsTransition(string signal)
+    {
+        var beforeHandoff = signal == "armed";
+        var copy = beforeHandoff ? "candidate" : "previous";
+        var receipt = beforeHandoff ? null : "receipt";
+        if (beforeHandoff)
+        {
+            Directory.Move(_previous, Path.Combine(_root, copy));
+        }
+        else
+        {
+            File.WriteAllText(Path.Combine(_root, "armed"), "");
+            File.WriteAllText(Path.Combine(_root, "receipt"), "pinned");
+        }
+
+        WebInstaller.ValidateBeforeLaunch(_root, copy, receipt, !beforeHandoff);
+        File.WriteAllText(Path.Combine(_root, signal), "");
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateBeforeLaunch(_root, copy, receipt, !beforeHandoff));
+        Assert.That(File.Exists(Path.Combine(_worker, WebDistribution.Executable)), Is.True);
+    }
+
+    /// <summary>Neither receipt takes precedence when both names exist.</summary>
+    [Test]
+    public void ReceiptPath_ConflictingReceipts_RejectsBoth()
+    {
+        File.WriteAllText(Path.Combine(_root, "installed"), "legacy");
+        File.WriteAllText(Path.Combine(_root, "receipt"), "current");
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ReceiptPath(_root));
+    }
+
+    /// <summary>Final cleanup can resume after each ordered marker deletion for either receipt format.</summary>
+    /// <param name="name">Name published by the installing worker.</param>
+    [TestCase("installed")]
+    [TestCase("receipt")]
+    public void ValidateWorkspace_InterruptedFinalization_AcceptsOrderedRemainder(string name)
+    {
+        Directory.Delete(_previous, true);
+        Directory.Delete(_worker, true);
+        var path = Path.Combine(_root, name);
+        File.WriteAllText(path, "pinned");
+        Assert.That(WebInstaller.ReceiptPath(_root), Is.EqualTo(path));
+        string[] markers = ["acknowledged", "started", "retiring"];
+        foreach (var marker in markers)
+        {
+            File.WriteAllText(Path.Combine(_root, marker), "");
+        }
+
+        foreach (var marker in markers)
+        {
+            WebInstaller.ValidateWorkspace(_root);
+            File.Delete(Path.Combine(_root, marker));
+        }
+
+        WebInstaller.ValidateWorkspace(_root);
+    }
+
+    /// <summary>Impossible marker combinations cannot finalize an update or begin retirement.</summary>
+    /// <param name="copies">Whether both recovery directories remain.</param>
+    /// <param name="signals">Space-separated transaction signals.</param>
+    [TestCase(false, "started")]
+    [TestCase(false, "acknowledged retiring")]
+    [TestCase(false, "armed started acknowledged")]
+    [TestCase(true, "armed acknowledged")]
+    [TestCase(true, "armed started acknowledged retiring")]
+    [TestCase(true, "retiring started")]
+    public void ValidateWorkspace_InconsistentSignals_RejectsCleanup(bool copies, string signals)
+    {
+        if (!copies)
+        {
+            Directory.Delete(_previous, true);
+            Directory.Delete(_worker, true);
+        }
+
+        File.WriteAllText(Path.Combine(_root, "receipt"), "pinned");
+        foreach (var signal in signals.Split(' '))
+        {
+            File.WriteAllText(Path.Combine(_root, signal), "");
+        }
+
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateWorkspace(_root));
+        Assert.That(File.Exists(Path.Combine(_root, "receipt")), Is.True);
+    }
+
+    /// <summary>Only older hosts could remove the previous copy before recording retirement.</summary>
+    [Test]
+    public void ValidateWorkspace_MissingPreviousBeforeRetirement_RequiresLegacyAcknowledgement()
+    {
+        Directory.Delete(_previous, true);
+        foreach (var marker in new[] { "installed", "armed", "started" })
+        {
+            File.WriteAllText(Path.Combine(_root, marker), "");
+        }
+
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateWorkspace(_root));
+        File.WriteAllText(Path.Combine(_root, "acknowledged"), "");
+        WebInstaller.ValidateWorkspace(_root);
+        File.Move(Path.Combine(_root, "installed"), Path.Combine(_root, "receipt"));
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateWorkspace(_root));
+        File.Move(Path.Combine(_root, "armed"), Path.Combine(_root, "retiring"));
+        WebInstaller.ValidateWorkspace(_root);
+    }
+
     /// <summary>A changed reference inventory cannot authorize partial cleanup.</summary>
     [Test]
     public void Retire_ChangedWorkerInventory_PreservesPrevious()
