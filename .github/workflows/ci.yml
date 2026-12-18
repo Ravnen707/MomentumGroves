@@ -1,23 +1,28 @@
 name: CI
+# Identify full runs even for forks where the Actions API omits pull_requests.
+run-name: >-
+  ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from)
+      && format('Build PR #{0} into {1} at {2}', github.event.number, github.base_ref, github.event.pull_request.head.sha)
+      || format('CI {0} {1}', github.event_name, github.event.action) }}
 
 on:
   pull_request:
     branches: [dev-master, main]
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # An edited event enters concurrency before job conditions are evaluated.
-  group: ci-${{ (github.event.action != 'edited' || github.event.changes.base.ref.from) && github.event.pull_request.number || format('run-{0}', github.run_id) }}
+  # Label changes and metadata edits must leave running builds alone.
+  group: ci-${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) && github.event.pull_request.number || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   batch:
     name: Windows batch and synthetic verification
-    if: ${{ github.event.action != 'edited' || github.event.changes.base.ref.from }}
+    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) }}
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -72,7 +77,7 @@ jobs:
 
   web:
     name: Web and tests
-    if: ${{ github.event.action != 'edited' || github.event.changes.base.ref.from }}
+    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -144,7 +149,7 @@ jobs:
 
   android:
     name: Android Debug
-    if: ${{ github.event.action != 'edited' || github.event.changes.base.ref.from }}
+    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -170,21 +175,117 @@ jobs:
 
   required:
     # A skipped job must never reuse the required check context for metadata edits.
-    name: ${{ github.event.action == 'edited' && !github.event.changes.base.ref.from && 'CI / Metadata edit' || 'CI / Required' }}
+    name: >-
+      ${{ ((github.event.action == 'edited' && !github.event.changes.base.ref.from) ||
+           ((github.event.action == 'labeled' || github.event.action == 'unlabeled') &&
+            !contains(fromJSON('["release:web","release:mobile","release:shared"]'), github.event.label.name)))
+          && 'CI / Metadata edit' || 'CI / Required' }}
     needs: [web, android]
-    if: ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) }}
-    permissions: {}
+    if: >-
+      ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) &&
+          ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
+           contains(fromJSON('["release:web","release:mobile","release:shared"]'), github.event.label.name)) }}
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - name: Require both jobs to succeed
-        if: ${{ always() }}
+        if: ${{ always() && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
         env:
           WEB: ${{ needs.web.result }}
           ANDROID: ${{ needs.android.result }}
         run: |
           echo "Web and tests=$WEB Android=$ANDROID"
           [[ "$WEB" == success && "$ANDROID" == success ]]
+      - name: Require the latest full build on label changes
+        if: ${{ !cancelled() && (github.event.action == 'labeled' || github.event.action == 'unlabeled') }}
+        shell: bash
+        run: |
+          title="Build PR #$PR into $GITHUB_BASE_REF at $HEAD_SHA"
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          while true; do
+            info=$(gh api --paginate "$runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" |
+              jq -sc --arg title "$title" '[.[].workflow_runs[] | select(.display_title == $title)] | max_by(.run_number)')
+            if [[ "$info" == null ]]; then
+              echo "::error::No full CI run found for this PR revision. Reopen the PR to trigger one."
+              exit 1
+            fi
+            [[ $(jq -r .status <<< "$info") == completed ]] && break
+            sleep 30
+          done
+          # Batch is advisory. Only the explicit missing-docs failure can be
+          # superseded by a label change. Never accept a cancelled workflow.
+          jq -e '.conclusion == "success" or .conclusion == "failure"' <<< "$info" >/dev/null
+          id=$(jq -er .id <<< "$info")
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100")
+          if ! jq -e '
+            def job($name): [.jobs[] | select(.name == $name)] |
+              if length == 1 then .[0] else error("Expected one " + $name) end;
+            (job("Web and tests").conclusion == "success") and
+            (job("Android Debug").conclusion == "success") and
+            (job("CI / Required") |
+              .status == "completed" and
+              (.conclusion == "success" or
+                (.conclusion == "failure" and
+                 [.steps[] | select(.conclusion != "success" and .conclusion != "skipped") | [.name, .conclusion]]
+                   == [["Require release documentation", "failure"]])))
+          ' <<< "$jobs" >/dev/null; then
+            echo "::error::Full CI run $id did not pass the required checks."
+            exit 1
+          fi
+      - name: Read current release labels
+        id: labels
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          pull="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          metadata=$(gh api "$pull")
+          jq -e --arg sha "$HEAD_SHA" --arg base "$GITHUB_BASE_REF" '.head.sha == $sha and .base.ref == $base' <<< "$metadata" >/dev/null
+          required=$(jq -r '
+            .labels[].name | ascii_downcase |
+            if . == "release:web" then "Web"
+            elif . == "release:mobile" then "Mobile"
+            elif . == "release:shared" then "Web", "Mobile"
+            else empty end | . + "/CURRENT_RELEASE.md"
+          ' <<< "$metadata" | sort -u)
+          [[ -n "$required" ]] || exit 0
+          printf '%s\n' "$required" > "$RUNNER_TEMP/release-paths"
+          echo "required=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        id: checkout
+        if: ${{ !cancelled() && steps.labels.outputs.required == 'true' }}
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            Web/CURRENT_RELEASE.md
+            Mobile/CURRENT_RELEASE.md
+          sparse-checkout-cone-mode: false
+      - name: Compare release file contents from the PR merge base
+        id: docs
+        if: ${{ !cancelled() && steps.labels.outputs.required == 'true' && steps.checkout.outcome == 'success' }}
+        run: |
+          base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          while IFS= read -r path; do
+            before=$(git ls-tree --format='%(objectname)' "$base" -- "$path")
+            after=$(git ls-tree --format='%(objectname)' "$HEAD_SHA" -- "$path")
+            mode=$(git ls-tree --format='%(objectmode)' "$HEAD_SHA" -- "$path")
+            if [[ "$mode" != 100* || "$before" == "$after" ]]; then
+              echo "::error file=$path::Release labels require changes to $path"
+              echo "missing=true" >> "$GITHUB_OUTPUT"
+            fi
+          done < "$RUNNER_TEMP/release-paths"
+      - name: Require release documentation
+        if: ${{ !cancelled() && steps.docs.outputs.missing == 'true' }}
+        run: exit 1
       - name: Reject cancelled workflow
         if: ${{ cancelled() }}
         run: exit 1
