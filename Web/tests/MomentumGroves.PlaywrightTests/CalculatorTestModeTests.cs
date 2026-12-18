@@ -274,6 +274,7 @@ public class CalculatorTestModeTests : PageTest
         });
 
         // Update an example value and press Enter to check that the example does not submit.
+        await MutationChecks.MarkDocumentAsync(Page);
         await PlaywrightMethodsHelper.ClickButtonAsync(Page, "Calculation test");
         await PlaywrightMethodsHelper.WriteDialogAsync(Page, "Current weight (kg)", "90");
         await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,538 kcal");
@@ -295,9 +296,11 @@ public class CalculatorTestModeTests : PageTest
         // Reopening the section keeps the edit in this page. Reloading restores the example.
         await PlaywrightMethodsHelper.ClickButtonAsync(Page, "Calculation test");
         await Expect(exampleWeight).ToHaveValueAsync("90");
+        await MutationChecks.ExpectOriginalAsync(Page);
         await Page.ReloadAsync();
         await PlaywrightMethodsHelper.ClickButtonAsync(Page, "Calculation test");
         await Expect(exampleWeight).ToHaveValueAsync("100");
+        await Expect(Page.Locator("#calc-explanation")).Not.ToBeEmptyAsync();
         var finalState = await ReadSavedStateAsync();
         Assert.That(attemptedWrites, Is.Empty, "Calculation test sent a request that could change data.");
         Assert.That(finalState, Is.EqualTo(originalState), "Calculation test changed persisted application state.");
