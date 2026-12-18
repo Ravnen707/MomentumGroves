@@ -776,6 +776,18 @@ Do not modify Git history, force-push, reset branches or discard existing change
 
 ---
 
+### Release notes for Git text requests
+
+Treat the following requests as explicit instructions to update the selected release notes before returning a suggested commit message, regardless of which application is currently open.
+
+- `git text web` updates only `Web/CURRENT_RELEASE.md`.
+- `git text mobile` updates only `Mobile/CURRENT_RELEASE.md`.
+- `git text shared` updates both files independently.
+
+On every request, verify each selected application's upcoming version against its release and reservation history and the intended major or minor increment. Replace the file with a single entry for that upcoming version, including an overview and all meaningful changes since its last published production release. Include changes already prepared for the same release and refresh them to match what will ship. Never assume Web and Mobile share a version or release date.
+
+These shortcuts authorize editing the selected notes and drafting the commit message. They do not authorize committing, pushing or publishing a release.
+
 ## 22. Documentation and Comments
 
 Follow the [rolling release policy](../Automation/Releases/README.md#rolling-release-notes) for every major and minor production release. Replace each selected application's `CURRENT_RELEASE.md` with all relevant changes since its own previous production release. Update both files for shared releases and leave unselected applications' notes untouched. Never clear a file without replacement or append release history.
