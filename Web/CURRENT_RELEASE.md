@@ -1,25 +1,24 @@
-# MomentumGroves Web 1.0
+# MomentumGroves Web 1.3
 
 ## Release overview
 
-The first standalone production release brings nutrition, training and weight tracking to Windows x64. Extract the self-contained ZIP and open `MomentumGroves.exe` to launch the app in your browser. No administrator rights or separate .NET installation are required.
+Web 1.3 fixes a problem that left the diary showing outdated information after a successful save. It also improves form validation and makes Windows update failures easier to recover from.
 
-## Tracking and storage
+## Diary and nutrition
 
-- Log meals, review daily nutrient totals and build a personal library of foods and recipes. Install or update the FRIDA food database from Admin.
-- Organize training programs, review weekly workout completion and chart weight changes over time.
-- Start locally with SQLite or configure Supabase for PostgreSQL storage. Optional private network synchronization connects the Android companion.
+- Adding, editing or deleting a meal or drink now updates the entry list, entry count and nutrient totals without a page reload.
+- Nutrition targets and sick-day and cheat-day indicators now refresh after saving. A completed save no longer blocks the next change.
 
-## Distribution and updates
+## Creation and editing dialogs
 
-- The Windows package includes a desktop shortcut script. Personal databases, settings, backups and custom images live in a separate Windows user profile so they can be retained across upgrades.
-- Web checks for newer stable Web releases at startup at most once a day. The dashboard links to Admin, where you can also check manually, download an update and choose when to install and restart.
+- Meal, drink, serving and training group dialogs close after a confirmed save and prevent duplicate submissions while a request is pending.
+- Validation errors appear in the dialog. Your entries stay in place so you can correct them and try again.
+- Training group changes and exercise picture selections now wait for the programme to save. If saving fails, the previous selection or group name stays in effect.
 
-## Security and reliability
+## Windows updates and recovery
 
-- The desktop server listens on localhost. A profile lock prevents two instances from using the same profile. Startup stops if an existing local database pair is incomplete.
-- The updater checks the download against GitHub's SHA-256 digest and validates the package contents and version before installation. If an update check fails, you can continue using Web.
+- The updater retries directory moves when Windows reports access, sharing or lock errors. If replacement fails, the error dialog identifies the failed step and includes an error code.
+- If the new files cannot be moved into place or fail verification before launch, the updater attempts to restore the previous installation.
+- When the original installation is intact and the failed update workspace passes verification, Web preserves the workspace in a separate folder so you can download a fresh copy from Admin.
 
-## Known limitations
-
-The Windows x64 package is unsigned. Existing development data requires manual transfer, and switching storage providers does not migrate records. See the [Windows installation and recovery guide](docs/Windows.md).
+The installed version handles the upgrade to Web 1.3. The new recovery behavior applies once Web 1.3 is running. If an earlier update failed, follow the [Windows recovery guide](docs/Windows.md) before retrying.
