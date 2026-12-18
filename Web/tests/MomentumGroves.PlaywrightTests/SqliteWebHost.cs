@@ -18,13 +18,14 @@ internal sealed class SqliteWebHost : IDisposable
     /// <summary>
     /// Starts an isolated SQLite-backed instance of MomentumGroves for Playwright.
     /// </summary>
+    /// <param name="seed">Whether to initialize the databases and add the recipe ingredient before startup.</param>
     /// <returns>The running host with its loopback URL ready for browser requests.</returns>
-    public static async Task<SqliteWebHost> StartAsync()
+    public static async Task<SqliteWebHost> StartAsync(bool seed = true)
     {
         var host = new SqliteWebHost();
         try
         {
-            await host.StartProcessAsync();
+            await host.StartProcessAsync(seed);
             return host;
         }
         catch
@@ -35,17 +36,21 @@ internal sealed class SqliteWebHost : IDisposable
     }
 
     /// <summary>
-    /// Creates temporary SQLite databases, seeds an ingredient, and waits for the web app to report its listening URL.
+    /// Prepares the isolated workspace and waits for the web app to report its listening URL.
     /// </summary>
-    /// <returns>A task that completes once the process reports its loopback address.</returns>
+    /// <param name="seed">Whether to prepare SQLite data or leave the first-run setup to the browser.</param>
+    /// <returns>A task completed when the loopback host is listening.</returns>
     /// <exception cref="DirectoryNotFoundException">The repository's wwwroot directory could not be found.</exception>
-    private async Task StartProcessAsync()
+    private async Task StartProcessAsync(bool seed)
     {
-        using var database = new PersonalDatabase(Path.Combine(_directory.FullName, "src", "Data"));
-        _ = new MomentumDataService(database, NullLogger<MomentumDataService>.Instance);
-        var library = new FoodLibraryService(database, NullLogger<FoodLibraryService>.Instance);
-        library.SaveFood(null, new SaveLibraryFood("Ekstra Jomfru Olivenolie", "g", 884, 0, 0, 100, null));
-        SqliteConnection.ClearAllPools();
+        if (seed)
+        {
+            using var database = new PersonalDatabase(Path.Combine(_directory.FullName, "src", "Data"));
+            _ = new MomentumDataService(database, NullLogger<MomentumDataService>.Instance);
+            var library = new FoodLibraryService(database, NullLogger<FoodLibraryService>.Instance);
+            library.SaveFood(null, new SaveLibraryFood("Ekstra Jomfru Olivenolie", "g", 884, 0, 0, 100, null));
+            SqliteConnection.ClearAllPools();
+        }
 
         var webRoot = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
         while (!Directory.Exists(Path.Combine(webRoot.FullName, "wwwroot")))

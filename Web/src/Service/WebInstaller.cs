@@ -11,7 +11,8 @@ internal sealed class WebInstaller
 {
     private const string Suffix = ".web-update";
     private const string Worker = "worker";
-    private const string InstalledName = "installed";
+    private const string ReceiptName = "receipt";
+    private const string LegacyReceiptName = "installed";
     private const string ArmedName = "armed";
     private const string AcknowledgedName = "acknowledged";
     private const string StartedName = "started";
@@ -137,6 +138,15 @@ internal sealed class WebInstaller
         if (_ownsStage)
         {
             WebDistribution.CheckParents(new DirectoryInfo(Workspace));
+            // A failed handoff can leave transaction evidence outside the host's disposable staging directories.
+            foreach (var entry in new DirectoryInfo(Workspace).EnumerateFileSystemInfos())
+            {
+                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) || entry is not DirectoryInfo || entry.Name is not (Worker or "candidate"))
+                {
+                    throw new InvalidDataException();
+                }
+            }
+
             Directory.Delete(Workspace, true);
             _ownsStage = false;
         }
@@ -155,6 +165,7 @@ internal sealed class WebInstaller
             throw new InvalidDataException();
         }
 
+        ValidateBeforeLaunch(Workspace, "candidate", null, false);
         using var worker = Process.Start(_start) ?? throw new IOException();
         using var host = Process.GetCurrentProcess();
         if (!DuplicateHandle(host.SafeHandle, host.SafeHandle, worker.SafeHandle, out var remoteHandle,
@@ -393,8 +404,9 @@ internal sealed class WebInstaller
             throw new InvalidDataException();
         }
 
-        // Publish the complete transaction record before either directory can change names.
+        // A receipt pins both inventories before the swap. It never signals successful installation.
         stage = "receipt publication";
+        ValidateBeforeLaunch(workspace, "candidate", null);
         var pending = Path.Combine(workspace, "pending");
         using (var receipt = File.Open(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
@@ -402,7 +414,7 @@ internal sealed class WebInstaller
             receipt.Flush(true);
         }
 
-        if (!MoveFileExW(pending, Path.Combine(workspace, InstalledName), MoveWriteThrough))
+        if (!MoveFileExW(pending, Path.Combine(workspace, ReceiptName), MoveWriteThrough))
         {
             throw new IOException("Cannot publish update receipt.", Marshal.GetHRForLastWin32Error());
         }
@@ -420,6 +432,9 @@ internal sealed class WebInstaller
             {
                 throw new InvalidDataException();
             }
+
+            stage = "pre-launch marker validation";
+            ValidateBeforeLaunch(workspace, "previous", ReceiptName);
         }
         catch
         {
@@ -452,12 +467,13 @@ internal sealed class WebInstaller
         {
             CheckLocation(_root, profile);
             WebDistribution.CheckParents(new DirectoryInfo(Workspace));
+            var hasReceipt = File.Exists(Path.Combine(Workspace, ReceiptName)) || File.Exists(Path.Combine(Workspace, LegacyReceiptName));
             if (Directory.Exists(Previous) || File.Exists(Path.Combine(Workspace, RetiringName)) ||
-                File.Exists(Path.Combine(Workspace, AcknowledgedName)))
+                File.Exists(Path.Combine(Workspace, AcknowledgedName)) || !Directory.Exists(Candidate) && hasReceipt)
             {
                 try
                 {
-                    ReadReceipt();
+                    ReadReceipt(ReceiptPath(Workspace));
                 }
                 catch (Exception error)
                 {
@@ -468,11 +484,28 @@ internal sealed class WebInstaller
         }
     }
 
-    /// <summary>Validates the target against a bounded, regular transaction receipt.</summary>
-    /// <returns>Prior release and pinned inventory digest.</returns>
-    private (Version Old, string Hash) ReadReceipt()
+    /// <summary>Requires one unambiguous receipt, including workspaces published by older workers.</summary>
+    /// <param name="workspace">Transaction directory.</param>
+    /// <returns>The only published receipt path.</returns>
+    public static string ReceiptPath(string workspace)
     {
-        var receipt = new FileInfo(Path.Combine(Workspace, InstalledName));
+        var current = Path.Combine(workspace, ReceiptName);
+        var legacy = Path.Combine(workspace, LegacyReceiptName);
+        var hasCurrent = File.Exists(current);
+        if (hasCurrent == File.Exists(legacy))
+        {
+            throw new InvalidDataException();
+        }
+
+        return hasCurrent ? current : legacy;
+    }
+
+    /// <summary>Validates the target against a bounded, regular transaction receipt.</summary>
+    /// <param name="path">Published receipt selected for this transaction.</param>
+    /// <returns>Prior release and pinned inventory digest.</returns>
+    private (Version Old, string Hash) ReadReceipt(string path)
+    {
+        var receipt = new FileInfo(path);
         if (!receipt.Exists || receipt.Length > 160 || receipt.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
             throw new InvalidDataException();
@@ -491,9 +524,11 @@ internal sealed class WebInstaller
     }
 
     /// <summary>Rejects unexpected transaction entries before any cleanup or signalling.</summary>
-    private void ValidateWorkspace()
+    /// <param name="workspace">Promoted transaction directory.</param>
+    public static void ValidateWorkspace(string workspace)
     {
-        foreach (var entry in new DirectoryInfo(Workspace).EnumerateFileSystemInfos())
+        var entries = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in new DirectoryInfo(workspace).EnumerateFileSystemInfos())
         {
             if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
@@ -503,7 +538,7 @@ internal sealed class WebInstaller
             var valid = entry switch
             {
                 DirectoryInfo => entry.Name is "previous" or Worker,
-                FileInfo { Name: InstalledName } => true,
+                FileInfo { Name: ReceiptName or LegacyReceiptName } => true,
                 FileInfo { Length: 0 } => entry.Name is ArmedName or StartedName or AcknowledgedName or RetiringName,
                 _ => false
             };
@@ -511,13 +546,43 @@ internal sealed class WebInstaller
             {
                 throw new InvalidDataException();
             }
+
+            entries.Add(entry.Name);
+        }
+
+        var armed = entries.Contains(ArmedName);
+        var retiring = entries.Contains(RetiringName);
+        var started = entries.Contains(StartedName);
+        var acknowledged = entries.Contains(AcknowledgedName);
+        var worker = entries.Contains(Worker);
+        var previous = entries.Contains("previous");
+        if (entries.Contains(ReceiptName) == entries.Contains(LegacyReceiptName) || acknowledged && !started || armed && retiring)
+        {
+            throw new InvalidDataException();
+        }
+
+        if (previous || worker)
+        {
+            // Legacy acknowledged hosts may already have removed previous. Retirement removes worker last.
+            var legacyCleanup = entries.Contains(LegacyReceiptName) && acknowledged;
+            var awaitingRetirement = armed && (previous || legacyCleanup);
+            if (!worker || !(awaitingRetirement || retiring && acknowledged))
+            {
+                throw new InvalidDataException();
+            }
+        }
+        else if (armed || started && !retiring)
+        {
+            // Once both copies are gone, cleanup removes acknowledged, started, retiring and finally the receipt.
+            throw new InvalidDataException();
         }
     }
 
     /// <summary>Verifies the old copies before signalling startup, respecting a prior acknowledgement.</summary>
     /// <param name="old">Previous release version.</param>
     /// <param name="hash">Pinned inventory fingerprint.</param>
-    private void ConfirmStartup(Version old, string hash)
+    /// <param name="legacy">Whether an older worker may have begun cleanup without a retirement checkpoint.</param>
+    private void ConfirmStartup(Version old, string hash, bool legacy)
     {
         var armed = Path.Combine(Workspace, ArmedName);
         var acknowledged = Path.Combine(Workspace, AcknowledgedName);
@@ -528,26 +593,42 @@ internal sealed class WebInstaller
             throw new InvalidDataException();
         }
 
-        if (!File.Exists(acknowledged))
+        var hasAcknowledgement = File.Exists(acknowledged);
+        if ((!legacy || !hasAcknowledgement) && WebDistribution.Verify(Previous, old, installed: true) != hash)
         {
-            if (WebDistribution.Verify(Previous, old, installed: true) != hash)
-            {
-                throw new InvalidDataException();
-            }
+            throw new InvalidDataException();
+        }
 
+        if (!hasAcknowledgement)
+        {
             File.Open(started, FileMode.OpenOrCreate).Dispose();
         }
     }
 
-    /// <summary>Preserves a failed pre-launch transaction intact once all three distributions match its receipt.</summary>
-    private void PreserveFailedUpdate()
+    /// <summary>Rejects stale startup signals and unexpected entries before publication, launch or failed staging preservation.</summary>
+    /// <param name="workspace">Transaction directory.</param>
+    /// <param name="copy">Expected candidate or previous directory.</param>
+    /// <param name="receiptName">Published receipt name, or null before publication.</param>
+    /// <param name="armed">Whether the worker has acquired its gate.</param>
+    public static void ValidateBeforeLaunch(string workspace, string copy, string? receiptName, bool armed = true)
     {
-        var expected = new HashSet<string>(StringComparer.Ordinal) { Worker, "candidate", ArmedName, InstalledName };
-        foreach (var entry in new DirectoryInfo(Workspace).EnumerateFileSystemInfos())
+        var expected = new HashSet<string>(StringComparer.Ordinal) { Worker, copy };
+        if (armed)
+        {
+            expected.Add(ArmedName);
+        }
+
+        if (receiptName != null)
+        {
+            expected.Add(receiptName);
+        }
+
+        foreach (var entry in new DirectoryInfo(workspace).EnumerateFileSystemInfos())
         {
             if (!expected.Remove(entry.Name) || entry.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                (entry.Name == Worker || entry.Name == copy) && entry is not DirectoryInfo ||
                 entry.Name == ArmedName && entry is not FileInfo { Length: 0 } ||
-                entry.Name == InstalledName && entry is not FileInfo { Length: <= 160 })
+                entry.Name == receiptName && entry is not FileInfo { Length: <= 160 })
             {
                 throw new InvalidDataException();
             }
@@ -557,8 +638,14 @@ internal sealed class WebInstaller
         {
             throw new InvalidDataException();
         }
+    }
 
-        var fields = File.ReadAllText(Path.Combine(Workspace, InstalledName)).Split(' ');
+    /// <summary>Preserves a failed pre-launch transaction intact once all three distributions match its receipt.</summary>
+    private void PreserveFailedUpdate()
+    {
+        var path = ReceiptPath(Workspace);
+        ValidateBeforeLaunch(Workspace, "candidate", Path.GetFileName(path));
+        var fields = File.ReadAllText(path).Split(' ');
         var running = RunningVersion();
         if (fields.Length != 4 || fields[1] != running.ToString() || !Version.TryParse(fields[0], out var target) ||
             target.Build != -1 || target <= running || WebDistribution.Verify(_root, running, installed: true) != fields[2] ||
@@ -599,21 +686,21 @@ internal sealed class WebInstaller
                 return ($"Web {RunningVersion()} is unchanged. The failed update was preserved. Check for updates to retry.", "info");
             }
 
-            var (old, hash) = ReadReceipt();
+            var receipt = ReceiptPath(Workspace);
+            var (old, hash) = ReadReceipt(receipt);
+            ValidateWorkspace(Workspace);
             verified = true;
             stage = "cleanup validation";
             var started = Path.Combine(Workspace, StartedName);
             var acknowledged = Path.Combine(Workspace, AcknowledgedName);
             var armed = Path.Combine(Workspace, ArmedName);
             var retiring = Path.Combine(Workspace, RetiringName);
-            var installed = Path.Combine(Workspace, InstalledName);
-            ValidateWorkspace();
 
             if (Directory.Exists(Previous) || Directory.Exists(Helper) || File.Exists(armed))
             {
                 if (!File.Exists(retiring))
                 {
-                    ConfirmStartup(old, hash);
+                    ConfirmStartup(old, hash, Path.GetFileName(receipt) == LegacyReceiptName);
                     stage = "worker acknowledgement";
                     WaitForWorker(started, acknowledged);
                     File.Move(armed, retiring);
@@ -627,7 +714,7 @@ internal sealed class WebInstaller
             File.Delete(acknowledged);
             File.Delete(started);
             File.Delete(retiring);
-            File.Delete(installed);
+            File.Delete(receipt);
             WebUpdateCleanup.RemoveEmpty(Workspace);
             return ($"Web {RunningVersion()} installed successfully.", "success");
         }

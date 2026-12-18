@@ -222,7 +222,7 @@ function renderTraining() {
         chart.append(svg);
         const description = document.createElement('p');
         description.className = 'muted tiny';
-        description.textContent = `${series.length} entries · latest ${series[series.length - 1].item.kg} kg · ` +
+        description.textContent = `${series.length} entries · latest ${series[series.length - 1].kg} kg · ` +
             'progress based on completed workouts';
         strength.append(chart, description);
     };
@@ -277,19 +277,21 @@ function renderTraining() {
     const imageInput = imageDialog.querySelector('[data-image-file]');
     const pickImage = imageDialog.querySelector('[data-pick-image]');
     const uploadImage = imageDialog.querySelector('[data-upload-image]');
+    const retryImage = imageDialog.querySelector('[data-retry-image]');
     const closeImage = imageDialog.querySelector('[data-close-image]');
+    let uploadedImage = null;
     let imageTarget;
     let imageBusy = false;
 
     const runImageAction = async action => {
         if (imageBusy) return;
         imageBusy = true;
-        pickImage.disabled = uploadImage.disabled = closeImage.disabled = true;
+        pickImage.disabled = uploadImage.disabled = retryImage.disabled = closeImage.disabled = true;
         try {
             await action();
         } finally {
             imageBusy = false;
-            pickImage.disabled = uploadImage.disabled = closeImage.disabled = false;
+            pickImage.disabled = uploadImage.disabled = retryImage.disabled = closeImage.disabled = false;
         }
     };
     const setExerciseImage = async image => {
@@ -299,9 +301,12 @@ function renderTraining() {
         if (!await persist()) {
             imageTarget.image = previous;
             imageTarget.imageRemoved = imageRemoved;
-            imageStatus.textContent = 'Could not save the exercise picture. Choose a picture to try again.';
+            imageStatus.textContent = 'Could not save the exercise picture. Try again.';
             return;
         }
+        imageInput.value = '';
+        uploadedImage = null;
+        retryImage.hidden = true;
         imageDialog.close();
         draw();
     };
@@ -332,9 +337,8 @@ function renderTraining() {
         }
     }));
     uploadImage.addEventListener('click', () => imageInput.click());
-    imageInput.addEventListener('change', () => {
+    function uploadSelectedImage() {
         const file = imageInput.files?.[0];
-        imageInput.value = '';
         if (!file) return;
         if (!file.size || file.size > 8_000_000) {
             imageStatus.textContent = 'Choose a JPG, PNG or WebP image no larger than 8 MB.';
@@ -343,11 +347,18 @@ function renderTraining() {
 
         runImageAction(async () => {
             imageStatus.textContent = 'Uploading picture…';
+            let retryable = true;
             try {
+                // A failed programme save can reuse the picture already stored by the upload.
+                if (uploadedImage) {
+                    await setExerciseImage(uploadedImage);
+                    return;
+                }
                 const payload = new FormData();
                 payload.append('file', file);
                 const response = await fetch('/api/training-images', {method: 'POST', body: payload});
                 if (response.status === 400 || response.status === 413) {
+                    retryable = false;
                     imageStatus.textContent = 'Choose a JPG, PNG or WebP image no larger than 8 MB.';
                     return;
                 }
@@ -357,11 +368,20 @@ function renderTraining() {
                         : 'Could not upload the picture. Try again.';
                     return;
                 }
-                await setExerciseImage(await response.json());
+                uploadedImage = await response.json();
+                await setExerciseImage(uploadedImage);
             } catch {
                 imageStatus.textContent = 'Could not upload the picture. Try again.';
+            } finally {
+                retryImage.hidden = !imageDialog.open || !retryable;
             }
         });
+    }
+    retryImage.addEventListener('click', uploadSelectedImage);
+    imageInput.addEventListener('change', () => {
+        uploadedImage = null;
+        retryImage.hidden = true;
+        uploadSelectedImage();
     });
     function saveCompletion(id, input) {
         const date = selectedDate();
@@ -513,6 +533,8 @@ function renderTraining() {
                 imageStatus.textContent = '';
                 imageGallery.replaceChildren();
                 imageInput.value = '';
+                uploadedImage = null;
+                retryImage.hidden = true;
                 imageDialog.showModal();
             }));
             section.querySelectorAll('[data-image-remove]').forEach(button => button.addEventListener('click', () => {
