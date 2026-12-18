@@ -604,9 +604,14 @@ Do not modify Git history, force-push, reset branches or discard existing change
 
 Treat the following requests as explicit instructions to update the selected release notes before returning a suggested commit message, regardless of which application is currently open.
 
+Match these commands case-insensitively. Without `Major`, use a minor increment (for example, 1.4 to 1.5). With `Major`, increase the major number by one and reset the minor number to zero (for example, 1.4 to 2.0).
+
 - `git text web` updates only `Web/CURRENT_RELEASE.md`.
 - `git text mobile` updates only `Mobile/CURRENT_RELEASE.md`.
 - `git text shared` updates both files independently.
+- `Git Text Web Major` updates only `Web/CURRENT_RELEASE.md` for the next major Web release.
+- `Git Text Mobile Major` updates only `Mobile/CURRENT_RELEASE.md` for the next major Mobile release.
+- `Git Text Shared Major` updates both files for their respective next major releases, calculated independently.
 
 On every request, verify each selected application's upcoming version against its release and reservation history and the intended major or minor increment. Replace the file with a single entry for that upcoming version, including an overview and all meaningful changes since its last published production release. Include changes already prepared for the same release and refresh them to match what will ship. Never assume Web and Mobile share a version or release date.
 
