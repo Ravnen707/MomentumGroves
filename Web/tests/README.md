@@ -17,6 +17,16 @@ dotnet test tests/MomentumGroves.PlaywrightTests
 
 NUnit uses temporary SQLite fixtures. .NET Playwright starts its own loopback web host on an available port with temporary SQLite databases, a seeded ingredient, and copies of the app's static assets. The Testing environment loads the build's WebAssembly assets, rejects PostgreSQL, uses ephemeral data protection, and suppresses automatic browser launch. Both projects are included in the solution for discovery in Rider.
 
+Each .NET Playwright mutation test owns a temporary host. NUnit teardown or a scoped host removes its SQLite files and uploads even after assertion failures. First-run coverage starts without seeded databases. The Frida UI test intercepts the release and installation endpoints and never installs a dataset.
+
+### Regression review for issues #34–#37
+
+The original dashboard and calculator tests covered navigation, manual dismissal and example calculations. They never exercised automatic closure after writes. The recipe test stopped at a generic status message and reused a fixed name. A stale list, a duplicate, a stuck editor or a successful write followed by a reload could escape detection. Editing, deletion, failed writes and dependent summaries were missing.
+
+The mutation tests mark the original document before interacting and check it after rendering. They assert row identity, counts and derived values, including diary nutrition, dashboard balance, training history and weight trends. Saving dialogs must close within five seconds. Validation errors and rejected writes must leave drafts usable. Picture retries cover both upload and programme persistence. Recent meals and nutrition ranges are informational. First-run setup intentionally navigates to its result.
+
+Recipe creation is inline. A separate tab checks persistence without replacing the editor. Each deletion requires the generated name and original timestamp together. The stored instant must be within one minute of the creation interval and the displayed minute must match Europe/Copenhagen.
+
 ## Browser and smoke test host
 
 The TypeScript and k6 commands use Node.js 24 and the solution's Debug build. The runner starts the built app on an available loopback port, prepares disposable SQLite databases, and removes that workspace after the run. Set `DOTNET_HOST_PATH` to the .NET 10 executable if the shell resolves a different installation.
