@@ -4,6 +4,51 @@ namespace MomentumGroves.Service;
 
 internal static class WebUpdateCleanup
 {
+    /// <summary>Retries resumable cleanup during transient Windows sharing and process release delays.</summary>
+    /// <param name="operation">Idempotent operation with its own validation.</param>
+    public static void Retry(Action operation)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                operation();
+                return;
+            }
+            catch (Exception error) when (attempt < 5 && error.HResult is
+                unchecked((int)0x80070005) or unchecked((int)0x80070020) or unchecked((int)0x80070021))
+            {
+                Thread.Sleep(100 << attempt);
+            }
+        }
+    }
+
+    /// <summary>Removes only unmodified files created during the current staging session.</summary>
+    /// <param name="workspace">Exclusively reserved workspace.</param>
+    /// <param name="staged">Digests captured while writing package and helper files.</param>
+    public static void DiscardStage(string workspace, IReadOnlyDictionary<string, string> staged)
+    {
+        WebDistribution.CheckParents(new DirectoryInfo(workspace));
+        var directories = new HashSet<string> { Path.Combine(workspace, "candidate") };
+        foreach (var path in staged.Keys)
+        {
+            for (var parent = Path.GetDirectoryName(path); parent != workspace && parent != null; parent = Path.GetDirectoryName(parent))
+            {
+                directories.Add(parent);
+            }
+        }
+
+        var children = new List<string>();
+        var files = WebDistribution.Files(workspace, children.Add).ToArray();
+        if (children.Any(directory => !directories.Contains(directory)) ||
+            files.Any(file => !staged.TryGetValue(file, out var hash) || WebDistribution.Hash(file) != hash))
+        {
+            throw new InvalidDataException();
+        }
+
+        RemoveVerifiedTree(workspace, files, children);
+    }
+
     /// <summary>Resumes cleanup only after startup, acknowledgement and worker release.</summary>
     /// <param name="workspace">Transaction directory validated against the running target.</param>
     /// <param name="fingerprint">Original inventory digest from the installation receipt.</param>
@@ -62,10 +107,19 @@ internal static class WebUpdateCleanup
         {
             throw new InvalidDataException();
         }
-        var inventory = Path.Combine(root, WebDistribution.Inventory);
+        RemoveVerifiedTree(root, files, children, Path.Combine(root, WebDistribution.Inventory));
+    }
+
+    /// <summary>Deletes enumerated files and empty parents, retaining the pinned inventory until last.</summary>
+    /// <param name="root">Verified directory to remove.</param>
+    /// <param name="files">Individual files matched against their digests.</param>
+    /// <param name="children">Validated descendants.</param>
+    /// <param name="inventory">Optional inventory required to resume recovery cleanup.</param>
+    private static void RemoveVerifiedTree(string root, IEnumerable<string> files, IEnumerable<string> children, string? inventory = null)
+    {
         foreach (var file in files.Where(file => file != inventory))
         {
-            File.Delete(file);
+            DeleteVerifiedFile(file);
         }
 
         foreach (var directory in children.OrderByDescending(path => path.Length))
@@ -73,8 +127,35 @@ internal static class WebUpdateCleanup
             RemoveEmpty(directory);
         }
 
-        File.Delete(inventory);
+        if (inventory != null)
+        {
+            DeleteVerifiedFile(inventory);
+        }
+
         RemoveEmpty(root);
+    }
+
+    /// <summary>Clears the read-only attribute only on files already matched to the transaction.</summary>
+    /// <param name="path">Verified payload or inventory path.</param>
+    private static void DeleteVerifiedFile(string path)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists)
+        {
+            return;
+        }
+
+        if (file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            throw new InvalidDataException();
+        }
+
+        if (file.IsReadOnly)
+        {
+            file.IsReadOnly = false;
+        }
+
+        file.Delete();
     }
 
     /// <summary>Removes an empty recovery directory after checking its path.</summary>

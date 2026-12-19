@@ -1,12 +1,10 @@
 # AI Directions for MomentumGroves Mobile
 
+**Before answering any `git text` request, read and execute the [repository shortcut instructions](../AGENTS.md#repository-wide-command-shortcuts) in full.** Retrieve any truncated instructions in smaller ranges through the end of the file.
+
 ## Mandatory Project Rules
 
-These instructions are mandatory and apply whenever an AI agent reads, creates, modifies, refactors, moves or removes code or files within the MomentumGroves.Mobile repository.
-
-These are project requirements, not suggestions or optional preferences.
-
-The AI MUST follow these instructions throughout every task, regardless of its size or complexity. Existing code that does not follow these rules is not permission to introduce additional violations.
+These rules apply to every task involving files under `Mobile/`, including reading, creating, modifying, refactoring, moving and removing files. Existing violations do not authorize new ones.
 
 Explicit instructions provided by the project owner for a specific task take precedence over these general project rules.
 
@@ -100,82 +98,9 @@ These formatting requirements also apply to test projects, helper classes, store
 
 ## 4. XML Documentation
 
-Every newly created C# method and constructor MUST include XML documentation.
+Document every new C# method and constructor, even when self-explanatory. This includes all access levels, page event handlers, service, store and helper methods, asynchronous methods and tests. Add missing XML documentation when modifying existing methods and update it whenever behaviour, parameters or return values change.
 
-This requirement applies to:
-
-- Public methods.
-- Private methods.
-- Protected methods.
-- Internal methods.
-- Constructors.
-- Page event handlers.
-- Service methods.
-- Store methods.
-- Helper methods.
-- Asynchronous methods.
-- Test methods.
-
-Every method MUST include a meaningful `<summary>` describing its purpose.
-
-Every method parameter MUST have a corresponding `<param>` documentation entry.
-
-Every method that returns a value MUST have a meaningful `<returns>` documentation entry.
-
-Generic type parameters MUST be documented using `<typeparam>` where applicable.
-
-Use `<exception>` documentation where relevant to the method's intended behaviour.
-
-Example of a constructor:
-
-```csharp
-/// <summary>
-/// Initializes the PC sync page.
-/// </summary>
-/// <param name="syncService">The service responsible for PC sync.</param>
-public PcSyncPage(SyncService syncService)
-{
-    _syncService = syncService;
-}
-```
-
-Example of a method:
-
-```csharp
-/// <summary>
-/// Finds a downloaded exercise by its unique identifier.
-/// </summary>
-/// <param name="id">The unique identifier of the exercise.</param>
-/// <returns>The matching exercise, or null if it is unavailable.</returns>
-public TrainingData.Exercise? FindExercise(string id)
-{
-    return _exercises.Find(exercise => exercise.Id == id);
-}
-```
-
-Example of a private method:
-
-```csharp
-/// <summary>
-/// Determines whether the supplied food name is valid.
-/// </summary>
-/// <param name="name">The food name to validate.</param>
-/// <returns>True when the name contains a valid value; otherwise, false.</returns>
-private bool IsValidFoodName(string name)
-{
-    return !string.IsNullOrWhiteSpace(name);
-}
-```
-
-XML documentation MUST describe what the method actually does.
-
-Do not generate empty documentation entries, meaningless summaries or placeholder comments.
-
-When modifying an existing method, update its documentation if its behaviour, parameters or return value changes.
-
-If an existing method being modified has no XML documentation, add it.
-
-XML documentation is mandatory even when the method appears self-explanatory.
+Describe actual behaviour without placeholders or empty entries. Include a meaningful `<summary>`, a `<param>` for every parameter, a `<typeparam>` for each generic parameter, meaningful `<returns>` for returned values and `<exception>` where relevant.
 
 ---
 
@@ -210,7 +135,7 @@ const string defaultProvider = "Standalone";
 
 Do not introduce unnecessary line breaks simply to make code appear more structured.
 
-Long expressions and method calls MAY be split across multiple lines when doing so genuinely improves readability.
+When wrapping is required under **Line Length and Unnecessary Line Wrapping**, split long expressions and calls for readability.
 
 Additional requirements:
 
@@ -301,7 +226,7 @@ Use the existing store and service boundaries. Preserve standalone local JSON an
 
 - Standalone PC sync is initiated by **Sync now** over HTTPS. Keep pending food until the PC acknowledges it. Preserve PC-scoped training data and existing weight conflict handling.
 - Supabase nutrition replay uses an encrypted queue scoped to the project and signed-in account. Preserve retry identity, conflict checks, and existing foreground and Android background replay behavior.
-- Coordinate shared DTO, endpoint, and RPC changes with the sibling `../MomentumGroves` web repository. Server migrations belong there and are deployed separately from the mobile app.
+- Coordinate shared DTO, endpoint, and RPC changes with the sibling [Web application](../Web/). Server migrations belong there and are deployed separately from the mobile app.
 - Keep writes consistent across failures, retries and concurrent operations. Obtain explicit owner authorization before destructive operations on existing data.
 
 ---
@@ -407,7 +332,7 @@ Tests MUST verify actual behaviour and MUST NOT be written solely to make the te
 
 NUnit is the primary testing framework for MomentumGroves.
 
-Follow the existing NUnit project at `tests/MomentumGroves.Mobile.Tests/`. It links production sources for desktop execution without Android. With explicit owner permission under Section 25, run `dotnet test .\tests\MomentumGroves.Mobile.Tests -c Debug` from the repository root.
+Follow the existing NUnit project at `tests/MomentumGroves.Mobile.Tests/`. It links production sources for desktop execution without Android. With explicit owner permission under **All Testing Requires Explicit Owner Permission**, run `dotnet test .\tests\MomentumGroves.Mobile.Tests -c Debug` from the `Mobile/` directory.
 
 Tests MUST be placed in the appropriate test project and organized according to the functionality being tested.
 
@@ -447,7 +372,7 @@ XML documentation and C# formatting requirements also apply to all test methods 
 
 ## 16. Android and Integration Testing
 
-With explicit owner permission under Section 25, use an Android device or emulator for changes involving navigation, lifecycle, permissions, scanning, or platform storage. Use the README's standalone sync walkthrough for affected PC sync flows. Check both device and server outcomes when verifying a transfer, including retention of pending changes after failure.
+With explicit owner permission under **All Testing Requires Explicit Owner Permission**, use an Android device or emulator for changes involving navigation, lifecycle, permissions, scanning, or platform storage. Use the README's standalone sync walkthrough for affected PC sync flows. Check both device and server outcomes when verifying a transfer, including retention of pending changes after failure.
 
 Use isolated test data. Follow the portable NUnit project's existing fake Secure Storage and scripted HTTP handler for relevant provider tests. Use disposable infrastructure or a separate Supabase project with synthetic fixtures when real integration is required. Keep production data and credentials out of test runs.
 
@@ -468,7 +393,7 @@ When asked to provide a test foundation, skeleton or example:
 
 Do not turn a request for a small testing example into hundreds of generated tests.
 
-When modifying existing functionality, identify relevant existing tests and update them where necessary.
+When modifying functionality, identify relevant tests. Update them where necessary only with explicit owner permission.
 
 If a change introduces new behaviour that is not covered by tests, identify the missing coverage in the task summary.
 
@@ -563,59 +488,11 @@ Do not assume that an existing feature is unused simply because its usage is not
 
 Do not create Git commits or push changes unless explicitly requested.
 
-When asked to create a commit message, provide a meaningful and explanatory commit message.
-
-Commit messages MUST explain the purpose of the change and its relevant implementation details.
-
-Do not provide short, generic or non-explanatory commit messages.
-
-Incorrect:
-
-```text
-Fix stuff
-```
-
-Incorrect:
-
-```text
-Update tests
-```
-
-Correct:
-
-```text
-Improve mobile food validation and automated test coverage
-
-- Move food validation into the appropriate service.
-- Add parameterized NUnit tests for invalid and boundary inputs.
-- Preserve existing food creation and editing behaviour.
-- Update XML documentation for affected service methods.
-```
-
-Commit messages MUST accurately reflect the changes that were actually implemented.
-
-Do not claim that functionality was implemented, tested or verified when it was not.
+Suggested commit messages must explain the purpose and relevant implementation details. Avoid short, generic or unexplained summaries. Accurately describe actual changes. Claim only implementation, tests and verification actually completed.
 
 Do not modify Git history, force-push, reset branches or discard existing changes without explicit authorization.
 
 ---
-
-### Release notes for Git text requests
-
-Treat the following requests as explicit instructions to update the selected release notes before returning a suggested commit message, regardless of which application is currently open.
-
-Match these commands case-insensitively. Without `Major`, use a minor increment (for example, 1.4 to 1.5). With `Major`, increase the major number by one and reset the minor number to zero (for example, 1.4 to 2.0).
-
-- `git text web` updates only `Web/CURRENT_RELEASE.md`.
-- `git text mobile` updates only `Mobile/CURRENT_RELEASE.md`.
-- `git text shared` updates both files independently.
-- `Git Text Web Major` updates only `Web/CURRENT_RELEASE.md` for the next major Web release.
-- `Git Text Mobile Major` updates only `Mobile/CURRENT_RELEASE.md` for the next major Mobile release.
-- `Git Text Shared Major` updates both files for their respective next major releases, calculated independently.
-
-On every request, verify each selected application's upcoming version against its release and reservation history and the intended major or minor increment. Replace the file with a single entry for that upcoming version, including an overview and all meaningful changes since its last published production release. Include changes already prepared for the same release and refresh them to match what will ship. Never assume Web and Mobile share a version or release date.
-
-These shortcuts authorize editing the selected notes and drafting the commit message. They do not authorize committing, pushing or publishing a release.
 
 ## 22. Documentation and Comments
 
@@ -670,7 +547,7 @@ Verify the following where applicable:
 - No credentials or sensitive information have been introduced.
 - No unrelated files have been modified.
 
-For app changes, run `dotnet build MomentumGroves.Mobile.csproj -c Debug` when the environment permits. The app targets `net10.0-android` and uses the .NET 10 SDK, the `maui-android` workload, Android SDK Platform 36 and a compatible JDK. See [README.md](README.md) for setup. Obtain explicit owner permission before performing any testing under Section 25.
+For app changes, work from `Mobile/` and run `dotnet build MomentumGroves.Mobile.csproj -c Debug` when the environment permits. The app targets `net10.0-android` and uses the .NET 10 SDK, the `maui-android` workload, Android SDK Platform 36 and a compatible JDK. See [README.md](README.md) for setup. Obtain explicit owner permission before performing any testing under **All Testing Requires Explicit Owner Permission**.
 
 If verification cannot be performed, explicitly state what could not be verified and why.
 
@@ -717,103 +594,21 @@ Authorization to implement a change, write tests or build the project does not i
 
 If a change potentially affects existing tests, report the affected functionality and any relevant coverage gaps. When testing has not been authorized, state that it was not performed. Educational guidance is permitted when explicitly requested.
 
-This restriction takes precedence over all testing, refactoring, verification and task completion requirements in this document, including Sections 14 through 17 and Section 23.
+This restriction takes precedence over all testing, refactoring, verification and task completion requirements in this document.
 
 
 ---
 
 ## 26. Line Length and Unnecessary Line Wrapping
 
-The coding agent MUST respect the project's configured right margin (hard wrap guide).
+Inspect `.editorconfig` and Rider settings for the configured right margin. Never change the margin or formatting configuration without explicit authorization.
 
-Code MUST remain on a single line when the entire statement or declaration fits within the configured right margin and remains readable.
+- Keep every readable statement or declaration that fits on one line. This includes classes, constructors (including primary constructors), signatures, calls, parameters, arguments, variables, constants, returns, attributes, conditions and LINQ.
+- Use available horizontal space. Never expand code just because it has multiple arguments or expressions, place each item on its own line when the call fits, or shorten meaningful names to fit.
+- Wrap only when the margin is exceeded or another mandatory formatting rule requires it. Break at syntactic boundaries with consistent indentation. Preserve explicit braces, block bodies, explicit returns and XML documentation.
 
-The coding agent MUST NOT introduce unnecessary line breaks or vertically expand code simply because a statement contains multiple parameters, arguments or expressions.
-
-This requirement applies to:
-
-- Class declarations.
-- Primary constructors.
-- Constructor declarations.
-- Method signatures.
-- Method calls.
-- Parameter and argument lists.
-- Variable and constant declarations.
-- Return statements.
-- Attributes.
-- Conditional expressions.
-- LINQ expressions.
-
-### Correct — when within the right margin
-
-```csharp
-public class TrainingPage(ITrainingStore trainingStore, TrainingSyncService syncService) : ContentPage
-{
-}
-```
-
-### Incorrect — when the declaration fits on a single line
-
-```csharp
-public class TrainingPage(
-    ITrainingStore trainingStore,
-    TrainingSyncService syncService) : ContentPage
-{
-}
-```
-
-### Correct
-
-```csharp
-return new FoodSyncResult(true, acceptedCount);
-```
-
-### Incorrect
-
-```csharp
-return new FoodSyncResult(
-    true,
-    acceptedCount
-);
-```
-
-### Mandatory Formatting Requirements
-
-- ALWAYS use the available horizontal space before introducing line breaks.
-- ONLY wrap a statement or declaration when it exceeds the configured right margin or when required by another mandatory formatting rule.
-- NEVER place each parameter or argument on a separate line when the complete declaration or call fits within the right margin.
-- NEVER shorten meaningful variable, method or class names merely to avoid exceeding the right margin.
-- NEVER vertically expand existing code without a valid formatting requirement.
-- NEVER change the project's right margin or formatting configuration without explicit authorization.
-- Inspect existing `.editorconfig` and Rider formatting settings to determine the configured line length.
-
-When a line exceeds the configured right margin, split it at appropriate syntactical boundaries and maintain consistent indentation.
-
-The objective is to maximize readable horizontal space while avoiding unnecessary vertical expansion.
-
-This requirement reinforces Section 5 and MUST be followed throughout the entire project, including production code and test code.
-
-The mandatory curly brace, explicit return and XML documentation requirements remain unchanged. This rule does not authorize single-line control-flow blocks or expression-bodied methods.
-
-This is a mandatory formatting requirement, not a stylistic suggestion.
-
-
+These rules are mandatory throughout the project, including production and test code.
 
 ## Final Requirement
 
-Every change MUST contribute to maintaining or improving the following qualities:
-
-- Readability.
-- Maintainability.
-- Reliability.
-- Testability.
-- Performance.
-- Scalability.
-- Security.
-- Consistency.
-
-These qualities apply equally to production code, test code, configuration, documentation and project structure.
-
-The AI MUST follow these project rules throughout every task.
-
-Do not treat these instructions as optional recommendations.
+Every change must contribute to improving readability, maintainability, reliability, testability, performance, scalability, security and consistency. These mandatory requirements apply to production code, tests, configuration, documentation and project structure.
