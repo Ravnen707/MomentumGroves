@@ -4,6 +4,7 @@ namespace MomentumGroves.Batch.Jobs;
 
 internal sealed class BatchJob(string run, string profile, string checkout)
 {
+    internal string Result { get; private set; } = "Completed";
     internal int Code { get; private set; } = 10;
     internal string Hint { get; private set; } = "Check category setup and path isolation.";
 
@@ -11,14 +12,14 @@ internal sealed class BatchJob(string run, string profile, string checkout)
     /// Holds the category lease until the controller closes its pipe. Delete-on-close
     /// keeps the reservation active while any admitted Windows job still has a reader.
     /// </summary>
-    private async Task HoldAsync(string path)
+    private async Task HoldAsync(string path, string reservation)
     {
         Code = 75;
         Hint = "Category reservation failed. Check concurrent workflows.";
         using var owner = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read,
             4096, FileOptions.DeleteOnClose);
         using var writer = new StreamWriter(owner);
-        writer.Write(run + "/" + profile);
+        writer.Write(reservation);
         writer.Flush();
         Console.WriteLine("READY");
         Console.Out.Flush();
@@ -29,20 +30,23 @@ internal sealed class BatchJob(string run, string profile, string checkout)
     /// Rechecks physical isolation and lease membership independently for every job.
     /// Ansible selects each operation and controls dependency order.
     /// </summary>
-    internal async Task ExecuteAsync(string name)
+    internal async Task ExecuteAsync(string name, string? selection = null)
     {
         bool practice = profile != "live";
         string folder = Store.Category(checkout, practice);
         string registry = Store.Registry(folder, practice);
         var retention = new Retention(folder, registry, run);
         using var guard = new DirectoryGuard();
-        guard.Pin(folder);
-        guard.Pin(registry);
-        guard.Pin(retention.Staging);
+        // A verification reservation cannot admit a live connection, recovery or publication.
+        bool verification = name is "restore-lease" or "restore-connect" or "select" or "restore";
+        string reservation = run + "/" + profile + (verification ? "/restore" : "");
+        guard.Pin(folder, !verification);
+        guard.Pin(registry, !verification);
+        guard.Pin(retention.Staging, !verification);
         string lease = Path.Combine(retention.Staging, "workflow.lock");
-        if (name == "lease")
+        if (name is "lease" or "restore-lease")
         {
-            await HoldAsync(lease);
+            await HoldAsync(lease, reservation);
             return;
         }
 
@@ -50,7 +54,7 @@ internal sealed class BatchJob(string run, string profile, string checkout)
         Hint = "Missing or conflicting workflow reservation.";
         using var member = new FileStream(lease, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(member);
-        if (reader.ReadToEnd() != run + "/" + profile)
+        if (reader.ReadToEnd() != reservation)
         {
             throw new InvalidDataException();
         }
@@ -82,6 +86,37 @@ internal sealed class BatchJob(string run, string profile, string checkout)
         {
             case "preflight":
                 retention.Recover();
+                break;
+            case "restore-connect":
+                Code = 20;
+                Hint = "Check SQLite runtime availability for isolated verification.";
+                await Snapshot.ConnectAsync(practice: true, token: token);
+                Result = "Private SQLite connection verified.";
+                break;
+            case "select":
+            case "restore":
+                Code = 42;
+                Hint = "Select an intact registered backup. Check ownership and checksum.";
+                if (selection == null || !Store.ValidName(selection) || profile == "fault")
+                {
+                    throw new InvalidDataException();
+                }
+                string path = Path.Combine(folder, selection);
+                string record = Path.Combine(registry, selection + ".published");
+                if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                {
+                    throw new InvalidDataException();
+                }
+                using (var locked = File.OpenRead(path))
+                {
+                    var manifest = Manifest.Verify(path, record, message => Hint = message);
+                    Result = "Validated " + selection;
+                    if (name == "restore")
+                    {
+                        Code = 43;
+                        Result = Restore.Verify(path, manifest, token, message => Hint = message);
+                    }
+                }
                 break;
             case "connect":
                 Code = 20;

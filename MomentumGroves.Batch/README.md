@@ -1,15 +1,15 @@
 # Manual application snapshots
 
-Open MomentumGroves.sln and choose the **MomentumGroves.BatchManager** .NET project in Rider. Use Debug or Release with Any CPU. The build dependency compiles Batch in the same configuration. After build approval, Run starts the desktop manager. A Windows shortcut can target `MomentumGroves.BatchManager\bin\Debug\net10.0-windows\MomentumGroves.BatchManager.exe` directly. Keep both output folders in the checkout.
+Open MomentumGroves.sln and choose the **MomentumGroves.BatchManager** .NET project in Rider. Use Debug or Release with Any CPU. The build dependency compiles Batch in the same configuration. After build approval, Run starts the desktop manager. Keep both output folders in the checkout.
 
 ## Local setup
 
 - Use the Windows .NET 10 SDK and Desktop runtime. This checkout uses `%USERPROFILE%\.dotnet\dotnet.exe` in Rider and for WSL interop. If Windows only finds an older global runtime, set the Windows user variable DOTNET_ROOT_X64 to the absolute user .dotnet directory through Environment Variables and reopen Rider and Explorer.
 - WSL 2 needs Windows interop, Python 3 and Ansible Core. See [controller notes](../Automation/Ansible/README.md). No Linux .NET installation is needed.
-- Copy [batch.example.json](batch.example.json) to batch.local.json for a new checkout. Distribution defaults to Ubuntu. Dotnet can specify an absolute Windows host path or use automatic .NET 10 discovery. A relocated manager can use the Windows environment variables MG_WORKSPACE for the trusted repository root and MG_BATCH_DLL for the matching absolute Windows assembly path.
+- Copy [batch.example.json](batch.example.json) to batch.local.json for a new checkout. Distribution defaults to Ubuntu. Dotnet can specify an absolute Windows host path or use automatic .NET 10 discovery. Rider configurations can use the Windows environment variables MG_WORKSPACE for the trusted repository root and MG_BATCH_DLL for the matching absolute Windows assembly path.
 - Practice uses only synthetic SQLite data under `%LOCALAPPDATA%\MomentumGroves\Practice\Supabase`. Both practice profiles share this history. The connect step simulates availability.
 - For approved live use, create ignored `MomentumGroves.Batch/batch.local.json` with `{"Root":"C:/Users/ravne/Desktop/LooseWeight/MomentumGroves/Backups"}`. Batch creates Supabase under Root. Use a private local folder with restricted access. SQLite snapshots and interrupted files contain plaintext personal data.
-- The Windows user setting ConnectionStrings__Supabase takes precedence over the existing Web user secret ConnectionStrings:Supabase. Use a TLS connection and an account allowed to read all snapshot rows. Neither Web nor Mobile needs to run. No migrations or restores are performed.
+- The Windows user setting ConnectionStrings__Supabase takes precedence over the existing Web user secret ConnectionStrings:Supabase. Use a TLS connection and an account allowed to read all snapshot rows. Neither Web nor Mobile needs to run. Batch never migrates or restores into Supabase.
 
 ## Coverage and safety
 
@@ -31,3 +31,17 @@ Failures leave incomplete work isolated in .mg-staging by execution ID. Next pre
 The execution journal is `Automation/Ansible/practice/<id>.batch.jsonl`. Times are UTC. Job exits are 10 preflight/configuration, 20 connectivity, 30 creation, 40 staged validation, 41 history verification, 50 publication and 51 post-publication cleanup. Transport errors use 70, missing controller dependencies 71, unavailable reservation 75 and cancellation or timeout 76. Ansible returns its own overall status.
 
 [Monorepo overview](../README.md)
+
+## Restore verification
+
+In Rider, start Batch Manager, select Backup Restore Verification and choose a registered generation.
+Ansible checks the private SQLite connection and validates the selected file before invoking
+the restore job. This applies to both practice and saved live backups. No Supabase connection,
+publication recovery or retention runs during verification.
+
+Batch rechecks ownership, checksum and compatibility under the category lease, then restores
+into an unpooled in-memory database. It accepts no destination path. Schema, constraints,
+relationships, counts and values must match before the job can succeed. The temporary
+database is disposed on failure and released on process exit. Allow memory for the snapshot.
+Exit 42 indicates a selection or source validation failure. Exit 43 indicates a restore,
+comparison or cleanup failure. Ansible checks each process exit and matching job result.

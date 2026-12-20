@@ -70,7 +70,9 @@ public sealed record Store(string Root, string Distribution = "Ubuntu", string? 
         }
         return Directory.EnumerateFiles(registry, "*.published")
             .Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .Where(name => ValidName(name) && File.Exists(Path.Combine(folder, name)))
+            .Where(name => ValidName(name) && File.Exists(Path.Combine(folder, name)) &&
+                !File.GetAttributes(Path.Combine(folder, name)).HasFlag(FileAttributes.ReparsePoint) &&
+                !File.GetAttributes(Path.Combine(registry, name + ".published")).HasFlag(FileAttributes.ReparsePoint))
             .OrderDescending(StringComparer.Ordinal).ToArray();
     }
 

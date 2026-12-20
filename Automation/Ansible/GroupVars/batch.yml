@@ -1,5 +1,6 @@
 ---
 backup_jobs: [preflight, connect, create, validate, publish]
+restore_jobs: [restore-connect, select, restore]
 check_jobs: [preflight, history]
 transport:
   - /usr/bin/python3

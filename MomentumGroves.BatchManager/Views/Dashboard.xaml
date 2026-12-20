@@ -4,6 +4,39 @@
         Title="MomentumGroves · Batch Manager" Width="1190" Height="936" MinWidth="900" MinHeight="620"
         Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" FontSize="14"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="EnvironmentFilter" TargetType="RadioButton">
+            <Setter Property="GroupName" Value="WorkflowEnvironment"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource ActionTextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ActionBorderBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="14,6">
+                            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <DockPanel>
         <Border Background="{DynamicResource HeaderBrush}" Padding="24,15" DockPanel.Dock="Top">
             <DockPanel>
@@ -29,6 +62,12 @@
             <StackPanel Margin="22,16">
                 <Border Style="{StaticResource Card}" Padding="12,10">
                     <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="12,2,12,12">
+                            <RadioButton Style="{StaticResource EnvironmentFilter}" Content="Operational"
+                                         IsChecked="{Binding Operational, Mode=TwoWay}"/>
+                            <RadioButton Style="{StaticResource EnvironmentFilter}" Content="Practice" Margin="6,0,0,0"
+                                         IsChecked="{Binding Practice, Mode=TwoWay}"/>
+                        </StackPanel>
                         <Grid Margin="12,0,12,5">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="50"/>
@@ -42,8 +81,10 @@
                             <TextBlock Grid.Column="3" Text="Environment" Style="{StaticResource Muted}"/>
                             <TextBlock Grid.Column="4" Text="Actions" HorizontalAlignment="Right" Style="{StaticResource Muted}"/>
                         </Grid>
+                        <TextBlock Text="No workflows match this environment and category." Margin="12,10"
+                                   Style="{StaticResource Muted}" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}"/>
                         <ListBox Style="{StaticResource WorkflowList}" ItemsSource="{Binding Workflows}"
-                                 SelectedItem="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding Ready}"
+                                 SelectedItem="{Binding PageSelection, Mode=TwoWay}" IsSynchronizedWithCurrentItem="False" IsEnabled="{Binding Ready}"
                                  AutomationProperties.Name="Workflows">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -61,13 +102,13 @@
                                             <Path Style="{StaticResource FolderIcon}" StrokeThickness="1.6" StrokeLineJoin="Round"
                                                   Data="M1,3 L8,3 10,5 19,5 19,16 1,16 Z M1,8 L19,8"/>
                                         </Button>
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                         <TextBlock Grid.Column="2" Text="{Binding Description}" Foreground="{DynamicResource DescriptionBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                                         <Border Grid.Column="3" Style="{StaticResource Environment}" HorizontalAlignment="Left">
                                             <TextBlock Text="{Binding EnvironmentName}" FontSize="12" FontWeight="SemiBold"/>
                                         </Border>
                                         <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right">
-                                            <Button Click="Backup" Content="Run" Width="66" Background="{DynamicResource PrimaryBrush}" BorderBrush="{DynamicResource PrimaryBrush}" Foreground="{DynamicResource OnPrimaryBrush}"/>
+                                            <Button Click="Backup" Content="{Binding ButtonLabel}" Width="82" Background="{DynamicResource PrimaryBrush}" BorderBrush="{DynamicResource PrimaryBrush}" Foreground="{DynamicResource OnPrimaryBrush}"/>
                                             <Button Click="Validate" Content="Validate" Margin="8,0,0,0"
                                                     Visibility="{Binding CanValidate, Converter={StaticResource Visible}}"/>
                                         </StackPanel>
@@ -75,9 +116,54 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+                        <DockPanel Margin="12,10,12,0" Visibility="{Binding ShowPages, Converter={StaticResource Visible}}">
+                            <Button DockPanel.Dock="Left" Content="Previous" Tag="{Binding PreviousPage}"
+                                    Click="NavigatePage" IsEnabled="{Binding HasPrevious}" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" Content="Next" Tag="{Binding NextPage}"
+                                    Click="NavigatePage" IsEnabled="{Binding HasNext}" VerticalAlignment="Center"/>
+                            <ItemsControl ItemsSource="{Binding Pages}" HorizontalAlignment="Center" Margin="8,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding Number}" Tag="{Binding Number}" Click="NavigatePage"
+                                                AutomationProperties.Name="{Binding Number, StringFormat='Workflow page {0}'}"
+                                                MinWidth="34" Padding="9,6" Margin="2">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}"/>
+                                                            <Setter Property="AutomationProperties.ItemStatus" Value="Current page"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                        <StackPanel Visibility="{Binding ShowRestore, Converter={StaticResource Visible}}"
+                                    IsEnabled="{Binding Ready}" Margin="12,8">
+                            <TextBlock Text="Select a saved backup. Verification restores only in isolated memory and never connects to production."
+                                       TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Verify restore" Click="VerifyRestore"
+                                        IsEnabled="{Binding CanRestore}" Margin="8,0,0,0"/>
+                                <ComboBox ItemsSource="{Binding History}" SelectedItem="{Binding Candidate, Mode=TwoWay}"
+                                          DisplayMemberPath="Summary" ToolTip="{Binding Candidate.Filename}"
+                                          AutomationProperties.Name="Backup to restore"/>
+                            </DockPanel>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0" Visibility="{Binding ShowDetails, Converter={StaticResource Visible}}">
                     <StackPanel>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Cancel" Click="Cancel" Padding="12,4"
@@ -111,7 +197,7 @@
                         </TextBlock>
                     </StackPanel>
                 </Border>
-                <Grid Margin="0,14,0,0">
+                <Grid Margin="0,14,0,0" Visibility="{Binding ShowDetails, Converter={StaticResource Visible}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.85*"/>
                         <ColumnDefinition Width="14"/>
@@ -194,7 +280,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Text="Execution history" FontWeight="SemiBold" Margin="0,14,0,6"/>
-                            <DockPanel IsEnabled="{Binding Ready}">
+                            <DockPanel IsEnabled="{Binding CanReview}">
                                 <Button DockPanel.Dock="Right" Content="View" Click="Review" Margin="6,0,0,0"
                                         IsEnabled="{Binding HasItems, ElementName=SavedRuns}"/>
                                 <ComboBox x:Name="SavedRuns" ItemsSource="{Binding Runs}" DisplayMemberPath="Title"
@@ -205,7 +291,8 @@
                         </StackPanel>
                     </Border>
                 </Grid>
-                <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="14,10,14,14">
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="14,10,14,14"
+                        Visibility="{Binding ShowDetails, Converter={StaticResource Visible}}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock DockPanel.Dock="Right" Text="Local time · Newest first" Style="{StaticResource Muted}"/>

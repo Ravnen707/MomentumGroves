@@ -14,7 +14,7 @@ internal sealed class Journal(string id)
     /// <summary>
     /// Records Windows launch failures only when the controller never created a journal.
     /// </summary>
-    internal void RecordLaunchFailure(string profile, DateTimeOffset start, int code, string message)
+    internal void RecordLaunchFailure(string profile, DateTimeOffset start, int code, string message, bool restore)
     {
         Directory.CreateDirectory(Layout.Logs);
         string path = Path.Combine(Layout.Logs, id + ".batch.jsonl");
@@ -25,6 +25,11 @@ internal sealed class Journal(string id)
         var end = DateTimeOffset.UtcNow;
         var entry = new Entry(id, profile, "controller", "Failed", code, message, start, end, (end - start).TotalSeconds);
         using var output = new StreamWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read));
+        if (restore)
+        {
+            var launch = new Entry(id, profile, "controller", "Running", null, "restore", start);
+            output.WriteLine(JsonSerializer.Serialize(launch, Options));
+        }
         output.WriteLine(JsonSerializer.Serialize(entry, Options));
     }
 
@@ -58,8 +63,9 @@ internal sealed class Journal(string id)
     /// Lists saved runs newest first and distinguishes missing completion records.
     /// </summary>
     /// <param name="profile">The workflow profile to include.</param>
+    /// <param name="restore">Whether to include only isolated verification runs.</param>
     /// <returns>Readable run summaries for this profile in reverse modification order.</returns>
-    internal static SavedRun[] List(string profile)
+    internal static SavedRun[] List(string profile, bool restore)
     {
         if (!Directory.Exists(Layout.Logs))
         {
@@ -77,7 +83,7 @@ internal sealed class Journal(string id)
             try
             {
                 var events = new Journal(key).Read();
-                if (events.Length == 0 || events[0].Profile != profile)
+                if (events.Length == 0 || events[0].Profile != profile || (events[0].Detail == "restore") != restore)
                 {
                     continue;
                 }
@@ -102,8 +108,13 @@ internal sealed class Journal(string id)
     {
         string state = events.LastOrDefault(e => e.Job == "controller" && e.Ended != null)?.DisplayState
             ?? "Active or interrupted";
+        if (state == "Successful" && !Workflow.Succeeded(events))
+        {
+            state = "Failed";
+        }
         string action = events[0].Detail switch
         {
+            "restore" => "Verify restore",
             "check" => "Validate",
             "backup" => "Run",
             _ => events.Any(e => e.Job == "history") ? "Validate" : "Run"

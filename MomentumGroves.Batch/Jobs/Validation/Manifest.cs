@@ -123,7 +123,7 @@ internal sealed record Manifest(string Id, string Hash, string Schema, Dictionar
     /// <summary>
     /// Verifies the independently recorded source counts, expected schema and SQLite invariants.
     /// </summary>
-    internal static Manifest Verify(string path, string record)
+    internal static Manifest Verify(string path, string record, Action<string>? checking = null)
     {
         if ((File.GetAttributes(path) | File.GetAttributes(record)).HasFlag(FileAttributes.ReparsePoint) ||
             File.Exists(path + "-wal") || File.Exists(path + "-journal") || File.Exists(path + "-shm"))
@@ -134,17 +134,29 @@ internal sealed record Manifest(string Id, string Hash, string Schema, Dictionar
         var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(record)) ?? throw new InvalidDataException();
         manifest.Check(input);
         using var db = Snapshot.Open(path, SqliteOpenMode.ReadOnly);
-        if (manifest.Schema != Expected() || Fingerprint(db) != manifest.Schema ||
-            manifest.Counts.Count != SupabaseBackupRepository.Tables.Count)
+        manifest.VerifyDatabase(db, checking);
+        return manifest;
+    }
+
+    /// <summary>
+    /// Checks either the original or the independently restored database against publication metadata.
+    /// </summary>
+    internal void VerifyDatabase(SqliteConnection db, Action<string>? checking = null)
+    {
+        checking?.Invoke("Check schema compatibility and table definitions.");
+        if (Schema != Expected() || Fingerprint(db) != Schema ||
+            Counts.Count != SupabaseBackupRepository.Tables.Count)
         {
             throw new InvalidDataException();
         }
         using var command = db.CreateCommand();
+        checking?.Invoke("Check SQLite integrity and constraints.");
         command.CommandText = "PRAGMA integrity_check";
         if (!Equals(command.ExecuteScalar(), "ok"))
         {
             throw new InvalidDataException();
         }
+        checking?.Invoke("Check foreign key relationships.");
         command.CommandText = "PRAGMA foreign_key_check";
         if (command.ExecuteScalar() != null)
         {
@@ -152,12 +164,12 @@ internal sealed record Manifest(string Id, string Hash, string Schema, Dictionar
         }
         foreach (string table in SupabaseBackupRepository.Tables)
         {
+            checking?.Invoke($"Check published count for {table}.");
             command.CommandText = $"SELECT COUNT(*) FROM [{table}]";
-            if (!manifest.Counts.TryGetValue(table, out long count) || !Equals(command.ExecuteScalar(), count))
+            if (!Counts.TryGetValue(table, out long count) || !Equals(command.ExecuteScalar(), count))
             {
                 throw new InvalidDataException();
             }
         }
-        return manifest;
     }
 }

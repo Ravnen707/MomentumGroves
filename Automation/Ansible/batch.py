@@ -29,7 +29,10 @@ def record(run, mode, job, start, state, code=None, detail=""):
 
 
 def command(job, run, mode):
-    return [os.environ["MG_HOST"], os.environ["MG_DLL"], job, run, mode, os.environ["MG_ROOT"]]
+    args = [os.environ["MG_HOST"], os.environ["MG_DLL"], job, run, mode, os.environ["MG_ROOT"]]
+    if job in ("select", "restore"):
+        args.append(os.environ["MG_SELECTION"])
+    return args
 
 
 def orchestrate(run, mode, action):
@@ -54,12 +57,18 @@ def orchestrate(run, mode, action):
             return 76, "Cancelled. Check the last completed job."
         if play.returncode:
             return play.returncode, "Check failed jobs, local inventory and Ansible configuration."
+        # A zero exit can also mean the inventory matched no hosts.
+        with (LOGS / (run + ".batch.jsonl")).open(encoding="utf8") as journal:
+            final = json.loads(journal.readlines()[-1])
+        if (final.get("job"), final.get("state"), final.get("code")) != ("report", "Successful", 0):
+            return 70, "Missing successful Ansible report. Check inventory and execution history."
         return 0, "Completed"
 
 
 def reserve(run, mode, action):
     # The Windows process owns the filesystem reservation across every Ansible invocation.
-    with subprocess.Popen(command("lease", run, mode), cwd=ROOT, stdin=subprocess.PIPE,
+    lease = "restore-lease" if action == "restore" else "lease"
+    with subprocess.Popen(command(lease, run, mode), cwd=ROOT, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as owner:
         try:
             with selectors.DefaultSelector() as selector:
@@ -80,10 +89,11 @@ def reserve(run, mode, action):
                 owner.kill()
 
 
-def launch(run, mode, action, windows_host, windows_dll):
-    if action not in ("backup", "check"):
+def launch(run, mode, action, windows_host, windows_dll, selection=""):
+    if action not in ("backup", "check", "restore"):
         return 10
     os.chdir(HERE)
+    os.environ["MG_SELECTION"] = selection
     LOGS.mkdir(exist_ok=True)
     (LOGS / (run + ".batch.jsonl")).touch(exist_ok=False)
     start = now()
@@ -99,6 +109,8 @@ def launch(run, mode, action, windows_host, windows_dll):
         code, detail = reserve(run, mode, action)
     except (OSError, subprocess.SubprocessError):
         code, detail = 71, "Check ansible-playbook, wslpath and Windows .NET access."
+    except (ValueError, IndexError, AttributeError):
+        code, detail = 70, "Invalid execution report. Check the Ansible journal."
     record(run, mode, "controller", start, "Failed" if code else "Successful", code, detail)
     return code
 
@@ -110,7 +122,9 @@ def stage(run, mode, name, decision):
         return 0
     record(run, mode, name, start, "Running")
     if name == "report":
-        record(run, mode, name, start, "Successful", 0, "Workflow " + decision)
+        successful = decision == "successful"
+        record(run, mode, name, start, "Successful" if successful else "Failed",
+               0 if successful else 1, "Workflow " + decision)
         return 0
     code, detail = 70, "Check Windows .NET, Batch output and WSL interop."
     try:
@@ -118,7 +132,8 @@ def stage(run, mode, name, decision):
         if result.returncode == 76 and not result.stdout:
             raise subprocess.TimeoutExpired(name, 1800)
         data = json.loads(result.stdout.decode("utf-8-sig"))
-        if result.returncode == data["code"] and isinstance(data["detail"], str):
+        if (type(data["code"]) is int and result.returncode == data["code"] and
+                data["job"] == name and isinstance(data["detail"], str) and data["detail"].strip()):
             code, detail = result.returncode, data["detail"]
     except subprocess.TimeoutExpired:
         (LOGS / (run + ".cancel")).touch()

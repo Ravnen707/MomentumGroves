@@ -12,9 +12,10 @@ internal static class Orchestrator
     /// <param name="id">The controller run identifier.</param>
     /// <param name="profile">The selected backup profile.</param>
     /// <param name="check">Whether to validate existing backups.</param>
+    /// <param name="backup">A registered filename for isolated verification.</param>
     /// <param name="token">Cancels launch or requests cooperative shutdown after launch.</param>
     /// <returns>The controller exit code or 76 after cooperative cancellation.</returns>
-    internal static async Task<int> RunAsync(string id, string profile, bool check, CancellationToken token)
+    internal static async Task<int> RunAsync(string id, string profile, bool check, string? backup, CancellationToken token)
     {
         var (host, dll, distribution) = Layout.Resolve();
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wsl.exe"))
@@ -25,9 +26,13 @@ internal static class Orchestrator
             ArgumentList =
             {
                 "-d", distribution, "--cd", Layout.Automation, "--exec", "/usr/bin/python3", "batch.py",
-                "launch", id, profile, check ? "check" : "backup", host, dll
+                "launch", id, profile, backup != null ? "restore" : check ? "check" : "backup", host, dll
             }
         };
+        if (backup != null)
+        {
+            info.ArgumentList.Add(backup);
+        }
         token.ThrowIfCancellationRequested();
         using var process = Process.Start(info)!;
         var finished = DrainControllerAsync(process);

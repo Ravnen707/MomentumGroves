@@ -15,7 +15,10 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     private TimeSpan? archivedDuration;
     private CancellationTokenSource? active;
     private int revision;
-    private Workflow selected = Workflow.Catalog.Single(item => item.Profile == "practice");
+    private BackupItem? candidate;
+    private bool practiceFilter;
+    private const int PageSize = 10;
+    private Workflow[] filtered = [];
     private string category = "All categories";
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -24,9 +27,24 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     public string Status { get; private set; } = "Ready";
     public string Duration => $"{archivedDuration ?? elapsed.Elapsed:hh\\:mm\\:ss}";
     public BackupItem[] History { get; private set; } = [];
+
+    public bool CanRestore => Ready && ShowRestore && Candidate != null && History.Contains(Candidate);
+    public BackupItem? Candidate
+    {
+        get => candidate;
+        set
+        {
+            if (Ready && candidate != value)
+            {
+                candidate = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanRestore)));
+            }
+        }
+    }
+
     public SavedRun[] Runs { get; private set; } = [];
     public string Outcome { get; private set; } = "Pending";
-    public string HistoryCaption => Selected.Profile == "fault"
+    public string HistoryCaption => Selected?.Profile == "fault"
         ? "Shared practice backups · Local time" : "Local time · Newest first";
     public string ActionName { get; private set; } = "Run";
     public string Notice { get; private set; } = "";
@@ -36,8 +54,72 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     public double Progress => 100.0 * Jobs.Count(j => j.DisplayState is "Successful" or "Failed" or "Skipped" or "Cancelled") /
                               Math.Max(1, Jobs.Length);
     public string[] Categories { get; } = ["All categories", .. Workflow.Catalog.Select(w => w.Category).Distinct()];
-    public Workflow[] Workflows { get; private set; } = Workflow.Catalog;
-    private string Profile => Selected.Profile;
+    public Workflow[] Workflows { get; private set; } = [];
+    public WorkflowPage[] Pages { get; private set; } = [];
+    public int CurrentPage { get; private set; } = 1;
+    public int PreviousPage => CurrentPage - 1;
+    public int NextPage => CurrentPage + 1;
+    public bool HasPrevious => CurrentPage > 1;
+    public bool HasNext => CurrentPage < Pages.Length;
+    public bool ShowPages => Pages.Length > 1;
+    public bool ShowRestore => PageSelection?.IsRestore == true;
+
+    public bool IsEmpty => Workflows.Length == 0;
+    public bool ShowDetails => PageSelection != null || Busy || Outcome != "Pending";
+    public bool CanReview => Ready && PageSelection != null;
+
+    public bool Operational
+    {
+        get => !practiceFilter;
+        set
+        {
+            if (value)
+            {
+                SelectEnvironment(false);
+            }
+        }
+    }
+
+    public bool Practice
+    {
+        get => practiceFilter;
+        set
+        {
+            if (value)
+            {
+                SelectEnvironment(true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Responds only to the newly checked button, ignoring the other button's uncheck event.
+    /// </summary>
+    private void SelectEnvironment(bool practice)
+    {
+        if (practiceFilter != practice)
+        {
+            practiceFilter = practice;
+            ApplyFilters();
+        }
+    }
+
+    // Clearing the ListBox during a page change must not reset the monitored workflow.
+    public Workflow? PageSelection
+    {
+        get => Selected != null && Workflows.Contains(Selected) ? Selected : null;
+        set
+        {
+            if (Ready && value != null && Selected != value && Workflows.Contains(value))
+            {
+                Selected = value;
+                Prepare(value);
+            }
+        }
+    }
+
+    public Workflow? Selected { get; private set; }
+    private string Profile => Selected?.Profile ?? throw new InvalidOperationException();
 
     public string Category
     {
@@ -49,51 +131,71 @@ internal sealed class DashboardModel : INotifyPropertyChanged
                 return;
             }
             category = value;
-            Workflows = value == Categories[0] ? Workflow.Catalog : Workflow.Catalog.Where(w => w.Category == value).ToArray();
-            if (!Workflows.Contains(Selected))
-            {
-                Selected = Workflows[0];
-            }
-            Notify();
+            ApplyFilters();
         }
     }
 
-    public Workflow Selected
+    /// <summary>
+    /// Filters the ordered catalog without changing the execution being monitored.
+    /// </summary>
+    private void ApplyFilters()
     {
-        get => selected;
-        set
+        filtered = Workflow.Catalog.Where(workflow => workflow.IsPractice == Practice &&
+            (Category == Categories[0] || workflow.Category == Category)).ToArray();
+        SetPage(1);
+        Notify();
+    }
+
+    /// <summary>
+    /// Changes only the visible rows, leaving selection and execution history intact.
+    /// </summary>
+    internal void Navigate(int page)
+    {
+        if (page < 1 || page > Pages.Length || page == CurrentPage)
         {
-            if (Ready && value != null && selected != value && Workflows.Contains(value))
-            {
-                selected = value;
-                Prepare();
-            }
+            return;
         }
+        SetPage(page);
+        Notify();
+    }
+
+    /// <summary>
+    /// Slices the ordered category using one-based page numbers.
+    /// </summary>
+    private void SetPage(int page)
+    {
+        CurrentPage = page;
+        Workflows = filtered.Skip((page - 1) * PageSize).Take(PageSize).ToArray();
+        int count = (filtered.Length + PageSize - 1) / PageSize;
+        Pages = Enumerable.Range(1, count).Select(number => new WorkflowPage(number, number == page)).ToArray();
+        // Update the items before the dashboard refresh reapplies the visible selection.
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Workflows)));
     }
 
     /// <summary>
     /// Shows the intended stages immediately while loading only this workflow's previous logs.
     /// </summary>
-    private void Prepare()
+    private void Prepare(Workflow workflow)
     {
         archivedDuration = null;
         elapsed.Reset();
         events.Clear();
-        Jobs = Selected.Stages.Select(job => new Entry("", Profile, job, "Pending")).ToArray();
+        Jobs = workflow.Stages.Select(job => new Entry("", Profile, job, "Pending")).ToArray();
         Status = "Ready";
         Outcome = "Pending";
-        ActionName = "Run";
+        ActionName = workflow.IsRestore ? "Verify restore" : "Run";
         LogTitle = "Execution log";
         Log = "No previous execution for this workflow.";
         _ = RefreshAsync(true);
     }
 
     /// <summary>
-    /// Loads the isolated practice profile without blocking window creation.
+    /// Starts on the first operational page without invoking a job.
     /// </summary>
     internal DashboardModel()
     {
-        Prepare();
+        ApplyFilters();
+        PageSelection = Workflows.FirstOrDefault();
     }
 
     /// <summary>
@@ -123,7 +225,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         }
         catch (Exception)
         {
-            Status = "Journal unavailable. Check access to the Ansible practice folder.";
+            Status = "Journal unavailable. Check access to the journal folder.";
         }
         Notify();
     }
@@ -144,7 +246,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <returns>Completion of the run and its history refresh.</returns>
     internal async Task RunAsync(bool check)
     {
-        if (!Ready || (check && !Selected.CanValidate))
+        if (!Ready || PageSelection is not { } workflow || (workflow.IsRestore && !CanRestore) || (check && !workflow.CanValidate))
         {
             return;
         }
@@ -158,8 +260,8 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         int exitCode = 70;
         var journal = new Journal(id);
         events.Clear();
-        string[] plan = check ? Workflow.ValidationStages : Selected.Stages;
-        ActionName = check ? "Validate" : "Run";
+        string[] plan = check ? Workflow.ValidationStages : workflow.Stages;
+        ActionName = workflow.IsRestore ? "Verify restore" : check ? "Validate" : "Run";
         LogTitle = "Execution log";
         Outcome = "Running";
         Notice = "";
@@ -178,7 +280,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         {
             Outcome = lifetime.IsCancellationRequested ? "Cancelled" : "Failed";
             Status = lifetime.IsCancellationRequested ? "Interrupted. Verify history before retrying."
-                : "Launch failed. Check MG_WORKSPACE, .NET 10, Batch output and WSL distribution.";
+                : "Launch failed. Check the Rider build, .NET 10, batch.local.json and WSL distribution.";
         }
         finally
         {
@@ -209,7 +311,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         Log = $"{id}\n{message}";
         try
         {
-            await Task.Run(() => journal.RecordLaunchFailure(profile, started, code, message), CancellationToken.None);
+            await Task.Run(() => journal.RecordLaunchFailure(profile, started, code, message, Selected?.IsRestore == true), CancellationToken.None);
         }
         catch (Exception)
         {
@@ -229,7 +331,8 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <returns>The controller exit code.</returns>
     private async Task<int> MonitorAsync(Journal journal, string id, string profile, string[] plan, bool check, CancellationToken token)
     {
-        var running = Task.Run(() => Orchestrator.RunAsync(id, profile, check, token), token);
+        string? backup = Selected?.IsRestore == true ? Candidate!.Filename : null;
+        var running = Task.Run(() => Orchestrator.RunAsync(id, profile, check, backup, token), token);
         try
         {
             while (!running.IsCompleted && !token.IsCancellationRequested)
@@ -252,14 +355,15 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     {
         var failure = Jobs.FirstOrDefault(e => e.State == "Failed");
         Outcome = code == 76 || failure?.Code == 76 ? "Cancelled"
-            : code == 0 && Jobs.Length > 0 && Jobs.All(j => j.State == "Successful") ? "Successful" : "Failed";
+            : code == 0 && Workflow.Succeeded(events) && Jobs.All(j => j.State == "Successful") ? "Successful" : "Failed";
         Status = Outcome switch
         {
+            "Successful" when ActionName == "Verify restore" => "Isolated restore verified and closed.",
             "Successful" => ActionName == "Validate" ? "Saved backups passed validation." : "Backup completed.",
             "Cancelled" => "Cancelled or timed out. Check backup history before retrying.",
             _ when failure != null => $"{failure.Label} · {failure.Message}",
             _ when code == 75 => "Category busy. Wait for the active run or check folder permissions.",
-            _ when events.Count == 0 => $"No journal (exit {code}). Check WSL and Python.",
+            _ when events.Count == 0 => $"No journal (exit {code}). Check WSL, Python 3 and Distribution in batch.local.json.",
             _ => events.LastOrDefault(e => e.Job == "controller" && e.State == "Failed")?.Message
                 ?? $"Incomplete result (exit {code}). Check the execution log."
         };
@@ -300,7 +404,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <returns>The journal read and dashboard update task.</returns>
     internal async Task ReviewAsync(SavedRun saved)
     {
-        if (!Ready)
+        if (!CanReview)
         {
             return;
         }
@@ -319,7 +423,8 @@ internal sealed class DashboardModel : INotifyPropertyChanged
             }
             events.Clear();
             events.AddRange(entries);
-            ActionName = entries[0].Detail == "check" || entries.Any(e => e.Job == "history") ? "Validate" : "Run";
+            ActionName = entries[0].Detail == "restore" ? "Verify restore" :
+                entries[0].Detail == "check" || entries.Any(e => e.Job == "history") ? "Validate" : "Run";
             LogTitle = "Archived execution";
             Jobs = entries.Where(e => e.Job != "controller").GroupBy(e => e.Job).Select(g => g.Last()).ToArray();
             ShowLog(saved.Id);
@@ -354,7 +459,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <returns>The folder launch task.</returns>
     internal async Task OpenAsync(Workflow workflow)
     {
-        if (!Ready || !workflow.HasFolder)
+        if (!Ready || !workflow.HasFolder || !Workflows.Contains(workflow))
         {
             return;
         }
@@ -384,9 +489,15 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     private async Task RefreshAsync(bool preview = false)
     {
         int version = ++revision;
+        if (Selected == null)
+        {
+            return;
+        }
         bool practice = !Selected.IsLive;
+        bool restore = Selected.IsRestore;
         string profile = Profile;
         Notice = "";
+        Candidate = null;
         History = [];
         Runs = [];
         Notify();
@@ -394,7 +505,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         try
         {
             // History must refresh even after cancellation. Revision checks discard obsolete results.
-            runs = await Task.Run(() => Journal.List(profile), CancellationToken.None);
+            runs = await Task.Run(() => Journal.List(profile, restore), CancellationToken.None);
             if (version != revision)
             {
                 return;

@@ -23,6 +23,17 @@ public partial class Dashboard : Window
     }
 
     /// <summary>
+    /// Passes the requested workflow page to the dashboard model.
+    /// </summary>
+    private void NavigatePage(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { Tag: int page })
+        {
+            model.Navigate(page);
+        }
+    }
+
+    /// <summary>
     /// Switches application resources without changing selection or execution state.
     /// </summary>
     private void ToggleTheme(object sender, RoutedEventArgs e)
@@ -50,8 +61,8 @@ public partial class Dashboard : Window
     private async void Backup(object sender, RoutedEventArgs args)
     {
         var workflow = (Workflow)((Button)sender).DataContext;
-        model.Selected = workflow;
-        if (model.Selected != workflow || !model.Ready)
+        model.PageSelection = workflow;
+        if (workflow.IsRestore || model.PageSelection != workflow || !model.Ready)
         {
             return;
         }
@@ -64,13 +75,26 @@ public partial class Dashboard : Window
     }
 
     /// <summary>
+    /// Confirms use of a saved live snapshot without requesting database credentials.
+    /// </summary>
+    private async void VerifyRestore(object sender, RoutedEventArgs args)
+    {
+        if (model.CanRestore && model.PageSelection is { } selected && (!selected.IsLive || new Confirmation(this, "Confirm restore verification",
+                "Verify this saved backup in isolated memory? Production is never contacted.",
+                "Verify restore").ShowDialog() == true))
+        {
+            await model.RunAsync(false);
+        }
+    }
+
+    /// <summary>
     /// Requests read-only checks through the orchestration service.
     /// </summary>
     private async void Validate(object sender, RoutedEventArgs args)
     {
         var workflow = (Workflow)((Button)sender).DataContext;
-        model.Selected = workflow;
-        if (model.Selected == workflow && workflow.CanValidate)
+        model.PageSelection = workflow;
+        if (model.PageSelection == workflow && workflow.CanValidate)
         {
             await model.RunAsync(true);
         }
