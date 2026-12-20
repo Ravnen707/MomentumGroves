@@ -6,16 +6,42 @@ using MomentumGroves.BatchManager.Models;
 
 namespace MomentumGroves.BatchManager.Services;
 
-internal sealed class Journal(string id)
+internal sealed class Journal(string id, bool transient = false)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
     private long offset;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Entry> pending = new();
+    internal bool Transient => transient;
+
+    /// <summary>
+    /// Accepts only structured validation events for this run from the controller pipe.
+    /// </summary>
+    internal async Task ReceiveAsync(StreamReader stream, string profile)
+    {
+        while (await stream.ReadLineAsync() is { } line)
+        {
+            if (!line.StartsWith("MG_EVENT ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var entry = JsonSerializer.Deserialize<Entry>(line[9..], Options);
+            if (entry == null || entry.Run != id || entry.Profile != profile)
+            {
+                throw new InvalidDataException();
+            }
+            pending.Enqueue(entry);
+        }
+    }
 
     /// <summary>
     /// Records Windows launch failures only when the controller never created a journal.
     /// </summary>
     internal void RecordLaunchFailure(string profile, DateTimeOffset start, int code, string message, bool restore)
     {
+        if (Transient)
+        {
+            return;
+        }
         Directory.CreateDirectory(Layout.Logs);
         string path = Path.Combine(Layout.Logs, id + ".batch.jsonl");
         if (File.Exists(path))
@@ -38,6 +64,15 @@ internal sealed class Journal(string id)
     /// </summary>
     internal Entry[] Read()
     {
+        if (Transient)
+        {
+            var entries = new List<Entry>();
+            while (pending.TryDequeue(out var entry))
+            {
+                entries.Add(entry);
+            }
+            return entries.ToArray();
+        }
         if (!Guid.TryParseExact(id, "N", out _))
         {
             throw new InvalidDataException();
@@ -115,9 +150,9 @@ internal sealed class Journal(string id)
         string action = events[0].Detail switch
         {
             "restore" => "Verify restore",
-            "check" => "Validate",
+            "check" => "Check integrity",
             "backup" => "Run",
-            _ => events.Any(e => e.Job == "history") ? "Validate" : "Run"
+            _ => events.Any(e => e.Job == "history") ? "Check integrity" : "Run"
         };
         return new SavedRun(key, $"{events[0].Started?.ToLocalTime():g}   {action}   {state}   {key[..8]}");
     }

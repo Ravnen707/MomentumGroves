@@ -2,7 +2,9 @@
 import json
 import os
 from pathlib import Path
+import select
 import selectors
+import tempfile
 import signal
 import subprocess
 import sys
@@ -13,6 +15,7 @@ from datetime import datetime, timezone
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LOGS = HERE / "practice"
+PROBES = ("probe", "probe-restore")
 
 
 def now():
@@ -30,18 +33,36 @@ def record(run, mode, job, start, state, code=None, detail=""):
 
 def command(job, run, mode):
     args = [os.environ["MG_HOST"], os.environ["MG_DLL"], job, run, mode, os.environ["MG_ROOT"]]
-    if job in ("select", "restore"):
-        args.append(os.environ["MG_SELECTION"])
+    if job in ("select", "restore", "probe-input"):
+        args.append(os.environ["MG_SELECTION"] or "-")
     return args
 
 
-def orchestrate(run, mode, action):
+def forward_events(run, offset):
+    """Relay complete validation events while Ansible is still checking prerequisites."""
+    with (LOGS / (run + ".batch.jsonl")).open(encoding="utf8") as journal:
+        journal.seek(offset)
+        while True:
+            line = journal.readline()
+            if not line.endswith("\n"):
+                return offset
+            print("MG_EVENT " + line, end="", flush=True)
+            offset = journal.tell()
+
+
+def orchestrate(run, mode, action, relay=None):
     args = dict(execution=run, profile=mode, workflow=action)
     cancel = LOGS / (run + ".cancel")
-    deadline = time.monotonic() + 2400
+    probing = action in PROBES
+    deadline = time.monotonic() + (120 if probing else 2400)
     with subprocess.Popen(["ansible-playbook", "Playbooks/batch.yml", "-e", json.dumps(args)],
-                          start_new_session=True, stdin=subprocess.DEVNULL) as play:
+                          start_new_session=True, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL if probing else None) as play:
         while play.poll() is None:
+            if probing:
+                relay()
+                if select.select([sys.stdin], [], [], 0)[0] and b"cancel" in sys.stdin.buffer.readline():
+                    cancel.touch()
             if time.monotonic() >= deadline or cancel.exists():
                 cancel.touch()
                 try:
@@ -90,9 +111,15 @@ def reserve(run, mode, action):
 
 
 def launch(run, mode, action, windows_host, windows_dll, selection=""):
-    if action not in ("backup", "check", "restore"):
+    if action not in ("backup", "check", "restore", *PROBES):
         return 10
     os.chdir(HERE)
+    offset = 0
+
+    def relay():
+        nonlocal offset
+        offset = forward_events(run, offset)
+
     os.environ["MG_SELECTION"] = selection
     LOGS.mkdir(exist_ok=True)
     (LOGS / (run + ".batch.jsonl")).touch(exist_ok=False)
@@ -106,17 +133,24 @@ def launch(run, mode, action, windows_host, windows_dll, selection=""):
         os.environ["MG_DLL"] = windows_dll
         os.environ["MG_ROOT"] = subprocess.check_output(
             ["wslpath", "-w", str(ROOT)], text=True, timeout=10).strip()
-        code, detail = reserve(run, mode, action)
+        if action in PROBES:
+            code, detail = orchestrate(run, mode, action, relay)
+        else:
+            code, detail = reserve(run, mode, action)
     except (OSError, subprocess.SubprocessError):
         code, detail = 71, "Check ansible-playbook, wslpath and Windows .NET access."
     except (ValueError, IndexError, AttributeError):
         code, detail = 70, "Invalid execution report. Check the Ansible journal."
     record(run, mode, "controller", start, "Failed" if code else "Successful", code, detail)
+    if action in PROBES:
+        relay()
     return code
 
 
 def stage(run, mode, name, decision):
     start = now()
+    if "MG_PROBE_DIR" in os.environ and name not in ("probe-paths", "probe-source", "probe-input", "report"):
+        return 10
     if decision == "skip":
         record(run, mode, name, start, "Skipped", detail="Prerequisite failed")
         return 0
@@ -128,9 +162,10 @@ def stage(run, mode, name, decision):
         return 0
     code, detail = 70, "Check Windows .NET, Batch output and WSL interop."
     try:
-        result = subprocess.run(command(name, run, mode), cwd=ROOT, capture_output=True, timeout=1800)
+        limit = 60 if name.startswith("probe-") else 1800
+        result = subprocess.run(command(name, run, mode), cwd=ROOT, capture_output=True, timeout=limit)
         if result.returncode == 76 and not result.stdout:
-            raise subprocess.TimeoutExpired(name, 1800)
+            raise subprocess.TimeoutExpired(name, limit)
         data = json.loads(result.stdout.decode("utf-8-sig"))
         if (type(data["code"]) is int and result.returncode == data["code"] and
                 data["job"] == name and isinstance(data["detail"], str) and data["detail"].strip()):
@@ -149,4 +184,22 @@ if __name__ == "__main__":
     operation, execution, profile, *options = sys.argv[1:]
     if uuid.UUID(hex=execution).hex != execution or profile not in ("practice", "fault", "live"):
         sys.exit(10)
-    sys.exit({"launch": launch, "stage": stage}[operation](execution, profile, *options))
+    if operation == "launch":
+        os.environ.pop("MG_PROBE_DIR", None)
+        if options[0] in PROBES:
+            # Keep validation events and cancellation markers in WSL memory only.
+            with tempfile.TemporaryDirectory(dir="/dev/shm") as directory:
+                LOGS = Path(directory)
+                os.environ["MG_PROBE_DIR"] = directory
+                os.environ["ANSIBLE_LOCAL_TEMP"] = str(LOGS / "local")
+                os.environ["ANSIBLE_REMOTE_TEMP"] = str(LOGS / "remote")
+                os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+                sys.exit(launch(execution, profile, *options))
+        sys.exit(launch(execution, profile, *options))
+    if operation == "stage":
+        if "MG_PROBE_DIR" in os.environ:
+            LOGS = Path(os.environ["MG_PROBE_DIR"])
+        elif options[0].startswith("probe-"):
+            sys.exit(10)
+        sys.exit(stage(execution, profile, *options))
+    sys.exit(10)

@@ -146,6 +146,53 @@ internal sealed class DirectoryGuard : IDisposable
     }
 
     /// <summary>
+    /// Checks effective directory access using OPEN_EXISTING only. For a first backup,
+    /// check the closest existing parent for permission to create the missing path.
+    /// </summary>
+    internal void CheckAccess(string path, bool requireExisting, bool writable, bool subdirectories = false)
+    {
+        const uint list = 1, addFile = 2, addDirectory = 4;
+        Pin(path, false);
+        string current = path;
+        while (!Directory.Exists(current))
+        {
+            string component = Path.GetFileName(current);
+            if (component.EndsWith('.') || component.EndsWith(' ') || component.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new InvalidDataException();
+            }
+            if (requireExisting)
+            {
+                throw new DirectoryNotFoundException();
+            }
+            try
+            {
+                _ = File.GetAttributes(current);
+                throw new InvalidDataException();
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                current = Path.GetDirectoryName(current) ?? throw new InvalidDataException();
+            }
+        }
+        uint access = current != path ? addDirectory : list;
+        if (writable && current == path)
+        {
+            access |= addFile;
+            if (subdirectories)
+            {
+                access |= addDirectory;
+            }
+        }
+        using var handle = CreateFile(current, access, FileShare.ReadWrite, IntPtr.Zero,
+            FileMode.Open, 0x02200000, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            throw new UnauthorizedAccessException();
+        }
+    }
+
+    /// <summary>
     /// Releases the pinned components after the final file operation.
     /// </summary>
     public void Dispose()

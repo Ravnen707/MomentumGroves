@@ -1,7 +1,10 @@
 ---
-backup_jobs: [preflight, connect, create, validate, publish]
-restore_jobs: [restore-connect, select, restore]
-check_jobs: [preflight, history]
+job_plans:
+  backup: [preflight, connect, create, validate, publish]
+  restore: [restore-connect, select, restore]
+  check: [preflight, history]
+  probe: [probe-paths, probe-source]
+  probe-restore: [probe-input]
 transport:
   - /usr/bin/python3
   - "{{ playbook_dir }}/../batch.py"

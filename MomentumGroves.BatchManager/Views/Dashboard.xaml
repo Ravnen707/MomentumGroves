@@ -109,8 +109,8 @@
                                         </Border>
                                         <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right">
                                             <Button Click="Backup" Content="{Binding ButtonLabel}" Width="82" Background="{DynamicResource PrimaryBrush}" BorderBrush="{DynamicResource PrimaryBrush}" Foreground="{DynamicResource OnPrimaryBrush}"/>
-                                            <Button Click="Validate" Content="Validate" Margin="8,0,0,0"
-                                                    Visibility="{Binding CanValidate, Converter={StaticResource Visible}}"/>
+                                            <Button Click="Validate" Content="Validate" Margin="8,0,0,0" Padding="9,6"
+                                                    ToolTip="Check prerequisites without running this job"/>
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>
@@ -151,7 +151,7 @@
                         </DockPanel>
                         <StackPanel Visibility="{Binding ShowRestore, Converter={StaticResource Visible}}"
                                     IsEnabled="{Binding Ready}" Margin="12,8">
-                            <TextBlock Text="Select a saved backup. Verification restores only in isolated memory and never connects to production."
+                            <TextBlock Text="Select a saved backup before validation or verification. Verification restores only in isolated memory and never connects to production."
                                        TextWrapping="Wrap" Margin="0,0,0,6"/>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Verify restore" Click="VerifyRestore"
@@ -247,7 +247,13 @@
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="Backup history" Style="{StaticResource Heading}"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Check integrity" Click="CheckIntegrity"
+                                        IsEnabled="{Binding Ready}" Padding="8,4"
+                                        Visibility="{Binding PageSelection.CanCheckIntegrity, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+                                        ToolTip="Check saved snapshots and reconcile interrupted publications"/>
+                                <TextBlock Text="Backup history" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
+                            </DockPanel>
                             <TextBlock Text="{Binding HistoryCaption}" Style="{StaticResource Muted}" Margin="0,3,0,6"/>
                             <TextBlock Text="No registered backups" Foreground="{DynamicResource EmptyBrush}" Margin="0,8">
                                 <TextBlock.Style>

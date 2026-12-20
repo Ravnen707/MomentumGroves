@@ -11,9 +11,10 @@ internal static class Program
     /// </summary>
     private static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("lease" or "restore-lease" or "preflight" or "connect" or
+        if (args.Length == 0 || args[0] is not ("probe-paths" or "probe-source" or "probe-input" or
+                "lease" or "restore-lease" or "preflight" or "connect" or
                 "create" or "validate" or "publish" or "history" or "restore-connect" or "select" or "restore") ||
-            args.Length != (args[0] is "select" or "restore" ? 5 : 4) || !Guid.TryParseExact(args[1], "N", out _) ||
+            args.Length != (args[0] is "probe-input" or "select" or "restore" ? 5 : 4) || !Guid.TryParseExact(args[1], "N", out _) ||
             args[2] is not ("live" or "practice" or "fault") || !Path.IsPathFullyQualified(args[3]))
         {
             return Result("", 10, "Invalid job, profile, execution ID or workspace.");

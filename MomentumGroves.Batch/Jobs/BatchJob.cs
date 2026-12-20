@@ -37,6 +37,56 @@ internal sealed class BatchJob(string run, string profile, string checkout)
         string registry = Store.Registry(folder, practice);
         var retention = new Retention(folder, registry, run);
         using var guard = new DirectoryGuard();
+        // Probes never enter the lease, staging, recovery or publication paths.
+        if (name is "probe-paths" or "probe-source" or "probe-input")
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            bool restore = name == "probe-input";
+            Hint = "Check SQLite runtime availability.";
+            await Snapshot.ConnectAsync(practice: true, token: limit.Token);
+            if (name == "probe-source")
+            {
+                if (!practice)
+                {
+                    Code = 20;
+                    Hint = "Check live credentials, TLS and read access to all snapshot tables.";
+                    await Snapshot.ProbeSourceAsync(limit.Token);
+                }
+                Result = practice ? "Synthetic SQLite provider available." : "Source tables readable.";
+                return;
+            }
+
+            if (restore && (profile == "fault" || selection == null || !Store.ValidName(selection)))
+            {
+                Code = 42;
+                Hint = "Select a registered backup before validating restore prerequisites.";
+                throw new InvalidDataException();
+            }
+            Hint = "Check NTFS paths, registry and staging permissions.";
+            guard.CheckAccess(folder, restore, !restore);
+            guard.CheckAccess(registry, restore, !restore);
+            guard.CheckAccess(retention.Staging, restore, true, subdirectories: !restore);
+            if (File.Exists(Path.Combine(retention.Staging, "workflow.lock")) ||
+                File.Exists(Path.Combine(retention.Staging, "operation.lock")))
+            {
+                Code = 75;
+                throw new IOException();
+            }
+            if (restore)
+            {
+                Code = 42;
+                Hint = "Check access to the selected backup and its publication record.";
+                Manifest.ProbeInput(Path.Combine(folder, selection!), Path.Combine(registry, selection + ".published"));
+            }
+            else if (profile != "fault" && Directory.Exists(registry))
+            {
+                Hint = "Check access to registered backups required for retention.";
+                retention.ProbePublishedInputs(limit.Token);
+            }
+            Result = restore ? "Selected input and SQLite prerequisites available." : "Storage access checked.";
+            return;
+        }
+
         // A verification reservation cannot admit a live connection, recovery or publication.
         bool verification = name is "restore-lease" or "restore-connect" or "select" or "restore";
         string reservation = run + "/" + profile + (verification ? "/restore" : "");

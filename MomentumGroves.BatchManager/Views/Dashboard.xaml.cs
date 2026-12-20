@@ -70,7 +70,7 @@ public partial class Dashboard : Window
                 "Read live Supabase data and retain the two latest validated batch backups?",
                 "Run live backup").ShowDialog() == true)
         {
-            await model.RunAsync(false);
+            await model.RunAsync("backup");
         }
     }
 
@@ -83,7 +83,7 @@ public partial class Dashboard : Window
                 "Verify this saved backup in isolated memory? Production is never contacted.",
                 "Verify restore").ShowDialog() == true))
         {
-            await model.RunAsync(false);
+            await model.RunAsync("restore");
         }
     }
 
@@ -94,9 +94,29 @@ public partial class Dashboard : Window
     {
         var workflow = (Workflow)((Button)sender).DataContext;
         model.PageSelection = workflow;
-        if (model.PageSelection == workflow && workflow.CanValidate)
+        if (model.PageSelection != workflow || !model.Ready)
         {
-            await model.RunAsync(true);
+            return;
+        }
+        if (!workflow.IsLive || new Confirmation(this, "Confirm live prerequisite check",
+                workflow.IsRestore ? "Check access to the selected local backup without restoring it?"
+                    : "Check Supabase connectivity and read permissions without copying any data?",
+                "Validate").ShowDialog() == true)
+        {
+            await model.RunAsync(workflow.IsRestore ? "probe-restore" : "probe");
+        }
+    }
+
+    /// <summary>
+    /// Keeps the existing saved-backup check separate from job prerequisites.
+    /// </summary>
+    private async void CheckIntegrity(object sender, RoutedEventArgs args)
+    {
+        if (model.PageSelection is { CanCheckIntegrity: true } workflow &&
+            (!workflow.IsLive || new Confirmation(this, "Confirm integrity check",
+                "Reconcile interrupted publications and verify saved live backups?", "Check integrity").ShowDialog() == true))
+        {
+            await model.RunAsync("check");
         }
     }
 

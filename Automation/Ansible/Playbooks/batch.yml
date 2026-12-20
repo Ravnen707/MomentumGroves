@@ -14,9 +14,10 @@
           - not ansible_check_mode
           - execution is match('^[a-f0-9]{32}$')
           - profile in ['practice', 'fault', 'live']
-          - workflow in ['backup', 'check', 'restore']
-          - workflow != 'restore' or profile != 'fault'
+          - workflow in job_plans
+          - workflow not in ['restore', 'probe-restore'] or profile != 'fault'
           - workflow != 'restore' or lookup('env', 'MG_SELECTION') | length > 0
+          - workflow not in ['probe', 'probe-restore'] or lookup('env', 'MG_PROBE_DIR') | length > 0
           - lookup('env', 'MG_DLL') | length > 0
           - lookup('env', 'MG_ROOT') | length > 0
           - lookup('env', 'MG_HOST') | length > 0
@@ -26,7 +27,7 @@
         - name: Run each dependent job in order
           ansible.builtin.include_role:
             name: batch_job
-          loop: "{{ backup_jobs if workflow == 'backup' else restore_jobs if workflow == 'restore' else check_jobs }}"
+          loop: "{{ job_plans[workflow] }}"
           loop_control:
             loop_var: job
       rescue:

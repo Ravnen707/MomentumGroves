@@ -13,6 +13,10 @@ internal sealed record Entry(
 {
     public string Label => Job switch
     {
+        "probe-paths" => "Check configuration and folder access",
+        "probe-source" when Profile == "live" => "Check Supabase read permissions",
+        "probe-source" => "Check synthetic data provider",
+        "probe-input" => "Check SQLite and selected backup access",
         "preflight" => "Check backup location",
         "connect" when Profile != "live" => "Check practice storage",
         "connect" => "Verify Supabase access",

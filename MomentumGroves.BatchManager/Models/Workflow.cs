@@ -4,7 +4,7 @@ using System.IO;
 namespace MomentumGroves.BatchManager.Models;
 
 internal sealed record Workflow(string Category, string Name, string Description, string Profile,
-    bool HasFolder, bool CanValidate, string[] Stages)
+    bool HasFolder, bool CanCheckIntegrity, string[] Stages)
 {
     public bool IsRestore => Stages == RestoreStages;
     public string ButtonLabel => IsRestore ? "Select" : "Run";
@@ -14,7 +14,9 @@ internal sealed record Workflow(string Category, string Name, string Description
     public string EnvironmentName => IsPractice ? "Practice" : IsLive ? "Live" : Profile;
 
     private static readonly string[] BackupStages = ["preflight", "connect", "create", "validate", "publish", "report"];
-    internal static readonly string[] ValidationStages = ["preflight", "history", "report"];
+    internal static readonly string[] ProbeStages = ["probe-paths", "probe-source", "report"];
+    internal static readonly string[] RestoreProbeStages = ["probe-input", "report"];
+    internal static readonly string[] IntegrityStages = ["preflight", "history", "report"];
 
     /// <summary>
     /// Requires matching controller and stage results for both current and archived runs.
@@ -31,9 +33,11 @@ internal sealed record Workflow(string Category, string Name, string Description
         {
             "restore" when stages.FirstOrDefault()?.Job == "preflight" => ["preflight", "select", "restore", "report"],
             "restore" => RestoreStages,
-            "check" => ValidationStages,
+            "probe" => ProbeStages,
+            "probe-restore" => RestoreProbeStages,
+            "check" => IntegrityStages,
             "backup" => BackupStages,
-            _ => stages.Any(e => e.Job == "history") ? ValidationStages : BackupStages
+            _ => stages.Any(e => e.Job == "history") ? IntegrityStages : BackupStages
         };
         return stages.Select(e => e.Job).SequenceEqual(plan) &&
                stages.All(e => e is { State: "Successful", Code: 0, Ended: not null });

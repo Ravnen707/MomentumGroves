@@ -24,6 +24,26 @@ internal static class Snapshot
     }
 
     /// <summary>
+    /// Checks the same read permissions and row security setting as the snapshot transaction.
+    /// LIMIT 0 resolves every column without transferring application rows.
+    /// </summary>
+    internal static async Task ProbeSourceAsync(CancellationToken token)
+    {
+        await using var source = Source();
+        await source.OpenAsync(token);
+        await using var transaction = await source.BeginTransactionAsync(token);
+        await using var command = new NpgsqlCommand(
+            "SET TRANSACTION READ ONLY; SET LOCAL row_security = off", source, transaction);
+        await command.ExecuteNonQueryAsync(token);
+        foreach (string table in SupabaseBackupRepository.Tables)
+        {
+            command.CommandText = $"SELECT * FROM momentum_groves.{table} LIMIT 0";
+            await command.ExecuteNonQueryAsync(token);
+        }
+        await transaction.RollbackAsync(token);
+    }
+
+    /// <summary>
     /// Records counts from the read-only source or from a fixed synthetic fixture.
     /// </summary>
     internal static async Task CreateAsync(string path, string manifest, string profile, CancellationToken token)

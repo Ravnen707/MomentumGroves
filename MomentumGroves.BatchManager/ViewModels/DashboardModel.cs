@@ -242,11 +242,24 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <summary>
     /// Runs one controller at a time and drains its final events before restoring controls.
     /// </summary>
-    /// <param name="check">Whether to validate existing backups instead of creating a backup.</param>
+    /// <param name="action">The requested Ansible action for the visible workflow.</param>
     /// <returns>Completion of the run and its history refresh.</returns>
-    internal async Task RunAsync(bool check)
+    internal async Task RunAsync(string action)
     {
-        if (!Ready || PageSelection is not { } workflow || (workflow.IsRestore && !CanRestore) || (check && !workflow.CanValidate))
+        if (!Ready || PageSelection is not { } workflow)
+        {
+            return;
+        }
+        string[] plan = action switch
+        {
+            "probe" when !workflow.IsRestore => Workflow.ProbeStages,
+            "probe-restore" when workflow.IsRestore => Workflow.RestoreProbeStages,
+            "check" when workflow.CanCheckIntegrity => Workflow.IntegrityStages,
+            "restore" when CanRestore => workflow.Stages,
+            "backup" when !workflow.IsRestore => workflow.Stages,
+            _ => []
+        };
+        if (plan.Length == 0)
         {
             return;
         }
@@ -258,10 +271,11 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         var started = DateTimeOffset.UtcNow;
         archivedDuration = null;
         int exitCode = 70;
-        var journal = new Journal(id);
+        bool probing = action is "probe" or "probe-restore";
+        var journal = new Journal(id, probing);
+        var selectedBackup = Candidate;
         events.Clear();
-        string[] plan = check ? Workflow.ValidationStages : workflow.Stages;
-        ActionName = workflow.IsRestore ? "Verify restore" : check ? "Validate" : "Run";
+        ActionName = probing ? "Validate" : workflow.IsRestore ? "Verify restore" : action == "check" ? "Check integrity" : "Run";
         LogTitle = "Execution log";
         Outcome = "Running";
         Notice = "";
@@ -273,7 +287,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         Notify();
         try
         {
-            exitCode = await MonitorAsync(journal, id, profile, plan, check, lifetime.Token);
+            exitCode = await MonitorAsync(journal, id, profile, plan, action, lifetime.Token);
             Complete(exitCode);
         }
         catch (Exception)
@@ -285,14 +299,21 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         finally
         {
             elapsed.Stop();
-            if (events.Count == 0)
+            if (events.Count == 0 && !probing)
             {
                 await RecordFailureAsync(journal, id, profile, started, lifetime.IsCancellationRequested ? 76 : exitCode);
             }
             FinishStages();
             active = null;
             Notify();
+            int refresh = revision + 1;
             await RefreshAsync();
+            if (probing && revision == refresh && Selected == workflow && Ready &&
+                Candidate == null && selectedBackup != null && History.Contains(selectedBackup))
+            {
+                Candidate = selectedBackup;
+                Notify();
+            }
         }
     }
 
@@ -326,13 +347,13 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     /// <param name="id">The run identifier.</param>
     /// <param name="profile">The selected backup profile.</param>
     /// <param name="plan">The ordered stages displayed by the dashboard.</param>
-    /// <param name="check">Whether to validate existing backups.</param>
+    /// <param name="action">The requested Ansible action for the visible workflow.</param>
     /// <param name="token">Cancels launch, polling and the controller request.</param>
     /// <returns>The controller exit code.</returns>
-    private async Task<int> MonitorAsync(Journal journal, string id, string profile, string[] plan, bool check, CancellationToken token)
+    private async Task<int> MonitorAsync(Journal journal, string id, string profile, string[] plan, string action, CancellationToken token)
     {
-        string? backup = Selected?.IsRestore == true ? Candidate!.Filename : null;
-        var running = Task.Run(() => Orchestrator.RunAsync(id, profile, check, backup, token), token);
+        string? backup = Selected?.IsRestore == true ? Candidate?.Filename : null;
+        var running = Task.Run(() => Orchestrator.RunAsync(id, profile, action, backup, journal, token), token);
         try
         {
             while (!running.IsCompleted && !token.IsCancellationRequested)
@@ -359,10 +380,13 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         Status = Outcome switch
         {
             "Successful" when ActionName == "Verify restore" => "Isolated restore verified and closed.",
-            "Successful" => ActionName == "Validate" ? "Saved backups passed validation." : "Backup completed.",
+            "Successful" when ActionName == "Validate" => "Prerequisites passed. No job was run.",
+            "Successful" => ActionName == "Check integrity" ? "Saved backups passed validation." : "Backup completed.",
+            "Cancelled" when ActionName == "Validate" => "Prerequisite check cancelled or timed out.",
             "Cancelled" => "Cancelled or timed out. Check backup history before retrying.",
             _ when failure != null => $"{failure.Label} · {failure.Message}",
             _ when code == 75 => "Category busy. Wait for the active run or check folder permissions.",
+            _ when events.Count == 0 && ActionName == "Validate" => "No prerequisite result. Check WSL, Python 3 and /dev/shm access.",
             _ when events.Count == 0 => $"No journal (exit {code}). Check WSL, Python 3 and Distribution in batch.local.json.",
             _ => events.LastOrDefault(e => e.Job == "controller" && e.State == "Failed")?.Message
                 ?? $"Incomplete result (exit {code}). Check the execution log."
@@ -424,7 +448,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
             events.Clear();
             events.AddRange(entries);
             ActionName = entries[0].Detail == "restore" ? "Verify restore" :
-                entries[0].Detail == "check" || entries.Any(e => e.Job == "history") ? "Validate" : "Run";
+                entries[0].Detail == "check" || entries.Any(e => e.Job == "history") ? "Check integrity" : "Run";
             LogTitle = "Archived execution";
             Jobs = entries.Where(e => e.Job != "controller").GroupBy(e => e.Job).Select(g => g.Last()).ToArray();
             ShowLog(saved.Id);

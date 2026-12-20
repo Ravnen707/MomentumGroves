@@ -17,15 +17,19 @@ SupabaseBackupRepository streams momentum_groves.appstate, customfoods, recipes,
 
 Use one Windows account and private, fixed NTFS storage. Junctions, symlinks, short aliases and network shares are rejected. Keep the per-user registry under `%LOCALAPPDATA%\MomentumGroves\Registry` intact. It stores verified source counts, expected schema fingerprints, SHA-256 digests and NTFS identities. Protect this directory and the checkout with user-only permissions. Files without registry records, including older receipt-only snapshots, are outside automatic retention.
 
-Ansible orders the console jobs under a Windows category reservation. Batch verifies each snapshot read-only before moving it into place on the same volume. The next preflight reconciles interrupted publication and retirement records. Recovery never promotes a partial file. Cleanup verifies the exact file handle before retiring generations older than the newest two. Validation alone never prunes published generations.
+**Validate** checks prerequisites through Ansible without reserving the category, creating directories, recovering publications or running the operation. Live backup checks read access to each source table without copying rows. Practice and fault simulation use SQLite only. For restore verification, select a generation first. Validation checks local access, registration and format without restoring or contacting Supabase. Results are transient. Access checks cannot guarantee future writes, available space or unchanged permissions.
 
-Failures leave incomplete work isolated in .mg-staging by execution ID. Next preflight quarantines registered leftovers. Quarantine is retained for owner inspection and may contain private data. A cleanup failure or interruption can leave extra generations until the next successful approved backup. Use **Cancel** to request a stop. A publication already committed remains valid. Use **View run** to inspect saved executions and **Validate backups** before retrying after interruption.
+**Check integrity** in Backup history retains the existing publication recovery and full saved-file verification for the live and practice backup rows.
+
+Ansible orders the processing jobs under a Windows category reservation. Batch verifies each snapshot read-only before moving it into place on the same volume. The next preflight reconciles interrupted publication and retirement records. Recovery never promotes a partial file. Cleanup verifies the exact file handle before retiring generations older than the newest two. Validation alone never prunes published generations.
+
+Failures leave incomplete work isolated in .mg-staging by execution ID. Next preflight quarantines registered leftovers. Quarantine is retained for owner inspection and may contain private data. A cleanup failure or interruption can leave extra generations until the next successful approved backup. Use **Cancel** to request a stop. A publication already committed remains valid. Use **View run** to inspect saved executions and **Check integrity** before retrying after interruption.
 
 ## Verification after authorization
 
-1. Keep Practice selected. Run Backup twice and validate both entries.
+1. Select Practice. Run Backup twice and use Check integrity for both entries.
 2. Select simulated failed validation and run again. Expect exit 40, skipped publish, failed summary and the same two filenames.
-3. Return to Practice. Run twice more. Each time only the newest pair should remain. Validate backups and open the folder. Check a second window cannot run concurrently.
+3. Return to Practice. Run twice more. Each time only the newest pair should remain. Use Check integrity and open the folder. Check a second window cannot run concurrently.
 4. Only with separate owner approval select Live and confirm Run Backup. This permits live reads and retention of the latest two batch snapshots.
 
 The execution journal is `Automation/Ansible/practice/<id>.batch.jsonl`. Times are UTC. Job exits are 10 preflight/configuration, 20 connectivity, 30 creation, 40 staged validation, 41 history verification, 50 publication and 51 post-publication cleanup. Transport errors use 70, missing controller dependencies 71, unavailable reservation 75 and cancellation or timeout 76. Ansible returns its own overall status.
