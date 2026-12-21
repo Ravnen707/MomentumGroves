@@ -47,3 +47,4 @@ batch.local.json
 /Automation/Ansible/__pycache__/
 
 /Exports/
+/Backups/

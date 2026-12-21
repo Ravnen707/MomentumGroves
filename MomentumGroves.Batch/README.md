@@ -8,7 +8,7 @@ Open MomentumGroves.sln and choose the **MomentumGroves.BatchManager** .NET proj
 - WSL 2 needs Windows interop, Python 3 and Ansible Core. See [controller notes](../Automation/Ansible/README.md). No Linux .NET installation is needed.
 - Copy [batch.example.json](batch.example.json) to batch.local.json for a new checkout. Distribution defaults to Ubuntu. Dotnet can specify an absolute Windows host path or use automatic .NET 10 discovery. Rider configurations can use the Windows environment variables MG_WORKSPACE for the trusted repository root and MG_BATCH_DLL for the matching absolute Windows assembly path.
 - Practice uses only synthetic SQLite data under `%LOCALAPPDATA%\MomentumGroves\Practice\Supabase`. Both practice profiles share this history. The connect step simulates availability.
-- For approved live use, create ignored `MomentumGroves.Batch/batch.local.json` with `{"Root":"C:/Users/ravne/Desktop/LooseWeight/MomentumGroves/Backups"}`. Batch creates Supabase under Root. Use a private local folder with restricted access. SQLite snapshots and interrupted files contain plaintext personal data.
+- For approved live use, set `MomentumGroves.Batch/batch.local.json` to `{"Root":"C:/Users/ravne/Desktop/MomentumGroves/Backups"}`. Batch creates Supabase under Root. Use a private local folder with restricted access. SQLite snapshots and interrupted files contain plaintext personal data.
 - The Windows user setting ConnectionStrings__Supabase takes precedence over the existing Web user secret ConnectionStrings:Supabase. Use a TLS connection and an account allowed to read all snapshot rows. Neither Web nor Mobile needs to run. Batch never migrates or restores into Supabase.
 
 ## Coverage and safety
