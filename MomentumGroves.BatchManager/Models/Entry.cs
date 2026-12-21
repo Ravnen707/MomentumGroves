@@ -9,10 +9,19 @@ internal sealed record Entry(
     string Detail = "",
     DateTimeOffset? Started = null,
     DateTimeOffset? Ended = null,
-    double Seconds = 0)
+    double Seconds = 0,
+    CheckResult[]? Checks = null)
 {
+    public string Report => Checks == null ? "" : string.Concat(Checks.Select(check => check.Line));
+
     public string Label => Job switch
     {
+        "probe-health" => "Check diagnostic dependencies",
+        "probe-integrity" => "Check read-only database access",
+        "probe-export" => "Check export storage and table access",
+        "health" => "Assess infrastructure and services",
+        "integrity" => "Inspect schema and application records",
+        "export" => "Write, verify and publish CSV files",
         "probe-paths" => "Check configuration and folder access",
         "probe-source" when Profile == "live" => "Check Supabase read permissions",
         "probe-source" => "Check synthetic data provider",
@@ -39,9 +48,18 @@ internal sealed record Entry(
         40 when Profile == "fault" => "Simulated corruption detected. Existing backups are unchanged.",
         51 => "Backup published. Check file locks and permissions before the next run.",
         75 => "Wait for the other run to finish, then check folder permissions.",
+        76 when Job is "health" or "integrity" or "export" || Job.StartsWith("probe-", StringComparison.Ordinal)
+            => "Cancelled or timed out. Review the last completed stage.",
         76 => "Cancelled or timed out. Check backup history before retrying.",
         _ => Detail
     };
+}
+
+internal sealed record CheckResult(string Name, string State, string Detail, long Count, string[] Identifiers)
+{
+    public string Line => $"\n    [{State}] {Name} · {Detail}" +
+        (Count > 0 ? $" ({Count:N0})" : "") +
+        (Identifiers.Length == 0 ? "" : $" · {string.Join(", ", Identifiers)}");
 }
 
 internal sealed record SavedRun(string Id, string Title);

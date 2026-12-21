@@ -66,6 +66,21 @@ public partial class Dashboard : Window
         {
             return;
         }
+        if (workflow.Operation != null)
+        {
+            string question = workflow.Operation switch
+            {
+                "health" => "Check live service availability, database access and local storage?",
+                "integrity" => "Inspect live records in a read-only transaction?",
+                "export" => "Write personal data to unencrypted CSV files in the configured private export directory?",
+                _ => throw new InvalidOperationException()
+            };
+            if (new Confirmation(this, workflow.Name, question, "Run").ShowDialog() == true)
+            {
+                await model.RunAsync(workflow.RunAction);
+            }
+            return;
+        }
         if (!workflow.IsLive || new Confirmation(this, "Confirm live backup",
                 "Read live Supabase data and retain the two latest validated batch backups?",
                 "Run live backup").ShowDialog() == true)
@@ -99,11 +114,12 @@ public partial class Dashboard : Window
             return;
         }
         if (!workflow.IsLive || new Confirmation(this, "Confirm live prerequisite check",
+                workflow.Operation != null ? $"Check prerequisites for {workflow.Name} without processing application data?" :
                 workflow.IsRestore ? "Check access to the selected local backup without restoring it?"
                     : "Check Supabase connectivity and read permissions without copying any data?",
                 "Validate").ShowDialog() == true)
         {
-            await model.RunAsync(workflow.IsRestore ? "probe-restore" : "probe");
+            await model.RunAsync(workflow.ProbeAction);
         }
     }
 

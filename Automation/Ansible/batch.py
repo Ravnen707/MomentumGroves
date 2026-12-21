@@ -15,18 +15,21 @@ from datetime import datetime, timezone
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LOGS = HERE / "practice"
-PROBES = ("probe", "probe-restore")
+OPERATIONS = ("health", "integrity", "export")
+PROBES = ("probe", "probe-restore", *("probe-" + job for job in OPERATIONS))
 
 
 def now():
     return datetime.now(timezone.utc)
 
 
-def record(run, mode, job, start, state, code=None, detail=""):
+def record(run, mode, job, start, state, code=None, detail="", checks=None):
     end = now()
     event = dict(run=run, profile=mode, job=job, state=state, code=code, detail=detail,
                  started=start.isoformat(), ended=None if state == "Running" else end.isoformat(),
                  seconds=round((end - start).total_seconds(), 3))
+    if checks:
+        event["checks"] = checks
     with (LOGS / (run + ".batch.jsonl")).open("a", encoding="utf8") as output:
         output.write(json.dumps(event) + "\n")
 
@@ -111,7 +114,7 @@ def reserve(run, mode, action):
 
 
 def launch(run, mode, action, windows_host, windows_dll, selection=""):
-    if action not in ("backup", "check", "restore", *PROBES):
+    if action not in ("backup", "check", "restore", *OPERATIONS, *PROBES):
         return 10
     os.chdir(HERE)
     offset = 0
@@ -133,7 +136,7 @@ def launch(run, mode, action, windows_host, windows_dll, selection=""):
         os.environ["MG_DLL"] = windows_dll
         os.environ["MG_ROOT"] = subprocess.check_output(
             ["wslpath", "-w", str(ROOT)], text=True, timeout=10).strip()
-        if action in PROBES:
+        if action in PROBES or action in OPERATIONS:
             code, detail = orchestrate(run, mode, action, relay)
         else:
             code, detail = reserve(run, mode, action)
@@ -147,9 +150,39 @@ def launch(run, mode, action, windows_host, windows_dll, selection=""):
     return code
 
 
+def validated_checks(name, data):
+    """Reject missing, incomplete or contradictory success reports before the role evaluates them."""
+    checks = data.get("checks", [])
+    if not isinstance(checks, list) or not checks:
+        if data["code"] != 0:
+            return []
+        raise ValueError()
+    for item in checks:
+        if (not isinstance(item, dict) or item["State"] not in ("Passed", "Warning", "Failed", "Violation", "Incomplete")
+                or not isinstance(item["Name"], str) or not isinstance(item["Detail"], str)
+                or type(item["Count"]) is not int or item["Count"] < 0
+                or not isinstance(item["Identifiers"], list)
+                or any(not isinstance(key, str) for key in item["Identifiers"])):
+            raise ValueError()
+    if data["code"] == 0:
+        if any(item["State"] not in ("Passed", "Warning") for item in checks):
+            raise ValueError()
+        expected = {"health": "Assessment", "integrity": "Assessment", "export": "Published"}
+        summary = checks[-1]
+        if (len(checks) < 2 or summary["Name"] != expected[name]
+                or len({item["Name"] for item in checks}) != len(checks)):
+            raise ValueError()
+        warnings = any(item["State"] == "Warning" for item in checks[:-1])
+        if summary["State"] != ("Warning" if warnings else "Passed"):
+            raise ValueError()
+        if name == "export" and (warnings or summary["Count"] != len(checks) - 1):
+            raise ValueError()
+    return checks
+
+
 def stage(run, mode, name, decision):
     start = now()
-    if "MG_PROBE_DIR" in os.environ and name not in ("probe-paths", "probe-source", "probe-input", "report"):
+    if "MG_PROBE_DIR" in os.environ and name not in ("probe-paths", "probe-source", "probe-input", *PROBES, "report"):
         return 10
     if decision == "skip":
         record(run, mode, name, start, "Skipped", detail="Prerequisite failed")
@@ -160,6 +193,7 @@ def stage(run, mode, name, decision):
         record(run, mode, name, start, "Successful" if successful else "Failed",
                0 if successful else 1, "Workflow " + decision)
         return 0
+    checks = []
     code, detail = 70, "Check Windows .NET, Batch output and WSL interop."
     try:
         limit = 60 if name.startswith("probe-") else 1800
@@ -169,14 +203,18 @@ def stage(run, mode, name, decision):
         data = json.loads(result.stdout.decode("utf-8-sig"))
         if (type(data["code"]) is int and result.returncode == data["code"] and
                 data["job"] == name and isinstance(data["detail"], str) and data["detail"].strip()):
+            if name in OPERATIONS:
+                checks = validated_checks(name, data)
             code, detail = result.returncode, data["detail"]
     except subprocess.TimeoutExpired:
         (LOGS / (run + ".cancel")).touch()
         code, detail = 76, "Job timed out. Check publication history."
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pass
-    record(run, mode, name, start, "Successful" if code == 0 else "Failed", code, detail)
-    print(json.dumps(dict(code=code, job=name)))
+    record(run, mode, name, start, "Successful" if code == 0 else "Failed", code, detail, checks)
+    warning = any(item["State"] == "Warning" for item in checks)
+    assessment = "failed" if code else "warning" if warning else "passed"
+    print(json.dumps(dict(code=code, job=name, assessment=assessment)))
     return code
 
 
@@ -199,7 +237,7 @@ if __name__ == "__main__":
     if operation == "stage":
         if "MG_PROBE_DIR" in os.environ:
             LOGS = Path(os.environ["MG_PROBE_DIR"])
-        elif options[0].startswith("probe-"):
+        elif options[0].startswith("probe-") and options[0][6:] not in OPERATIONS:
             sys.exit(10)
         sys.exit(stage(execution, profile, *options))
     sys.exit(10)

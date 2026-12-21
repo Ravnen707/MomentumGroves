@@ -11,7 +11,8 @@ internal static class Program
     /// </summary>
     private static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("probe-paths" or "probe-source" or "probe-input" or
+        if (args.Length == 0 || args[0] is not ("health" or "integrity" or "export" or
+                "probe-health" or "probe-integrity" or "probe-export" or "probe-paths" or "probe-source" or "probe-input" or
                 "lease" or "restore-lease" or "preflight" or "connect" or
                 "create" or "validate" or "publish" or "history" or "restore-connect" or "select" or "restore") ||
             args.Length != (args[0] is "probe-input" or "select" or "restore" ? 5 : 4) || !Guid.TryParseExact(args[1], "N", out _) ||
@@ -24,7 +25,7 @@ internal static class Program
         try
         {
             await job.ExecuteAsync(args[0], args.ElementAtOrDefault(4));
-            return Result(args[0], 0, job.Result);
+            return Result(args[0], job.ExitCode, job.Result, job.Checks);
         }
         catch (Exception error)
         {
@@ -36,21 +37,22 @@ internal static class Program
                 NpgsqlException => "Check TLS, network and Supabase availability.",
                 JsonException => "Check JSON configuration and registry records.",
                 Microsoft.Data.Sqlite.SqliteException => "Check SQLite compatibility, available memory and integrity.",
+                InvalidDataException when job.Code is >= 60 and <= 64 => "Check operational configuration and input formats.",
                 InvalidDataException => "Unsafe path, ownership mismatch or invalid snapshot.",
                 IOException io when (io.HResult & 65535) == 112 => "Insufficient disk space.",
                 IOException => "Check file locks, available storage and paths.",
                 _ => "Check runtime dependencies and configuration."
             };
-            return Result(args[0], error is OperationCanceledException && job.Code != 51 ? 76 : job.Code, job.Hint + " " + reason);
+            return Result(args[0], error is OperationCanceledException && job.Code != 51 ? 76 : job.Code, job.Hint + " " + reason, job.Checks);
         }
     }
 
     /// <summary>
     /// Writes only controlled messages. Provider exceptions never enter the journal.
     /// </summary>
-    private static int Result(string job, int code, string detail)
+    private static int Result(string job, int code, string detail, List<JobCheck>? checks = null)
     {
-        Console.WriteLine(JsonSerializer.Serialize(new { job, code, detail }));
+        Console.WriteLine(JsonSerializer.Serialize(new { job, code, detail, checks }));
         return code;
     }
 }

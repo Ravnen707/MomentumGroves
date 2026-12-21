@@ -236,7 +236,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
     private void ShowLog(string id)
     {
         Log = $"{id}\n" + string.Join("\n", events.AsEnumerable().Reverse().Select(e =>
-            $"{(e.Ended ?? e.Started)?.ToLocalTime():G}   {e.Job}   {e.DisplayState}   {e.Code}   {e.Message}"));
+            $"{(e.Ended ?? e.Started)?.ToLocalTime():G}   {e.Job}   {e.DisplayState}   {e.Code}   {e.Message}{e.Report}"));
     }
 
     /// <summary>
@@ -252,11 +252,11 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         }
         string[] plan = action switch
         {
-            "probe" when !workflow.IsRestore => Workflow.ProbeStages,
-            "probe-restore" when workflow.IsRestore => Workflow.RestoreProbeStages,
+            _ when action == workflow.ProbeAction => workflow.Prerequisites,
+            _ when action == workflow.Operation => workflow.Stages,
             "check" when workflow.CanCheckIntegrity => Workflow.IntegrityStages,
             "restore" when CanRestore => workflow.Stages,
-            "backup" when !workflow.IsRestore => workflow.Stages,
+            "backup" when workflow.RunAction == "backup" => workflow.Stages,
             _ => []
         };
         if (plan.Length == 0)
@@ -271,7 +271,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         var started = DateTimeOffset.UtcNow;
         archivedDuration = null;
         int exitCode = 70;
-        bool probing = action is "probe" or "probe-restore";
+        bool probing = action == workflow.ProbeAction;
         var journal = new Journal(id, probing);
         var selectedBackup = Candidate;
         events.Clear();
@@ -332,7 +332,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         Log = $"{id}\n{message}";
         try
         {
-            await Task.Run(() => journal.RecordLaunchFailure(profile, started, code, message, Selected?.IsRestore == true), CancellationToken.None);
+            await Task.Run(() => journal.RecordLaunchFailure(profile, started, code, message, Selected!.RunAction), CancellationToken.None);
         }
         catch (Exception)
         {
@@ -381,8 +381,10 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         {
             "Successful" when ActionName == "Verify restore" => "Isolated restore verified and closed.",
             "Successful" when ActionName == "Validate" => "Prerequisites passed. No job was run.",
+            "Successful" when Selected?.Operation is string operation => Jobs.First(j => j.Job == operation).Detail,
             "Successful" => ActionName == "Check integrity" ? "Saved backups passed validation." : "Backup completed.",
             "Cancelled" when ActionName == "Validate" => "Prerequisite check cancelled or timed out.",
+            "Cancelled" when Selected?.Operation != null => "Cancelled or timed out. Review the last completed stage.",
             "Cancelled" => "Cancelled or timed out. Check backup history before retrying.",
             _ when failure != null => $"{failure.Label} · {failure.Message}",
             _ when code == 75 => "Category busy. Wait for the active run or check folder permissions.",
@@ -441,7 +443,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
             {
                 return;
             }
-            if (entries.Length == 0 || entries.Any(e => e.Profile != Profile))
+            if (entries.Length == 0 || entries.Any(e => e.Profile != Profile) || Workflow.HistoryKey(entries[0].Detail) != Selected?.RunAction)
             {
                 throw new InvalidDataException();
             }
@@ -518,7 +520,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
             return;
         }
         bool practice = !Selected.IsLive;
-        bool restore = Selected.IsRestore;
+        var workflow = Selected;
         string profile = Profile;
         Notice = "";
         Candidate = null;
@@ -529,7 +531,7 @@ internal sealed class DashboardModel : INotifyPropertyChanged
         try
         {
             // History must refresh even after cancellation. Revision checks discard obsolete results.
-            runs = await Task.Run(() => Journal.List(profile, restore), CancellationToken.None);
+            runs = await Task.Run(() => Journal.List(profile, workflow.RunAction), CancellationToken.None);
             if (version != revision)
             {
                 return;
@@ -544,6 +546,12 @@ internal sealed class DashboardModel : INotifyPropertyChanged
                 events.AddRange(last.Where(e => e.Profile == profile));
                 LogTitle = "Last execution log";
                 ShowLog(runs[0].Id);
+            }
+            if (!workflow.HasBackupHistory)
+            {
+                Runs = runs;
+                Notify();
+                return;
             }
             var files = await Task.Run(() =>
             {

@@ -4,8 +4,12 @@ using System.IO;
 namespace MomentumGroves.BatchManager.Models;
 
 internal sealed record Workflow(string Category, string Name, string Description, string Profile,
-    bool HasFolder, bool CanCheckIntegrity, string[] Stages)
+    bool HasFolder, bool CanCheckIntegrity, string[] Stages, string? Operation = null)
 {
+    public bool HasBackupHistory => Operation == null;
+    public string RunAction => Operation ?? (IsRestore ? "restore" : "backup");
+    public string ProbeAction => Operation != null ? "probe-" + Operation : IsRestore ? "probe-restore" : "probe";
+    public string[] Prerequisites => Operation != null ? [ProbeAction, "report"] : IsRestore ? RestoreProbeStages : ProbeStages;
     public bool IsRestore => Stages == RestoreStages;
     public string ButtonLabel => IsRestore ? "Select" : "Run";
     private static readonly string[] RestoreStages = ["restore-connect", "select", "restore", "report"];
@@ -29,8 +33,11 @@ internal sealed record Workflow(string Category, string Name, string Description
             return false;
         }
         var stages = events.Where(e => e.Job != "controller" && e.State != "Running").ToArray();
+        var operation = Catalog.FirstOrDefault(w => w.Operation != null &&
+            (events[0].Detail == w.RunAction || events[0].Detail == w.ProbeAction));
         string[] plan = events[0].Detail switch
         {
+            _ when operation != null => events[0].Detail == operation.RunAction ? operation.Stages : operation.Prerequisites,
             "restore" when stages.FirstOrDefault()?.Job == "preflight" => ["preflight", "select", "restore", "report"],
             "restore" => RestoreStages,
             "probe" => ProbeStages,
@@ -39,8 +46,34 @@ internal sealed record Workflow(string Category, string Name, string Description
             "backup" => BackupStages,
             _ => stages.Any(e => e.Job == "history") ? IntegrityStages : BackupStages
         };
+        if (operation != null && events[0].Detail == operation.RunAction)
+        {
+            var checks = stages.LastOrDefault(stage => stage.Job == operation.Operation)?.Checks;
+            if (checks == null || checks.Length == 0 || checks.Any(check => check.State is not ("Passed" or "Warning")) ||
+                checks[^1].Name != (operation.Operation == "export" ? "Published" : "Assessment"))
+            {
+                return false;
+            }
+        }
         return stages.Select(e => e.Job).SequenceEqual(plan) &&
                stages.All(e => e is { State: "Successful", Code: 0, Ended: not null });
+    }
+
+    /// <summary>
+    /// Registers one independent live job with its prerequisite and result stages.
+    /// </summary>
+    private static Workflow Live(string name, string description, string operation)
+    {
+        return new Workflow("Operations", name, description, "live", false, false,
+            ["probe-" + operation, operation, "report"], operation);
+    }
+
+    /// <summary>
+    /// Maps historical backup actions and separate operations to their owning list entry.
+    /// </summary>
+    internal static string HistoryKey(string action)
+    {
+        return action == "restore" || Catalog.Any(w => w.Operation == action) ? action : "backup";
     }
 
     // Append registrations here. Stable ordering preserves registration order within each environment.
@@ -50,7 +83,10 @@ internal sealed record Workflow(string Category, string Name, string Description
         new("Backup", "Practice backup", "Synthetic data", "practice", true, true, BackupStages),
         new("Backup", "Validation failure", "Practice failure simulation", "fault", false, false, BackupStages),
         new("Verification", "Backup Restore Verification", "Practice snapshot in private memory", "practice", true, false, RestoreStages),
-        new("Verification", "Backup Restore Verification", "Saved live snapshot in private memory", "live", true, false, RestoreStages)
+        new("Verification", "Backup Restore Verification", "Saved live snapshot in private memory", "live", true, false, RestoreStages),
+        Live("System Health Check", "Check services, configuration and storage", "health"),
+        Live("Database Integrity Check", "Inspect schema, relationships and data rules", "integrity"),
+        Live("Data Export", "Publish verified CSV files to private storage", "export")
     ];
 
     internal static readonly Workflow[] Catalog = Registrations

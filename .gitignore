@@ -45,3 +45,5 @@ MomentumGrovesSigning/
 batch.local.json
 .mg-staging/
 /Automation/Ansible/__pycache__/
+
+/Exports/

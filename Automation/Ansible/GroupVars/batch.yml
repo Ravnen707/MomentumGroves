@@ -3,6 +3,12 @@ job_plans:
   backup: [preflight, connect, create, validate, publish]
   restore: [restore-connect, select, restore]
   check: [preflight, history]
+  health: [probe-health, health]
+  integrity: [probe-integrity, integrity]
+  export: [probe-export, export]
+  probe-health: [probe-health]
+  probe-integrity: [probe-integrity]
+  probe-export: [probe-export]
   probe: [probe-paths, probe-source]
   probe-restore: [probe-input]
 transport:

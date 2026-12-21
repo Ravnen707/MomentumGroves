@@ -4,7 +4,7 @@
 
 Use the [BatchManager guide](../../MomentumGroves.Batch/README.md) for graphical launch and isolated exercises.
 The manager starts batch.py in the configured WSL distribution from this directory.
-The launcher reserves the Windows category for processing, sets ANSIBLE_CONFIG and ANSIBLE_ROLES_PATH
+The launcher reserves the Windows category for backup and restore processing, sets ANSIBLE_CONFIG and ANSIBLE_ROLES_PATH
 and converts the Windows .NET host path with wslpath. The existing inventory selects localhost.
 Playbooks/batch.yml loads the ordered lists from GroupVars/batch.yml. Each include_role
 iteration evaluates the process exit and JSON job result. Once blocked, the role records
@@ -14,6 +14,11 @@ before the final assertion returns control to Windows.
 Validate uses the probe plans without acquiring a lease. Its temporary events and cancellation
 markers use WSL memory under /dev/shm. Batch Manager receives structured results through the
 controller pipe. Check integrity remains a separate action with its own journal.
+
+The live health, integrity and export actions use independent probes and separate execution histories.
+Their Run plans require a successful probe before processing. They use read-only connections or
+private export staging, so they do not reserve or recover the backup category. The role checks the
+transport status, job identity and assessment. The execution journal retains structured findings.
 
 For persistent runs the Python adapter passes absolute Windows DLL and checkout paths, captures process streams and
 writes sanitized events under ignored practice/. It does not choose job dependencies.

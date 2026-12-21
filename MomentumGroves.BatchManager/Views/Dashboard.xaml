@@ -247,44 +247,46 @@
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource Card}">
                         <StackPanel>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Check integrity" Click="CheckIntegrity"
-                                        IsEnabled="{Binding Ready}" Padding="8,4"
-                                        Visibility="{Binding PageSelection.CanCheckIntegrity, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
-                                        ToolTip="Check saved snapshots and reconcile interrupted publications"/>
-                                <TextBlock Text="Backup history" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <TextBlock Text="{Binding HistoryCaption}" Style="{StaticResource Muted}" Margin="0,3,0,6"/>
-                            <TextBlock Text="No registered backups" Foreground="{DynamicResource EmptyBrush}" Margin="0,8">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding History.Length}" Value="0">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <ItemsControl ItemsSource="{Binding History}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border ToolTip="{Binding Filename}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,9">
-                                            <StackPanel>
-                                                <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Style="{StaticResource Muted}"/>
-                                                    <TextBlock Text="{Binding Published}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                </DockPanel>
-                                                <WrapPanel Margin="0,4,0,0">
-                                                    <TextBlock Text="{Binding Generation}" Foreground="{DynamicResource GenerationBrush}" FontSize="12" FontWeight="SemiBold"/>
-                                                    <TextBlock Text="  ·  Validated at publication" Style="{StaticResource Muted}"/>
-                                                </WrapPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <StackPanel Visibility="{Binding Selected.HasBackupHistory, Converter={StaticResource Visible}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Check integrity" Click="CheckIntegrity"
+                                            IsEnabled="{Binding Ready}" Padding="8,4"
+                                            Visibility="{Binding PageSelection.CanCheckIntegrity, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+                                            ToolTip="Check saved snapshots and reconcile interrupted publications"/>
+                                    <TextBlock Text="Backup history" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock Text="{Binding HistoryCaption}" Style="{StaticResource Muted}" Margin="0,3,0,6"/>
+                                <TextBlock Text="No registered backups" Foreground="{DynamicResource EmptyBrush}" Margin="0,8">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding History.Length}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ItemsControl ItemsSource="{Binding History}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border ToolTip="{Binding Filename}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,9">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Style="{StaticResource Muted}"/>
+                                                        <TextBlock Text="{Binding Published}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    </DockPanel>
+                                                    <WrapPanel Margin="0,4,0,0">
+                                                        <TextBlock Text="{Binding Generation}" Foreground="{DynamicResource GenerationBrush}" FontSize="12" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="  ·  Validated at publication" Style="{StaticResource Muted}"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                             <TextBlock Text="Execution history" FontWeight="SemiBold" Margin="0,14,0,6"/>
                             <DockPanel IsEnabled="{Binding CanReview}">
                                 <Button DockPanel.Dock="Right" Content="View" Click="Review" Margin="6,0,0,0"

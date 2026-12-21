@@ -5,6 +5,8 @@ namespace MomentumGroves.Batch.Jobs;
 internal sealed class BatchJob(string run, string profile, string checkout)
 {
     internal string Result { get; private set; } = "Completed";
+    internal List<JobCheck> Checks { get; } = [];
+    internal int ExitCode { get; private set; }
     internal int Code { get; private set; } = 10;
     internal string Hint { get; private set; } = "Check category setup and path isolation.";
 
@@ -27,11 +29,95 @@ internal sealed class BatchJob(string run, string profile, string checkout)
     }
 
     /// <summary>
+    /// Uses independent read-only sessions and private export staging, outside backup retention.
+    /// </summary>
+    private async Task OperateAsync(string name, CancellationToken token)
+    {
+        Code = 60;
+        Hint = "Check operational configuration and dependencies.";
+        switch (name)
+        {
+            case "probe-health":
+                _ = Store.Load(checkout) ?? throw new InvalidDataException();
+                await Snapshot.ConnectAsync(true, token);
+                Result = "Diagnostic prerequisites available. Run to assess services and storage.";
+                return;
+            case "probe-integrity":
+                Hint = "Check Supabase credentials, TLS and database access.";
+                await LiveData.ProbeAsync(false, token);
+                Result = "Read-only connection available.";
+                return;
+            case "probe-export":
+                Hint = "Check ExportRoot, private directory permissions and available space.";
+                DataExport.CheckDirectory(checkout);
+                Hint = "Check read permissions for exported columns.";
+                await LiveData.ProbeAsync(true, token);
+                Result = "Export storage and source columns accessible.";
+                return;
+            case "health":
+                Code = 61;
+                await Health.InspectAsync(checkout, Checks, token);
+                break;
+            case "integrity":
+                Code = 63;
+                Hint = "Integrity inspection incomplete. Check database access.";
+                await Integrity.InspectAsync(Checks, token);
+                break;
+            case "export":
+                Code = 64;
+                Hint = "Export incomplete. Check private storage, disk space and source access.";
+                Result = await DataExport.PublishAsync(checkout, run, Checks, token);
+                return;
+        }
+
+        token.ThrowIfCancellationRequested();
+        int failures = Checks.Count(c => c.State is "Failed" or "Violation");
+        int incomplete = Checks.Count(c => c.State == "Incomplete");
+        int warnings = Checks.Count(c => c.State == "Warning");
+        ExitCode = incomplete > 0 ? 63 : failures == 0 ? 0 : name == "health" ? 61 : 62;
+        string state = incomplete > 0 ? "Incomplete" : failures > 0 ? "Failed" : warnings > 0 ? "Warning" : "Passed";
+        Result = $"{state}. {failures} failed checks, {incomplete} incomplete, {warnings} warnings. See execution log.";
+        Checks.Add(new JobCheck("Assessment", state, Result));
+    }
+
+    /// <summary>
     /// Rechecks physical isolation and lease membership independently for every job.
     /// Ansible selects each operation and controls dependency order.
     /// </summary>
     internal async Task ExecuteAsync(string name, string? selection = null)
     {
+        bool owner = name is "lease" or "restore-lease";
+        using var timeout = new CancellationTokenSource(owner ? Timeout.InfiniteTimeSpan : TimeSpan.FromMinutes(29));
+        using var watchdog = new Timer(_ => Environment.Exit(76), null,
+            owner ? Timeout.InfiniteTimeSpan : TimeSpan.FromMinutes(30), Timeout.InfiniteTimeSpan);
+        string cancel = Path.Combine(checkout, "Automation", "Ansible", "practice", run + ".cancel");
+        await using var monitor = new Timer(_ =>
+        {
+            if (!owner && !timeout.IsCancellationRequested && File.Exists(cancel))
+            {
+                watchdog.Change(TimeSpan.FromSeconds(12), Timeout.InfiniteTimeSpan);
+                timeout.Cancel();
+            }
+        }, null, 0, 500);
+        var token = timeout.Token;
+        if (!owner && File.Exists(cancel))
+        {
+            throw new OperationCanceledException();
+        }
+        if (name is "health" or "integrity" or "export" or "probe-health" or "probe-integrity" or "probe-export")
+        {
+            if (profile != "live")
+            {
+                throw new InvalidDataException();
+            }
+            if (name.StartsWith("probe-", StringComparison.Ordinal))
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(45));
+                watchdog.Change(TimeSpan.FromSeconds(55), Timeout.InfiniteTimeSpan);
+            }
+            await OperateAsync(name, token);
+            return;
+        }
         bool practice = profile != "live";
         string folder = Store.Category(checkout, practice);
         string registry = Store.Registry(folder, practice);
@@ -94,7 +180,7 @@ internal sealed class BatchJob(string run, string profile, string checkout)
         guard.Pin(registry, !verification);
         guard.Pin(retention.Staging, !verification);
         string lease = Path.Combine(retention.Staging, "workflow.lock");
-        if (name is "lease" or "restore-lease")
+        if (owner)
         {
             await HoldAsync(lease, reservation);
             return;
@@ -110,22 +196,6 @@ internal sealed class BatchJob(string run, string profile, string checkout)
         }
         using var exclusive = new FileStream(Path.Combine(retention.Staging, "operation.lock"), FileMode.CreateNew,
             FileAccess.Write, FileShare.None, 4096, FileOptions.DeleteOnClose);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(29));
-        using var watchdog = new Timer(_ => Environment.Exit(76), null, TimeSpan.FromMinutes(30), Timeout.InfiniteTimeSpan);
-        string cancel = Path.Combine(checkout, "Automation", "Ansible", "practice", run + ".cancel");
-        await using var monitor = new Timer(_ =>
-        {
-            if (!timeout.IsCancellationRequested && File.Exists(cancel))
-            {
-                watchdog.Change(TimeSpan.FromSeconds(12), Timeout.InfiniteTimeSpan);
-                timeout.Cancel();
-            }
-        }, null, 0, 500);
-        var token = timeout.Token;
-        if (File.Exists(cancel))
-        {
-            throw new OperationCanceledException();
-        }
         Code = 10;
         Hint = "Check preflight and interrupted publication records.";
         if (name == "validate")

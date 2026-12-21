@@ -1,5 +1,5 @@
 ---
-- name: Manual application snapshots
+- name: Manual application jobs
   hosts: local
   gather_facts: false
   vars_files:
@@ -15,9 +15,10 @@
           - execution is match('^[a-f0-9]{32}$')
           - profile in ['practice', 'fault', 'live']
           - workflow in job_plans
+          - workflow in ['backup', 'check', 'restore', 'probe', 'probe-restore'] or profile == 'live'
           - workflow not in ['restore', 'probe-restore'] or profile != 'fault'
           - workflow != 'restore' or lookup('env', 'MG_SELECTION') | length > 0
-          - workflow not in ['probe', 'probe-restore'] or lookup('env', 'MG_PROBE_DIR') | length > 0
+          - not workflow.startswith('probe') or lookup('env', 'MG_PROBE_DIR') | length > 0
           - lookup('env', 'MG_DLL') | length > 0
           - lookup('env', 'MG_ROOT') | length > 0
           - lookup('env', 'MG_HOST') | length > 0

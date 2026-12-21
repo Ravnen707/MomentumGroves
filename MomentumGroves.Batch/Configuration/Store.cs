@@ -7,7 +7,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MomentumGroves.Batch.Configuration;
 
-public sealed record Store(string Root, string Distribution = "Ubuntu", string? Dotnet = null)
+public sealed record Store(string Root, string Distribution = "Ubuntu", string? Dotnet = null,
+    string? ExportRoot = null, string? FridaPath = null)
 {
     internal static readonly string Local = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MomentumGroves");
@@ -44,7 +45,7 @@ public sealed record Store(string Root, string Distribution = "Ubuntu", string? 
     /// <summary>
     /// Compares full path components including the trailing separator.
     /// </summary>
-    private static bool Within(string child, string parent)
+    internal static bool Within(string child, string parent)
     {
         return (child + "\\").StartsWith(parent + "\\", StringComparison.OrdinalIgnoreCase);
     }
