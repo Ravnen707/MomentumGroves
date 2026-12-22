@@ -9,7 +9,7 @@ namespace MomentumGroves.Batch.Jobs;
 internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> checks, CancellationToken token)
 {
     private const int SampleLimit = 20;
-    // Keys accepted by MomentumDataService. Never log arbitrary state keys.
+    // Keys accepted by MomentumDataService. Diagnostic formatting never grants acceptance.
     private static readonly HashSet<string> StateKeys =
     [
         "sunhed.food.v1", "sunhed.workouts.v1", "sunhed.done.v1", "sunhed.training-programs.v1",
@@ -173,9 +173,9 @@ internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> ch
             row => !row.IsDBNull(1) && !Guid.TryParseExact(row.GetString(1), "D", out _));
         await CheckAsync("appstate documents", "Invalid JSON or over the application size limit.",
             "SELECT key,jsonvalue,ctid::text FROM momentum_groves.appstate", InvalidDocument);
-        await CheckAsync("appstate unknown key", "Review unrecognized keys privately against MomentumDataService.AllowedKeys. Tuple locations apply only to this snapshot.",
+        await CheckAsync("appstate unknown key", "Compare sampled names with MomentumDataService.AllowedKeys. Redacted names show snapshot locations.",
             "SELECT ctid::text,key FROM momentum_groves.appstate",
-            row => !row.IsDBNull(1) && !StateKeys.Contains(row.GetString(1)), true);
+            row => !row.IsDBNull(1) && !StateKeys.Contains(row.GetString(1)), warning: true, formatSample: UnknownKeySample);
         await RowsAsync("appstate", "blank key", "key ~ '^[[:space:]]*$'");
         foreach (var (table, field) in new[] { ("appstate", "updatedutc"), ("recipes", "createdutc") })
         {
@@ -184,6 +184,23 @@ internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> ch
                 row => !row.IsDBNull(1) && !DateTimeOffset.TryParse(row.GetString(1), CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal, out _));
         }
+    }
+
+    /// <summary>
+    /// Shows only short identifier segments and version numbers. Reject the entire name
+    /// instead of exposing fragments of assignments, opaque tokens or structured data.
+    /// </summary>
+    private static string UnknownKeySample(NpgsqlDataReader row)
+    {
+        string key = row.GetString(1);
+        if (key.Length <= 64 && Regex.IsMatch(key, @"\A[A-Za-z]{1,20}(?:[._-][A-Za-z]{1,20})*(?:[._-][vV]?[0-9]{1,4})?\z") &&
+            !Regex.IsMatch(key, @"password|passwd|pwd|secret|token|credential|bearer|auth|api[._-]?key|private[._-]?key|connection[._-]?string|cookie|session|^sk[._-]|^gh[pousr]_",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            return key;
+        }
+        string location = row.IsDBNull(0) ? "" : row.GetString(0);
+        return Regex.IsMatch(location, @"\A\([0-9]{1,10},[0-9]{1,5}\)\z") ? "redacted " + location : "redacted";
     }
 
     /// <summary>
@@ -238,7 +255,7 @@ internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> ch
     /// Counts all affected rows but bounds identifier samples in the execution journal.
     /// </summary>
     private async Task CheckAsync(string name, string detail, string sql, Func<NpgsqlDataReader, bool>? invalid = null,
-        bool warning = false)
+        bool warning = false, Func<NpgsqlDataReader, string>? formatSample = null)
     {
         token.ThrowIfCancellationRequested();
         await transaction.SaveAsync("inspection", token);
@@ -257,6 +274,11 @@ internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> ch
                 count++;
                 if (ids.Count < SampleLimit)
                 {
+                    if (formatSample != null)
+                    {
+                        ids.Add(formatSample(reader));
+                        continue;
+                    }
                     string id = reader.IsDBNull(0) ? "" : reader.GetString(0);
                     if (name == "appstate documents" && !StateKeys.Contains(id))
                     {
