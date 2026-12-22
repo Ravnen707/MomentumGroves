@@ -8,18 +8,15 @@ namespace MomentumGroves.Mobile;
 /// </summary>
 public partial class App : Application
 {
-    private readonly HomePage _homePage;
     private readonly IServiceProvider _services;
 
     /// <summary>
     /// Initializes the application.
     /// </summary>
-    /// <param name="homePage">The app home page.</param>
     /// <param name="services">Services for cloud synchronization and mandatory updates.</param>
-    public App(HomePage homePage, IServiceProvider services)
+    public App(IServiceProvider services)
     {
         InitializeComponent();
-        _homePage = homePage;
         _services = services;
     }
 
@@ -30,8 +27,15 @@ public partial class App : Application
     /// <returns>The application window.</returns>
     protected override Window CreateWindow(IActivationState? activationState)
     {
+        Resources["CanvasColor"] = NutritionLayout.Canvas;
+        Resources["PanelColor"] = NutritionLayout.Panel;
+        Resources["InkColor"] = NutritionLayout.Ink;
+        Resources["MutedColor"] = NutritionLayout.Muted;
+        Resources["AccentColor"] = NutritionLayout.Accent;
+        Resources["LineBrush"] = new SolidColorBrush(NutritionLayout.Line);
+        var homePage = _services.GetRequiredService<HomePage>();
         var updates = _services.GetRequiredService<ViewModels.UpdateViewModel>();
-        var navigation = NutritionLayout.Navigation(_homePage);
+        var navigation = NutritionLayout.Navigation(homePage);
         var window = new Window(navigation);
         Action enforceUpdate = () =>
         {
@@ -63,7 +67,7 @@ public partial class App : Application
                 _ = updates.CheckAutomaticallyAsync();
                 if (notice != null)
                 {
-                    await _homePage.DisplayAlert("Application Updates", notice, "OK");
+                    await homePage.DisplayAlert("Application Updates", notice, "OK");
                 }
             }
         };

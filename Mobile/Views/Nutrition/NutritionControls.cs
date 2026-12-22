@@ -6,7 +6,7 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 internal static class NutritionControls
 {
     /// <summary>
-    /// Builds an action consistent with the app's dark palette.
+    /// Builds an action consistent with the app's palette.
     /// </summary>
     /// <param name="title">The action label.</param>
     /// <param name="action">The action to invoke.</param>
@@ -16,13 +16,34 @@ internal static class NutritionControls
     {
         var button = new Button
         {
-            Text = title, BackgroundColor = primary ? NutritionLayout.Accent : Color.FromArgb("#233631"),
-            TextColor = primary ? NutritionLayout.Canvas : Colors.White, CornerRadius = 11, FontSize = 13,
-            MinimumHeightRequest = 44, Padding = new Thickness(7, 2),
+            Text = title, BackgroundColor = primary ? NutritionLayout.Accent : NutritionLayout.Panel,
+            TextColor = primary ? NutritionLayout.Canvas : NutritionLayout.Ink, CornerRadius = 11, FontSize = 13,
+            MinimumHeightRequest = 48, LineBreakMode = LineBreakMode.WordWrap, Padding = new Thickness(7, 2),
             BorderColor = primary ? NutritionLayout.Accent : NutritionLayout.Line, BorderWidth = 1
         };
         button.Clicked += async (_, _) => await action();
         return button;
+    }
+
+    /// <summary>Creates a large action with an icon above its wrapping label.</summary>
+    /// <param name="title">The action label.</param>
+    /// <param name="symbol">The action icon.</param>
+    /// <param name="action">The callback for the selected action.</param>
+    /// <returns>The accessible tile.</returns>
+    public static View Tile(string title, NutritionSymbol symbol, Func<Task> action)
+    {
+        var button = Action(title, action);
+        button.TextColor = Colors.Transparent;
+        var label = Text(title);
+        label.FontAttributes = FontAttributes.Bold;
+        label.HorizontalTextAlignment = TextAlignment.Center;
+        var face = new VerticalStackLayout
+        {
+            InputTransparent = true, Padding = 14, Spacing = 8, VerticalOptions = LayoutOptions.Center,
+            Children = { new NutritionIcon(symbol, 30), label }
+        };
+        AutomationProperties.SetExcludedWithChildren(face, true);
+        return new Grid { Children = { button, face } };
     }
 
     /// <summary>
@@ -46,7 +67,7 @@ internal static class NutritionControls
             HorizontalOptions = navigation ? LayoutOptions.Fill : LayoutOptions.Center,
             Padding = navigation ? new Thickness(12, 0) : new Thickness(5, 0) };
         overlay.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        overlay.ColumnDefinitions.Add(new ColumnDefinition(navigation ? GridLength.Star : GridLength.Auto));
+        overlay.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         overlay.Add(new NutritionIcon(icon, navigation ? 21 : 15, iconColor), 0);
         if (!string.IsNullOrEmpty(button.Text))
         {
@@ -77,7 +98,7 @@ internal static class NutritionControls
     /// <returns>The configured label.</returns>
     public static Label Text(string text = "", bool muted = false)
     {
-        return new() { Text = text, TextColor = Color.FromArgb(muted ? "#9ba9ac" : "#eef2f1") };
+        return new() { Text = text, TextColor = muted ? NutritionLayout.Muted : NutritionLayout.Ink };
     }
 
     /// <summary>
@@ -88,7 +109,7 @@ internal static class NutritionControls
     /// <returns>The configured entry.</returns>
     public static Entry Field(string label, Keyboard? keyboard = null)
     {
-        var entry = new Entry { Placeholder = label, TextColor = Colors.White, Keyboard = keyboard ?? Keyboard.Default };
+        var entry = new Entry { Placeholder = label, TextColor = NutritionLayout.Ink, Keyboard = keyboard ?? Keyboard.Default };
         SemanticProperties.SetDescription(entry, label);
         return entry;
     }

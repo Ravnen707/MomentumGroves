@@ -28,7 +28,7 @@ internal sealed class CalculatorPage : ContentPage
     private readonly Label _status = Text("", true);
     private readonly VerticalStackLayout _result = new() { Spacing = 8 };
     private readonly Label _effective = Text("", true);
-    private readonly Picker _sex = new() { Title = "Sex", TextColor = Colors.White, ItemsSource = new[] { "Male", "Female" } };
+    private readonly Picker _sex = new() { Title = "Sex", TextColor = NutritionLayout.Ink, ItemsSource = new[] { "Male", "Female" } };
     private readonly Switch _training = new();
     private readonly Switch _bmi = new();
     private readonly Entry[] _numbers =
@@ -55,7 +55,7 @@ internal sealed class CalculatorPage : ContentPage
         _date = date;
         _confirmed = confirmed;
         Title = "Nutrition calculator";
-        BackgroundColor = Color.FromArgb("#101417");
+        BackgroundColor = NutritionLayout.Canvas;
         _form.Children.Add(NutritionLayout.Heading($"Targets for {date:d}"));
         _form.Children.Add(_effective);
         _form.Children.Add(NutritionLayout.Section(NutritionLayout.IconHeading("Your details", NutritionSymbol.Health),
@@ -195,12 +195,12 @@ internal sealed class CalculatorPage : ContentPage
         var bands = NutritionCalculator.Bands(value.Target, null);
         _result.Children.Clear();
         _result.Children.Add(NutritionLayout.Heading("Results"));
-        _result.Children.Add(NutritionLayout.Metric(bands[0], preview: true));
+        _result.Children.Add(NutritionLayout.TargetMetric(bands[0]));
         _result.Children.Add(NutritionLayout.Row(
             NutritionLayout.Section("BMR", Text($"{value.Bmr:0} kcal")),
             NutritionLayout.Section("Maintenance", Text($"{value.Maintenance:0} kcal"))));
-        _result.Children.Add(NutritionLayout.Row(NutritionLayout.Metric(bands[1], preview: true), NutritionLayout.Metric(bands[2], preview: true)));
-        _result.Children.Add(NutritionLayout.Row(NutritionLayout.Metric(bands[3], preview: true), NutritionLayout.Metric(bands[4], preview: true)));
+        _result.Children.Add(NutritionLayout.Row(NutritionLayout.TargetMetric(bands[1]), NutritionLayout.TargetMetric(bands[2])));
+        _result.Children.Add(NutritionLayout.Row(NutritionLayout.TargetMetric(bands[3]), NutritionLayout.TargetMetric(bands[4])));
 
         var statistics = new VerticalStackLayout { Spacing = 6 };
         statistics.Children.Add(Text($"Protein {value.MacroShares[0]:0}%  \u00b7  Carbs {value.MacroShares[1]:0}%  \u00b7  Fat {value.MacroShares[2]:0}%"));

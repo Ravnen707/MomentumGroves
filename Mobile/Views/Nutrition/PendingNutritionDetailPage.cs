@@ -22,7 +22,7 @@ internal sealed class PendingNutritionDetailPage : ContentPage
         _store = store;
         _change = change;
         Title = "Review pending change";
-        BackgroundColor = Color.FromArgb("#101417");
+        BackgroundColor = NutritionLayout.Canvas;
         var layout = new VerticalStackLayout { Padding = 16, Spacing = 10,
             Children = { Text(change.Label), Text($"{change.Date} · {change.State}", true) } };
         if (change.State == "Conflict")
@@ -36,7 +36,7 @@ internal sealed class PendingNutritionDetailPage : ContentPage
         }
         var values = change.Arguments["entry"] ?? change.Arguments["profile"] ?? change.Arguments;
         layout.Children.Add(new Editor { Text = values.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
-            IsReadOnly = true, TextColor = Colors.White, AutoSize = EditorAutoSizeOption.TextChanges });
+            IsReadOnly = true, TextColor = NutritionLayout.Ink, AutoSize = EditorAutoSizeOption.TextChanges });
         layout.Children.Add(Action("Discard pending change", () => ChangeAsync(false)));
         layout.Children.Add(_status);
         Content = new ScrollView { Content = layout };

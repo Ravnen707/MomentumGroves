@@ -31,7 +31,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         _model = new(store, kind);
         _editor = editor;
         Title = kind switch { NutritionLibraryKind.Recipes => "Recipes", NutritionLibraryKind.Servings => "Saved servings", _ => "Food library" };
-        BackgroundColor = Color.FromArgb("#101417");
+        BackgroundColor = NutritionLayout.Canvas;
         _query.MaxLength = 200;
         _query.TextChanged += async (_, _) => await SearchAsync();
         _results.ItemsSource = _matches;

@@ -21,7 +21,7 @@ internal sealed class PendingNutritionPage : ContentPage
     {
         _store = store;
         Title = "Pending changes";
-        BackgroundColor = Color.FromArgb("#101417");
+        BackgroundColor = NutritionLayout.Canvas;
         _items.ItemTemplate = new DataTemplate(CreateRow);
         _items.SelectionChanged += async (_, args) =>
         {
@@ -141,6 +141,6 @@ internal sealed class PendingNutritionPage : ContentPage
         var date = Text("", true);
         date.SetBinding(Label.TextProperty, nameof(PendingNutritionChange.Date));
         return new VerticalStackLayout { Padding = 12, Margin = new Thickness(0, 0, 0, 8),
-            BackgroundColor = Color.FromArgb("#1a2025"), Children = { title, date, state } };
+            BackgroundColor = NutritionLayout.Panel, Children = { title, date, state } };
     }
 }

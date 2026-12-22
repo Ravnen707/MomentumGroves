@@ -10,14 +10,13 @@ namespace MomentumGroves.Mobile.Views;
 
 public sealed class OfflineTrainingPage : ContentPage
 {
-    private const string MutedColor = "#9ba9ac";
     private readonly TrainingSyncService _sync;
     private readonly ITrainingStore _store;
     private readonly DataProvider _provider;
     private readonly TrainingCompletionSection? _completion;
     private readonly IDispatcherTimer? _completionWeekTimer;
     private Window? _completionWindow;
-    private readonly Picker _groups = new() { Title = "Programme group", TextColor = Colors.White };
+    private readonly Picker _groups = new() { Title = "Programme group", TextColor = Nutrition.NutritionLayout.Ink };
     private readonly CollectionView _programmes = new() { SelectionMode = SelectionMode.None };
     private readonly ObservableCollection<TrainingRow> _rows = [];
     private readonly Dictionary<string, WeightEdit> _pending = new();
@@ -47,7 +46,7 @@ public sealed class OfflineTrainingPage : ContentPage
         }
     }
 
-    private readonly Label _status = Text("", color: MutedColor);
+    private readonly Label _status = Text("", color: Nutrition.NutritionLayout.Muted);
     private readonly Button _discard = Action("Discard unresolved phone edits");
     private readonly Button _editor = Action("Open full editor (online)");
     private readonly Dictionary<string, (string Text, decimal BaseKg)> _drafts = new();
@@ -66,8 +65,8 @@ public sealed class OfflineTrainingPage : ContentPage
         _provider = provider;
         var refresh = Action("Refresh programmes");
         refresh.Clicked += async (_, _) => await RefreshFromButtonAsync();
-        Title = "Training";
-        BackgroundColor = Color.FromArgb("#101417");
+        Title = "My programmes";
+        BackgroundColor = Nutrition.NutritionLayout.Canvas;
         _accountRevision = provider.AccountRevision;
         _groups.ItemDisplayBinding = new Binding(nameof(TrainingGroup.Name));
         _groups.SelectedIndexChanged += (_, _) =>
@@ -81,11 +80,6 @@ public sealed class OfflineTrainingPage : ContentPage
         if (store is SupabaseTrainingStore cloud)
         {
             _completion = new TrainingCompletionSection(cloud);
-            _programmes.Header = new VerticalStackLayout
-            {
-                Spacing = 6,
-                Children = { Text("My programmes", 20), _completion }
-            };
             _completionWeekTimer = Dispatcher.CreateTimer();
             _completionWeekTimer.Interval = TimeSpan.FromMinutes(1);
             _completionWeekTimer.Tick += async (_, _) => await _completion.RefreshIfWeekChangedAsync();
@@ -107,18 +101,16 @@ public sealed class OfflineTrainingPage : ContentPage
         var header = new VerticalStackLayout
         {
             Spacing = 12,
-            Children = { Text("Training programmes", 24), _status, refresh, _groups }
+            Children = { _status, refresh, _groups }
         };
-        var footer = new VerticalStackLayout { Spacing = 12, Children = { _discard, _editor } };
-        var layout = new Grid
+        if (_completion is not null)
         {
-            Padding = 16, RowSpacing = 12,
-            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }
-        };
-        layout.Add(header, 0, 0);
-        layout.Add(_programmes, 0, 1);
-        layout.Add(footer, 0, 2);
-        Content = layout;
+            header.Children.Add(_completion);
+        }
+        header.Margin = new Thickness(0, 0, 0, 12);
+        _programmes.Header = header;
+        _programmes.Footer = new VerticalStackLayout { Spacing = 12, Children = { _discard, _editor } };
+        Content = new Grid { Padding = 16, Children = { _programmes } };
     }
 
     /// <summary>
@@ -143,7 +135,7 @@ public sealed class OfflineTrainingPage : ContentPage
                             new Label
                             {
                                 Text = row.Subtitle, IsVisible = !string.IsNullOrWhiteSpace(row.Subtitle),
-                                TextColor = Color.FromArgb(MutedColor), FontSize = 14
+                                TextColor = Nutrition.NutritionLayout.Muted, FontSize = 14
                             }
                         }
                     };
@@ -441,12 +433,12 @@ public sealed class OfflineTrainingPage : ContentPage
 
         if (!_sync.IsConfigured)
         {
-            return "Open Settings > PC Settings to pair and download your programmes.";
+            return "Open More > PC Settings to pair and download your programmes.";
         }
 
         if (_state.Programmes is null)
         {
-            return "Open Settings > PC Settings and tap Sync now to download your programmes.";
+            return "Open More > PC Settings and tap Sync now to download your programmes.";
         }
 
         return _state.Programmes.Groups.Count == 0
@@ -779,10 +771,10 @@ public sealed class OfflineTrainingPage : ContentPage
         }
 
         content.Children.Add(Text(cardio ? $"{exercise.Minutes} min" : $"{exercise.Sets} sets · {exercise.Reps} reps",
-            color: MutedColor));
+            color: Nutrition.NutritionLayout.Muted));
         if (!string.IsNullOrWhiteSpace(exercise.Description))
         {
-            content.Children.Add(Text(exercise.Description, color: MutedColor));
+            content.Children.Add(Text(exercise.Description, color: Nutrition.NutritionLayout.Muted));
         }
 
         if (!cardio)
@@ -793,7 +785,7 @@ public sealed class OfflineTrainingPage : ContentPage
                 Text = _drafts.TryGetValue(exercise.Id, out var draft)
                     ? draft.Text
                     : (edit?.Kg ?? exercise.Kg).ToString(CultureInfo.CurrentCulture),
-                Keyboard = Keyboard.Numeric, TextColor = Colors.White
+                Keyboard = Keyboard.Numeric, TextColor = Nutrition.NutritionLayout.Ink
             };
             SemanticProperties.SetDescription(entry, $"Weight in kilograms for {exercise.Name}");
             entry.TextChanged += (_, args) =>
@@ -805,28 +797,21 @@ public sealed class OfflineTrainingPage : ContentPage
             if (edit?.Status == "conflict")
             {
                 content.Children.Add(Text($"PC weight: {exercise.Kg} kg. Save this weight to replace it.",
-                    color: "#ecd08c"));
+                    color: Nutrition.NutritionLayout.Warning));
             }
             else if (_provider.IsCloud && _drafts.ContainsKey(exercise.Id))
             {
-                content.Children.Add(Text($"Saved weight: {exercise.Kg} kg", color: "#ecd08c"));
+                content.Children.Add(Text($"Saved weight: {exercise.Kg} kg", color: Nutrition.NutritionLayout.Warning));
             }
 
             save.Clicked += async (_, _) => await SaveExerciseWeightAsync(exercise, edit, entry, save);
-            var row = new Grid
-            {
-                ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
-                ColumnSpacing = 8
-            };
-            row.Add(entry, 0);
-            row.Add(Text("kg"), 1);
-            row.Add(save, 2);
-            content.Children.Add(row);
+            content.Children.Add(Nutrition.NutritionLayout.Input("Weight", entry, "kg"));
+            content.Children.Add(save);
         }
 
         return new Border
         {
-            BackgroundColor = Color.FromArgb("#1a2025"), Stroke = Color.FromArgb("#303a40"), Padding = 12,
+            BackgroundColor = Nutrition.NutritionLayout.Panel, Stroke = Nutrition.NutritionLayout.Line, Padding = 12,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
             Content = content
         };
@@ -843,9 +828,25 @@ public sealed class OfflineTrainingPage : ContentPage
             throw new NotSupportedException();
     }
 
-    private static Label Text(string value, double size = 14, string color = "#eef2f1") =>
-        new() { Text = value, FontSize = size, TextColor = Color.FromArgb(color) };
+    /// <summary>Creates a themed training label.</summary>
+    /// <param name="value">The displayed text.</param>
+    /// <param name="size">The label font size.</param>
+    /// <param name="color">Optional status colour.</param>
+    /// <returns>The configured label.</returns>
+    private static Label Text(string value, double size = 14, Color? color = null)
+    {
+        return new Label { Text = value, FontSize = size, TextColor = color ?? Nutrition.NutritionLayout.Ink };
+    }
 
-    private static Button Action(string value) =>
-        new() { Text = value, BackgroundColor = Color.FromArgb("#27312b"), TextColor = Colors.White };
+    /// <summary>Creates a training action with a wrapping label.</summary>
+    /// <param name="value">The action name.</param>
+    /// <returns>The themed training button.</returns>
+    private static Button Action(string value)
+    {
+        return new Button
+        {
+            Text = value, BackgroundColor = Nutrition.NutritionLayout.Panel, TextColor = Nutrition.NutritionLayout.Ink,
+            MinimumHeightRequest = 48, LineBreakMode = LineBreakMode.WordWrap
+        };
+    }
 }

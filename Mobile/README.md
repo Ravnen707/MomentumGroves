@@ -4,7 +4,7 @@
 
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
-The app checks [GitHub Releases](docs/mobile-updates.md#public-updates-and-release-contract) on launch and resume once 60 minutes have passed since the last successful check. Failed automatic checks delay retries for five minutes. Manual checks are available under **Settings → Application Updates**. When either check detects a newer build, the app requires installation before normal use can continue. Release builds require [production signing and key backup](docs/mobile-updates.md#production-signing).
+The app checks [GitHub Releases](docs/mobile-updates.md#public-updates-and-release-contract) on launch and resume once 60 minutes have passed since the last successful check. Failed automatic checks delay retries for five minutes. Manual checks are available under **More → Application Updates**. When either check detects a newer build, the app requires installation before normal use can continue. Release builds require [production signing and key backup](docs/mobile-updates.md#production-signing).
 
 <details>
 <summary>English</summary>
@@ -30,9 +30,9 @@ Momentum Groves Mobile is the Android companion to the Momentum Groves web app. 
 | Home screen | What it does |
 | --- | --- |
 | **Training** | View downloaded programmes, exercise details, and cached pictures. Edit weights in kilograms and save them on the phone. |
-| **Food** | Add, edit, and delete pending foods. Scan a barcode to fill in nutrition from Open Food Facts. |
-| **Nutrition** | In Supabase mode, calculate dated nutrition targets and log foods, recipes, servings and drinks in the shared diary. |
-| **Settings** | Configure the active database and account, or open **PC Settings** for the PC connection and standalone sync. |
+| **Foods** | Add, edit, and delete pending foods. Scan a barcode to fill in nutrition from Open Food Facts. |
+| **Nutrition** | In Supabase mode, review daily nutrition, effective targets and day flags. |
+| **More** | Configure the active database and account, or open **PC Settings** for the PC connection and standalone sync. |
 
 ### Requirements and installation
 
@@ -57,7 +57,7 @@ To run from Rider, select an Android device or emulator and run the mobile proje
 
 1. Start the updated Momentum Groves web app. Set `MobileSync__Key` in its local environment or ignored `.env` file. Use a private key of at least 16 characters.
 2. Configure the web app to serve HTTPS at an address the phone can reach on your private network. Use a certificate Android trusts, with a name that matches the address you enter. For example, `https://pc.example.com:5443` illustrates the format. Use your actual PC address.
-3. From the mobile home screen, open **Settings → PC Settings** and enter the PC’s HTTPS address and the same key.
+3. From the mobile home screen, open **More → PC Settings** and enter the PC’s HTTPS address and the same key.
 4. Tap **Sync now** to save the connection settings and start the transfer. The first successful training sync downloads your existing programmes.
 
 For a private, self-signed PC certificate, enter its **SHA-256 fingerprint** on the sync page. Copy the fingerprint directly from the PC that generated the certificate. Leave it blank for a certificate Android already trusts. A dedicated sync listener supports downloads and uploads. Open the full training editor on the PC.
@@ -68,19 +68,19 @@ The phone’s `localhost` points to the phone itself. If the PC web app listens 
 
 ### Optional Supabase
 
-The default **Standalone (local JSON)** provider works without a Supabase account. It keeps pending foods and downloaded programmes on the phone and uses manual PC sync when paired. Open **Settings** to see the active provider.
+The default **Standalone (local JSON)** provider works without a Supabase account. It keeps pending foods and downloaded programmes on the phone and uses manual PC sync when paired. Open **More → Settings** to see the active provider.
 
 Choose Supabase to read and update the shared food library and training weights while the PC is off. The full training editor and standalone PC sync still require the PC. [Optional exercise image Storage](docs/training-image-storage.md) makes training images available in cloud mode while the PC is off. The web app keeps its local Frida database. Switching providers preserves the standalone files and pending changes. Follow the [Supabase setup guide](docs/supabase-setup.md) for the web, dashboard and mobile steps.
 
 ### Using the app
 
-**Training.** Open a programme group, enter a weight in kilograms, and tap **Save weight**. Saving works offline after the first programme download. If both devices change the same exercise weight before sync, review the PC value in **Training**. Save the phone value again to use it, or discard unresolved phone edits to keep the PC values. Programme creation, exercise management, and workout history are available in **Open full editor (online)**. If the PC training page is already open after a sync, click **Reload programmes** to see the latest weights.
+**Training.** Open **My programmes**, select a programme group, enter a weight in kilograms, and tap **Save weight**. Saving works offline after the first programme download. If both devices change the same exercise weight before sync, review the PC value in **Training**. Save the phone value again to use it, or discard unresolved phone edits to keep the PC values. Programme creation, exercise management, and workout history are available in **Open full editor (online)**. If the PC training page is already open after a sync, click **Reload programmes** to see the latest weights.
 
-**Food.** Open **Add food**, set the unit to grams or millilitres, and enter nutrition per 100 g or 100 ml. Calories, protein, carbs, and fat are required. Fiber is optional. You can scan an EAN or UPC barcode to prefill the form when Open Food Facts has the product. Review the values and save. The PC adds the item to its food library and skips an existing item with the same name. The phone removes entries only after the PC acknowledges their batch.
+**Foods.** Open **Foods → Manual entry**, set the unit to grams or millilitres, and enter nutrition per 100 g or 100 ml. Calories, protein, carbs, and fat are required. Fiber is optional. You can scan an EAN or UPC barcode to prefill the form when Open Food Facts has the product. Review the values and save. The PC adds the item to its food library and skips an existing item with the same name. The phone removes entries only after the PC acknowledges their batch.
 
-**Nutrition.** With Supabase enabled and the authorized account signed in, open **Nutrition**. Select a date to view the shared diary, daily intake and the targets effective on that date. Open **Nutrition calculator** to preview or save a profile. Saving creates or updates the target for the selected date without rewriting earlier targets. Example mode runs locally and disables saving.
+**Nutrition.** With Supabase enabled and the authorized account signed in, open **Nutrition**. Select a date to view daily intake and the targets effective on that date. Open **Training → Calculator** to preview or save a profile. Saving creates or updates the target for the selected date without rewriting earlier targets. Example mode runs locally and disables saving.
 
-Register manual food or drink, or choose from the food library, recipes or saved servings. Search finds matches across the selected library on Supabase and returns a page at a time. Drinks use nutrition per 100 ml. Recipe and serving entries store portion nutrition so later changes to the library do not change past intake. Use **Move** beside an entry to change its date in one server transaction and keep its ID, notes and nutrition. Use **Edit day flags** to change Sick Day or Cheat Day.
+Open **Foods → Register Intake** to select the diary date. Register manual food or drink, or choose from the food library, recipes or saved servings. Search finds matches across the selected library on Supabase and returns a page at a time. Drinks use nutrition per 100 ml. Recipe and serving entries store portion nutrition so later changes to the library do not change past intake. Use **Move** beside an entry to change its date in one server transaction and keep its ID, notes and nutrition. Toggle **Sick day** and **Cheat day** directly under the date in **Nutrition**.
 
 Previously opened dates and library results can be read offline. Manual registration can be queued for a new date. Edits to existing entries, targets and flags use the last observed version or flag values. The queue is encrypted, scoped to the signed-in project and account, and survives app restarts. Replay runs on launch, on sign-in, and when connectivity returns. A network-constrained Android job also replays pending work when the app is in the background. After a force stop, reopen the app to resume synchronization.
 
@@ -119,8 +119,8 @@ Clearing app storage or uninstalling can remove unsynced changes. The PC stores 
 Run the portable NUnit examples from the monorepo's `Mobile` directory with `dotnet test .\tests\MomentumGroves.Mobile.Tests`. See the [testing notes](tests/README.md) for the test structure and ideas to extend it. The steps below exercise standalone mode.
 
 1. Save a food and change a downloaded exercise weight with the PC offline. Reopen the app and confirm both changes are still saved.
-2. Start the PC web app, choose **Settings → PC Settings → Sync now**, and check that the food appears in the food library and the exercise weight updates in Training.
-3. Change a programme on the PC, choose **Settings → PC Settings → Sync now** on Android, and confirm the update appears on the phone.
+2. Start the PC web app, choose **More → PC Settings → Sync now**, and check that the food appears in the food library and the exercise weight updates in Training.
+3. Change a programme on the PC, choose **More → PC Settings → Sync now** on Android, and confirm the update appears on the phone.
 4. Try a sync while the PC is off. Confirm that the phone reports the failure and keeps pending changes for the next tap.
 
 Keep real sync keys, `.env` files, signing keys, private databases, exports, and local SDK paths out of Git. The [.gitignore](.gitignore) covers common local files and build output. Use your own release signing credentials when distributing an APK or app bundle. Include only images you have permission to redistribute.
@@ -133,7 +133,7 @@ Keep real sync keys, `.env` files, signing keys, private databases, exports, and
 | The build reports a missing `android.jar`. | Install Android SDK Platform 36 in the SDK used by the build. |
 | The phone cannot connect. | Check that the PC web app is running, the address is reachable from the phone, and the certificate matches that address and is trusted by Android. Check the PC’s private-network firewall rules if needed. |
 | The PC rejects the key or reports a missing endpoint. | Check that both apps use the same key and that the PC is running the updated web app. |
-| Training is empty on the phone. | Confirm the PC has saved programmes and complete the first **Settings → PC Settings**. |
+| Training is empty on the phone. | Confirm the PC has saved programmes and complete the first **More → PC Settings**. |
 | The scanner cannot find a food. | Check camera permission and internet access. Enter the food manually if the barcode or nutrition data is missing. |
 
 ---
@@ -163,9 +163,9 @@ Momentum Groves Mobile er Android-appen til Momentum Groves-webappen. Brug den t
 | Startmenu | Funktion |
 | --- | --- |
 | **Training** | Se downloadede programmer, øvelsesoplysninger og gemte billeder. Redigér vægte i kilogram, og gem dem på telefonen. |
-| **Food** | Tilføj, redigér og slet madvarer, der afventer synkronisering. Scan en stregkode for at udfylde næringsværdier fra Open Food Facts. |
-| **Nutrition** | Beregn daterede ernæringsmål i Supabase-tilstand, og registrer madvarer, opskrifter, portioner og drikkevarer i den fælles maddagbog. |
-| **Settings** | Konfigurer den aktive database og konto, eller åbn **PC Settings** for pc-forbindelse og synkronisering i lokal tilstand. |
+| **Foods** | Tilføj, redigér og slet madvarer, der afventer synkronisering. Scan en stregkode for at udfylde næringsværdier fra Open Food Facts. |
+| **Nutrition** | Se dagens ernæring, gældende mål og dagsmarkeringer i Supabase-tilstand. |
+| **More** | Konfigurer den aktive database og konto, eller åbn **PC Settings** for pc-forbindelse og synkronisering i lokal tilstand. |
 
 ### Krav og installation
 
@@ -190,7 +190,7 @@ For at starte appen fra Rider skal du vælge en Android-enhed eller emulator og 
 
 1. Start den opdaterede Momentum Groves-webapp. Angiv `MobileSync__Key` i dens lokale miljø eller i den ignorerede `.env`-fil. Brug en privat nøgle på mindst 16 tegn.
 2. Konfigurér webappen til at lytte på en HTTPS-adresse, som telefonen kan nå på dit private netværk. Brug et certifikat, som Android har tillid til, og hvis navn matcher den adresse, du indtaster. Eksemplet `https://pc.example.com:5443` viser formatet. Brug din pc’s faktiske adresse.
-3. Åbn **Settings → PC Settings** fra mobilappens startside, og indtast pc’ens HTTPS-adresse og den samme nøgle.
+3. Åbn **More → PC Settings** fra mobilappens startside, og indtast pc’ens HTTPS-adresse og den samme nøgle.
 4. Tryk på **Sync now** for at gemme forbindelsesindstillingerne og starte overførslen. Den første vellykkede træningssynkronisering henter dine eksisterende programmer.
 
 Hvis pc’en bruger et privat, selvsigneret certifikat, skal du indtaste dets **SHA-256-fingeraftryk** på synkroniseringssiden. Kopiér fingeraftrykket direkte fra den pc, der oprettede certifikatet. Lad feltet være tomt, hvis Android allerede har tillid til certifikatet. Den særskilte synkroniseringsadresse bruges til at hente og sende data. Åbn den fulde træningseditor på pc’en.
@@ -201,19 +201,19 @@ Telefonens `localhost` peger på selve telefonen. Hvis webappen kun lytter på p
 
 ### Valgfri Supabase
 
-Standardudbyderen **Standalone (local JSON)** virker uden en Supabase-konto. Den gemmer ventende madvarer og downloadede programmer på telefonen og bruger manuel pc-synkronisering, når de to apps er forbundet. Åbn **Settings** for at se den aktive udbyder.
+Standardudbyderen **Standalone (local JSON)** virker uden en Supabase-konto. Den gemmer ventende madvarer og downloadede programmer på telefonen og bruger manuel pc-synkronisering, når de to apps er forbundet. Åbn **More → Settings** for at se den aktive udbyder.
 
 Vælg Supabase for at læse og opdatere det fælles madbibliotek og træningsvægte, mens pc’en er slukket. Den fulde træningseditor og manuel pc-synkronisering kræver stadig pc’en. [Valgfri billedlagring i Supabase](docs/training-image-storage.md) gør øvelsesbilleder tilgængelige i cloud-tilstand, mens pc’en er slukket. Webappen beholder sin lokale Frida-database. Lokale filer og ventende ændringer bevares, når du skifter udbyder. Se [Supabase-opsætningsvejledningen](docs/supabase-setup.md) for trinnene i webappen, dashboardet og mobilappen.
 
 ### Brug af appen
 
-**Træning.** Åbn en programgruppe, indtast en vægt i kilogram, og tryk på **Save weight**. Du kan gemme offline efter den første download af programmerne. Hvis begge enheder ændrer vægten for den samme øvelse før synkronisering, kan du se pc’ens vægt under **Training**. Gem telefonens vægt igen for at bruge den, eller kassér de uløste ændringer på telefonen for at beholde pc’ens værdier. Oprettelse af programmer, redigering af øvelser og træningshistorik findes under **Open full editor (online)**. Hvis træningssiden allerede er åben på pc’en efter synkronisering, skal du klikke på **Reload programmes** for at se de seneste vægte.
+**Træning.** Åbn **My programmes**, vælg en programgruppe, indtast en vægt i kilogram, og tryk på **Save weight**. Du kan gemme offline efter den første download af programmerne. Hvis begge enheder ændrer vægten for den samme øvelse før synkronisering, kan du se pc’ens vægt under **Training**. Gem telefonens vægt igen for at bruge den, eller kassér de uløste ændringer på telefonen for at beholde pc’ens værdier. Oprettelse af programmer, redigering af øvelser og træningshistorik findes under **Open full editor (online)**. Hvis træningssiden allerede er åben på pc’en efter synkronisering, skal du klikke på **Reload programmes** for at se de seneste vægte.
 
-**Madvarer.** Åbn **Add food**, vælg gram eller milliliter, og indtast næringsindhold pr. 100 g eller 100 ml. Kalorier, protein, kulhydrat og fedt er obligatoriske. Kostfibre er valgfrie. Du kan scanne en EAN- eller UPC-stregkode for at udfylde formularen, når Open Food Facts har produktet. Kontrollér værdierne, og gem. Pc’en tilføjer varen til sit madbibliotek og springer en eksisterende vare med samme navn over. Telefonen fjerner først poster, når pc’en har kvitteret for den pågældende gruppe af poster.
+**Madvarer.** Åbn **Foods → Manual entry**, vælg gram eller milliliter, og indtast næringsindhold pr. 100 g eller 100 ml. Kalorier, protein, kulhydrat og fedt er obligatoriske. Kostfibre er valgfrie. Du kan scanne en EAN- eller UPC-stregkode for at udfylde formularen, når Open Food Facts har produktet. Kontrollér værdierne, og gem. Pc’en tilføjer varen til sit madbibliotek og springer en eksisterende vare med samme navn over. Telefonen fjerner først poster, når pc’en har kvitteret for den pågældende gruppe af poster.
 
-**Ernæring.** Når Supabase er slået til, og du er logget ind med den godkendte konto, kan du åbne **Nutrition**. Vælg en dato for at se den fælles maddagbog, dagens indtag og de mål, der gælder for datoen. Åbn **Nutrition calculator** for at beregne eller gemme en profil. Når du gemmer, oprettes eller opdateres målet for den valgte dato, mens tidligere mål bevares. Eksempeltilstanden kører lokalt og kan ikke gemme.
+**Ernæring.** Når Supabase er slået til, og du er logget ind med den godkendte konto, kan du åbne **Nutrition**. Vælg en dato for at se dagens indtag og de mål, der gælder for datoen. Åbn **Training → Calculator** for at beregne eller gemme en profil. Når du gemmer, oprettes eller opdateres målet for den valgte dato, mens tidligere mål bevares. Eksempeltilstanden kører lokalt og kan ikke gemme.
 
-Registrer mad eller drikke manuelt, eller vælg fra madbiblioteket, opskrifterne eller dine gemte portioner. Søgningen finder resultater i hele det valgte bibliotek på Supabase og viser én side ad gangen. Drikkevarer bruger næringsindhold pr. 100 ml. Opskrifts- og portionsposter gemmer portionens næringsindhold, så senere biblioteksændringer ikke ændrer tidligere indtag. Vælg **Move** ved en post for at ændre datoen i én servertransaktion og bevare id, noter og næringsindhold. Brug **Edit day flags** til at ændre Sick Day eller Cheat Day.
+Åbn **Foods → Register Intake** for at vælge dato. Registrer mad eller drikke manuelt, eller vælg fra madbiblioteket, opskrifterne eller dine gemte portioner. Søgningen finder resultater i hele det valgte bibliotek på Supabase og viser én side ad gangen. Drikkevarer bruger næringsindhold pr. 100 ml. Opskrifts- og portionsposter gemmer portionens næringsindhold, så senere biblioteksændringer ikke ændrer tidligere indtag. Vælg **Move** ved en post for at ændre datoen i én servertransaktion og bevare id, noter og næringsindhold. Skift **Sick day** og **Cheat day** direkte under datoen i **Nutrition**.
 
 Tidligere åbnede datoer og søgeresultater kan vises offline. Du kan sætte en manuel registrering i kø for en ny dato. Ændringer af eksisterende poster, mål og dagsmarkeringer bruger den sidst observerede version eller de sidst observerede værdier. Køen er krypteret, knyttet til det projekt og den konto, du er logget ind med, og bevares ved genstart. Synkronisering kører ved start, ved login og når forbindelsen vender tilbage. Et Android-job synkroniserer også ventende ændringer i baggrunden, når der er netværksforbindelse. Efter tvungen standsning skal du åbne appen igen for at genoptage synkronisering.
 
@@ -252,8 +252,8 @@ Hvis du rydder appens lager eller afinstallerer den, kan du miste ændringer, de
 Kør de portable NUnit-eksempler fra monorepoets `Mobile`-mappe med `dotnet test .\tests\MomentumGroves.Mobile.Tests`. Se [testvejledningen](tests/README.md) for teststrukturen og idéer til udvidelser. Trinnene nedenfor tester lokal tilstand.
 
 1. Gem en madvare, og ændr vægten for en downloadet øvelse, mens pc’en er offline. Åbn appen igen, og kontrollér, at begge ændringer stadig er gemt.
-2. Start webappen på pc’en, vælg **Settings → PC Settings → Sync now**, og kontrollér, at varen vises i madbiblioteket, og at vægten opdateres under Training.
-3. Ændr et program på pc’en, vælg **Settings → PC Settings → Sync now** på Android, og kontrollér, at opdateringen vises på telefonen.
+2. Start webappen på pc’en, vælg **More → PC Settings → Sync now**, og kontrollér, at varen vises i madbiblioteket, og at vægten opdateres under Training.
+3. Ændr et program på pc’en, vælg **More → PC Settings → Sync now** på Android, og kontrollér, at opdateringen vises på telefonen.
 4. Forsøg at synkronisere, mens pc’en er slukket. Kontrollér, at telefonen viser fejlen og beholder ventende ændringer til næste tryk.
 
 Hold ægte synkroniseringsnøgler, `.env`-filer, signeringsnøgler, private databaser, eksportfiler og lokale SDK-stier ude af Git. [.gitignore](.gitignore) dækker almindelige lokale filer og buildoutput. Brug dine egne release-signeringsnøgler, hvis du distribuerer en APK eller app bundle. Medtag kun billeder, du har tilladelse til at distribuere.
@@ -266,7 +266,7 @@ Hold ægte synkroniseringsnøgler, `.env`-filer, signeringsnøgler, private data
 | Buildet melder, at `android.jar` mangler. | Installér Android SDK Platform 36 i det SDK, som buildet bruger. |
 | Telefonen kan ikke forbinde. | Kontrollér, at pc’ens webapp kører, at telefonen kan nå adressen, og at certifikatet matcher adressen og er godkendt af Android. Kontrollér om nødvendigt pc’ens firewallregler for private netværk. |
 | Pc’en afviser nøglen eller melder, at et endpoint mangler. | Kontrollér, at begge apps bruger samme nøgle, og at den opdaterede webapp kører på pc’en. |
-| Training er tom på telefonen. | Kontrollér, at pc’en har gemte programmer, og gennemfør den første **Settings → PC Settings**. |
+| Training er tom på telefonen. | Kontrollér, at pc’en har gemte programmer, og gennemfør den første **More → PC Settings**. |
 | Scanneren kan ikke finde en madvare. | Kontrollér kameratilladelse og internetadgang. Indtast varen manuelt, hvis stregkoden eller næringsværdierne mangler. |
 
 </details>

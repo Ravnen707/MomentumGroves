@@ -11,22 +11,26 @@ public sealed class PcSyncPage : ContentPage
 
     private readonly Entry _address = new()
     {
-        Placeholder = "https://pc.example.com:5443", Keyboard = Keyboard.Url, TextColor = Colors.White
+        Placeholder = "https://pc.example.com:5443", Keyboard = Keyboard.Url, TextColor = Nutrition.NutritionLayout.Ink
     };
 
-    private readonly Entry _key = new() { IsPassword = true, TextColor = Colors.White };
-    private readonly Entry _fingerprint = new() { TextColor = Colors.White, IsSpellCheckEnabled = false };
+    private readonly Entry _key = new() { IsPassword = true, TextColor = Nutrition.NutritionLayout.Ink };
+    private readonly Entry _fingerprint = new() { TextColor = Nutrition.NutritionLayout.Ink, IsSpellCheckEnabled = false };
 
     private readonly Button _sync = new()
     {
-        Text = "Sync now", BackgroundColor = Color.FromArgb("#a6da7e"), TextColor = Color.FromArgb("#101417")
+        Text = "Sync now", BackgroundColor = Nutrition.NutritionLayout.Accent, TextColor = Nutrition.NutritionLayout.Canvas
     };
 
-    private readonly Label _status = new() { TextColor = Color.FromArgb("#9ba9ac") };
+    private readonly Label _status = new() { TextColor = Nutrition.NutritionLayout.Muted };
     private CancellationTokenSource? _activeSync;
     private int _appearance;
     private readonly bool _canSync;
 
+    /// <summary>Displays the paired PC connection and available sync actions.</summary>
+    /// <param name="foodSync">The service for transferring saved foods.</param>
+    /// <param name="trainingSync">The service for synchronizing training data.</param>
+    /// <param name="provider">The active data provider.</param>
     public PcSyncPage(SyncService foodSync, TrainingSyncService trainingSync, DataProvider provider)
     {
         _foodSync = foodSync;
@@ -34,9 +38,11 @@ public sealed class PcSyncPage : ContentPage
         _canSync = !provider.IsCloud;
         Title = _canSync ? "Sync to PC" : "PC settings";
         if (!_canSync)
+        {
             _sync.Text = "Save PC settings";
+        }
         _key.IsVisible = _canSync;
-        BackgroundColor = Color.FromArgb("#101417");
+        BackgroundColor = Nutrition.NutritionLayout.Canvas;
         SemanticProperties.SetDescription(_address, "PC HTTPS address");
         SemanticProperties.SetDescription(_key, "Sync key");
         SemanticProperties.SetDescription(_fingerprint, "PC certificate SHA-256 fingerprint");
@@ -48,11 +54,11 @@ public sealed class PcSyncPage : ContentPage
                 Padding = 24, Spacing = 12,
                 Children =
                 {
-                    new Label { Text = "PC HTTPS address", TextColor = Colors.White }, _address,
-                    new Label { Text = "Sync key", TextColor = Colors.White, IsVisible = _canSync }, _key,
+                    new Label { Text = "PC HTTPS address", TextColor = Nutrition.NutritionLayout.Ink }, _address,
+                    new Label { Text = "Sync key", TextColor = Nutrition.NutritionLayout.Ink, IsVisible = _canSync }, _key,
                     new Label
                     {
-                        Text = "Certificate fingerprint (for a private certificate)", TextColor = Colors.White
+                        Text = "Certificate fingerprint (for a private certificate)", TextColor = Nutrition.NutritionLayout.Ink
                     },
                     _fingerprint, _sync, _status
                 }

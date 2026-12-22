@@ -12,11 +12,6 @@ internal sealed class NutritionProgress : GraphicsView
     {
         Drawable = new Track(fraction, color, circular);
         HeightRequest = circular ? 96 : 6;
-        if (circular)
-        {
-            WidthRequest = HeightRequest;
-            HorizontalOptions = LayoutOptions.Center;
-        }
         InputTransparent = true;
         AutomationProperties.SetExcludedWithChildren(this, true);
     }

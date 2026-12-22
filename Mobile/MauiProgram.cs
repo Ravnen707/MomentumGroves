@@ -48,7 +48,6 @@ public static class MauiProgram
                 services.GetRequiredService<HttpClient>()));
             builder.Services.AddSingleton<NutritionOfflineStorage>();
             builder.Services.AddSingleton<SupabaseNutritionStore>();
-            builder.Services.AddTransient<NutritionPage>();
             builder.Services.AddSingleton<ITrainingImageCache>(services => new SupabaseTrainingImageCache(
                 services.GetRequiredService<SupabaseConfiguration>(),
                 services.GetRequiredService<SupabaseSessionService>(),
@@ -75,7 +74,6 @@ public static class MauiProgram
         builder.Services.AddSingleton<MainPage>();
         builder.Services.AddSingleton<OfflineTrainingPage>();
         builder.Services.AddSingleton<PcSyncPage>();
-        builder.Services.AddTransient<SettingsMenuPage>();
         builder.Services.AddSingleton<GitHubUpdateSource>();
         builder.Services.AddSingleton<UpdateService>();
         builder.Services.AddSingleton<ViewModels.UpdateViewModel>();

@@ -46,6 +46,24 @@ public partial class MainPage : ContentPage
         _accountRevision = provider.AccountRevision;
     }
 
+    /// <summary>Prepares a food destination before it appears.</summary>
+    /// <param name="list">Whether the saved food list should be displayed.</param>
+    public void SelectFoodPanel(bool list)
+    {
+        if (list)
+        {
+            ShowList();
+        }
+        else
+        {
+            if (_editing != null)
+            {
+                ClearForm();
+            }
+            ShowCreate();
+        }
+    }
+
     /// <summary>
     /// Restores the active tab and refreshes the saved list when needed.
     /// </summary>
@@ -59,14 +77,17 @@ public partial class MainPage : ContentPage
             _foods.Clear();
             _visibleFoods.Clear();
             _loaded = false;
-            if (_editing is not null)
-                ClearForm();
+            ClearForm();
         }
 
         if (_storage is LocalFoodStore local && local.SyncRevision != _localRevision)
+        {
             _loaded = false;
+        }
         if (ListPanel.IsVisible && NeedsRefresh)
+        {
             await RefreshAsync();
+        }
     }
 
     protected override void OnDisappearing()
@@ -86,8 +107,21 @@ public partial class MainPage : ContentPage
     /// <param name="e">The button event arguments.</param>
     private async void ScanBarcodeClicked(object sender, EventArgs e)
     {
-        if (_openingScanner || _saving)
+        await ScanAsync();
+    }
+
+    /// <summary>Opens the shared barcode workflow for an active creation form.</summary>
+    /// <returns>The camera permission and navigation task.</returns>
+    public async Task ScanAsync()
+    {
+        if (!_visible || _openingScanner || _saving)
         {
+            return;
+        }
+
+        if (!HasCamera())
+        {
+            await DisplayAlert("Camera unavailable", "Enter the food manually on this device.", "OK");
             return;
         }
 
@@ -566,22 +600,35 @@ public partial class MainPage : ContentPage
     private void ShowCreateClicked(object sender, EventArgs e) => ShowCreate();
 
     /// <summary>Displays the locally stored foods tab.</summary>
+    /// <param name="sender">The saved foods button.</param>
+    /// <param name="e">The button event.</param>
     private async void ShowListClicked(object sender, EventArgs e)
+    {
+        ShowList();
+        if (NeedsRefresh)
+        {
+            await RefreshAsync();
+        }
+    }
+
+    /// <summary>Shows saved foods with the previous search filter.</summary>
+    private void ShowList()
     {
         CreateScroll.IsVisible = false;
         ListPanel.IsVisible = true;
-        CreateTab.BackgroundColor = Color.FromArgb("#27312b");
-        CreateTab.TextColor = Colors.White;
-        ListTab.BackgroundColor = Color.FromArgb("#a6da7e");
-        ListTab.TextColor = Color.FromArgb("#101417");
+        CreateTab.BackgroundColor = Nutrition.NutritionLayout.Panel;
+        CreateTab.TextColor = Nutrition.NutritionLayout.Ink;
+        ListTab.BackgroundColor = Nutrition.NutritionLayout.Accent;
+        ListTab.TextColor = Nutrition.NutritionLayout.Canvas;
         if (_filter != (SearchInput.Text?.Trim() ?? ""))
+        {
             ApplySearch();
-        if (NeedsRefresh)
-            await RefreshAsync();
+        }
     }
 
     private async void RefreshClicked(object sender, EventArgs e) => await RefreshAsync();
 
+    /// <summary>Displays the food form and stops outstanding list and lookup work.</summary>
     private void ShowCreate()
     {
         _search?.Cancel();
@@ -589,10 +636,10 @@ public partial class MainPage : ContentPage
         _lookup?.Cancel();
         CreateScroll.IsVisible = true;
         ListPanel.IsVisible = false;
-        CreateTab.BackgroundColor = Color.FromArgb("#a6da7e");
-        CreateTab.TextColor = Color.FromArgb("#101417");
-        ListTab.BackgroundColor = Color.FromArgb("#27312b");
-        ListTab.TextColor = Colors.White;
+        CreateTab.BackgroundColor = Nutrition.NutritionLayout.Accent;
+        CreateTab.TextColor = Nutrition.NutritionLayout.Canvas;
+        ListTab.BackgroundColor = Nutrition.NutritionLayout.Panel;
+        ListTab.TextColor = Nutrition.NutritionLayout.Ink;
     }
 
 }

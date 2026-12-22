@@ -18,8 +18,8 @@ internal sealed class DiaryEditorPage : ContentPage
     private readonly VerticalStackLayout _form = new() { Padding = 12, Spacing = 6 };
     private readonly Entry _name = Field("Name");
     private readonly Entry _amount;
-    private readonly Editor _notes = new() { Placeholder = "Notes", TextColor = Colors.White, AutoSize = EditorAutoSizeOption.TextChanges };
-    private readonly Picker _unit = new() { TextColor = Colors.White, Title = "Measurement unit", ItemsSource = new[] { "g", "ml", "pc" } };
+    private readonly Editor _notes = new() { Placeholder = "Notes", TextColor = NutritionLayout.Ink, AutoSize = EditorAutoSizeOption.TextChanges };
+    private readonly Picker _unit = new() { TextColor = NutritionLayout.Ink, Title = "Measurement unit", ItemsSource = new[] { "g", "ml", "pc" } };
     private readonly Entry[] _basis =
     [
         Field("Calories", Keyboard.Numeric), Field("Protein", Keyboard.Numeric), Field("Carbohydrates", Keyboard.Numeric),
@@ -47,14 +47,15 @@ internal sealed class DiaryEditorPage : ContentPage
     /// <param name="version">The captured version, or null for a new entry.</param>
     /// <param name="confirmed">Receives the confirmed entry.</param>
     /// <param name="refreshed">Receives refreshed diary data after a failed save.</param>
+    /// <param name="dayAccent">The confirmed colour of the selected diary date.</param>
     public DiaryEditorPage(SupabaseNutritionStore store, DateOnly date, JsonObject entry, string? version,
-        Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed)
+        Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed, Color dayAccent)
     {
         _model = new(store, date, entry, version);
         _confirmed = confirmed;
         _refreshed = refreshed;
         Title = version is null ? "Register intake" : "Edit entry";
-        BackgroundColor = Color.FromArgb("#101417");
+        BackgroundColor = NutritionLayout.Canvas;
         var item = FirstIngredient(entry);
         var drink = entry["type"]?.ToString() == "drink";
         var servings = entry["ingredientItems"] is JsonArray { Count: 1 } && item?["servingBasis"] is JsonObject;
@@ -77,7 +78,9 @@ internal sealed class DiaryEditorPage : ContentPage
             intake.Children.Add(Text("A multiplier of 1 keeps the quantities in the original meal.", true));
         }
         _form.Children.Add(Text($"{date:d} \u00b7 {(drink ? "Drink" : "Food")}", true));
-        _form.Children.Add(NutritionLayout.Section("Intake details", intake));
+        var intakeCard = NutritionLayout.Section("Intake details", intake);
+        NutritionLayout.Tint(intakeCard, dayAccent);
+        _form.Children.Add(intakeCard);
         if (_editableBasis)
         {
             AddNutritionFields(entry, item, drink, amount);

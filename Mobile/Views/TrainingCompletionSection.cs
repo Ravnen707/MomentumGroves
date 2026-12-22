@@ -9,8 +9,8 @@ namespace MomentumGroves.Mobile.Views;
 internal sealed class TrainingCompletionSection : VerticalStackLayout
 {
     private readonly SupabaseTrainingStore _store;
-    private readonly Label _week = new() { TextColor = Color.FromArgb("#eef2f1"), FontSize = 14 };
-    private readonly Label _status = new() { TextColor = Color.FromArgb("#9ba9ac"), FontSize = 13 };
+    private readonly Label _week = new() { TextColor = Nutrition.NutritionLayout.Ink, FontSize = 14 };
+    private readonly Label _status = new() { TextColor = Nutrition.NutritionLayout.Muted, FontSize = 13 };
 
     private readonly FlexLayout _boxes = new()
         { Wrap = FlexWrap.Wrap, AlignItems = FlexAlignItems.Stretch, IsEnabled = false };
@@ -172,12 +172,12 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         var confirmed = programme.Completed ??
                         throw new DataStoreException("Supabase did not return programme completion.");
         var checkBox = new CheckBox
-            { IsChecked = confirmed, Color = Color.FromArgb("#67c79c"), VerticalOptions = LayoutOptions.Center };
+            { IsChecked = confirmed, Color = Nutrition.NutritionLayout.Accent, VerticalOptions = LayoutOptions.Center };
         SemanticProperties.SetDescription(checkBox, $"Weekly completion for {programme.Title}");
 
         var label = new Label
         {
-            Text = programme.Title, TextColor = Color.FromArgb("#eef2f1"), FontSize = 14,
+            Text = programme.Title, TextColor = Nutrition.NutritionLayout.Ink, FontSize = 14,
             VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.CharacterWrap
         };
         var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
@@ -185,7 +185,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         row.Add(checkBox, 1);
         var box = new Border
         {
-            BackgroundColor = Color.FromArgb("#1a2025"), Stroke = Color.FromArgb("#303a40"),
+            BackgroundColor = Nutrition.NutritionLayout.Panel, Stroke = Nutrition.NutritionLayout.Line,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
             Padding = new Thickness(8, 0), Margin = new Thickness(0, 0, 6, 6), Content = row
         };

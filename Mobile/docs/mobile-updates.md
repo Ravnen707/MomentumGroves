@@ -78,7 +78,7 @@ Each build-number tag reserves a number without uploading local build contents. 
 
 Public installations can update normally. Preserve the signed assets/distribution.txt marker containing Public and the release filename below. Older clients verify both.
 
-Legacy Private installations cannot discover GitHub releases. Save pending edits and back up data. Verify the installed package and signer with **3**. For a production-signed installation, use **5** once over USB or wireless ADB, or open a verified higher production APK in the Android file manager and confirm Update. Check the installed version, data and Settings update screen afterward. For Debug, **5** can retain the original Debug signer, but production GitHub APKs require a separate [signing migration](../../Automation/MobileUpdates/SigningMigration.md). Stop on any signer mismatch. Never uninstall or clear storage.
+Legacy Private installations cannot discover GitHub releases. Save pending edits and back up data. Verify the installed package and signer with **3**. For a production-signed installation, use **5** once over USB or wireless ADB, or open a verified higher production APK in the Android file manager and confirm Update. Check the installed version, data and Application Updates screen under More afterward. For Debug, **5** can retain the original Debug signer, but production GitHub APKs require a separate [signing migration](../../Automation/MobileUpdates/SigningMigration.md). Stop on any signer mismatch. Never uninstall or clear storage.
 
 ## Public updates and release contract
 
@@ -86,7 +86,7 @@ On startup and resume the app checks GitHub after 60 minutes since the last succ
 
 When either check finds a newer build, **Update required** replaces normal navigation. Back, failed checks, cancelled installation and restarting the app leave the requirement in place. After restarting, tap **Check for updates** to retrieve the download if automatic checks are on cooldown. Normal navigation resumes once the required build or higher is installed, or a successful GitHub check confirms no newer release remains. Downloads and Android installation still require user action.
 
-Open **Settings → Application Updates → Check for updates** with internet access. The app checks [the latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) anonymously for `Ravnen707/MomentumGroves`. No PC or debugging connection is required. A missing latest release means **No releases available** only when the repository itself is publicly readable. Access failures, throttling and incomplete releases are errors. Wait before retrying a rate-limited check.
+Open **More → Application Updates → Check for updates** with internet access. The app checks [the latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) anonymously for `Ravnen707/MomentumGroves`. No PC or debugging connection is required. A missing latest release means **No releases available** only when the repository itself is publicly readable. Access failures, throttling and incomplete releases are errors. Wait before retrying a rate-limited check.
 
 For a higher build, choose **Download and install update**. The app checks byte count, SHA-256, distribution marker, package, Android compatibility, version, build and exact current signer. Confirm the prompt and, if needed, allow installs from Momentum Groves, return and tap Install again. Android requests final confirmation. Reopen the app and check again to confirm the installed build. Equal or older builds cannot be downloaded.
 
@@ -132,7 +132,7 @@ $phone = '192.168.0.50:41357'
 
 Use the exact serial marked device. An automatically discovered serial may include a service name. On reconnection enable Wireless debugging, check devices, and repeat connect with today's address and port if needed. If offline, check client isolation, VPN routes and the port, then forget the PC on the phone and pair again if needed. See [Android wireless debugging](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi).
 
-The mirror uses the SDK ADB server and supports mouse and keyboard concurrently with deployment. Close its window to end only mirroring. Disable Wireless debugging when finished. Settings updates work without ADB.
+The mirror uses the SDK ADB server and supports mouse and keyboard concurrently with deployment. Close its window to end only mirroring. Disable Wireless debugging when finished. Updates through More work without ADB.
 
 ## Protect the existing installation
 
