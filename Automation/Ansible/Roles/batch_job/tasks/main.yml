@@ -3,7 +3,7 @@
   ansible.builtin.command:
     argv: "{{ transport + [job, 'skip' if blocked else 'run'] }}"
   register: outcome
-  changed_when: not blocked and job in ['create', 'publish'] and outcome.rc == 0
+  changed_when: not blocked and job in ['create', 'publish', 'export'] and outcome.rc == 0
   failed_when: false
 
 - name: Stop downstream work on either process or structured failure
@@ -12,4 +12,7 @@
     failed_job: "{{ job }}"
   when:
     - not blocked
-    - outcome.rc != 0 or (outcome.stdout | from_json).code != 0 or (outcome.stdout | from_json).job != job
+    - >-
+      outcome.rc != 0 or (outcome.stdout | from_json).code != 0 or
+      (outcome.stdout | from_json).job != job or
+      (outcome.stdout | from_json).assessment not in ['passed', 'warning']

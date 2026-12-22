@@ -24,6 +24,26 @@ internal static class Snapshot
     }
 
     /// <summary>
+    /// Checks the same read permissions and row security setting as the snapshot transaction.
+    /// LIMIT 0 resolves every column without transferring application rows.
+    /// </summary>
+    internal static async Task ProbeSourceAsync(CancellationToken token)
+    {
+        await using var source = Source();
+        await source.OpenAsync(token);
+        await using var transaction = await source.BeginTransactionAsync(token);
+        await using var command = new NpgsqlCommand(
+            "SET TRANSACTION READ ONLY; SET LOCAL row_security = off", source, transaction);
+        await command.ExecuteNonQueryAsync(token);
+        foreach (string table in SupabaseBackupRepository.Tables)
+        {
+            command.CommandText = $"SELECT * FROM momentum_groves.{table} LIMIT 0";
+            await command.ExecuteNonQueryAsync(token);
+        }
+        await transaction.RollbackAsync(token);
+    }
+
+    /// <summary>
     /// Records counts from the read-only source or from a fixed synthetic fixture.
     /// </summary>
     internal static async Task CreateAsync(string path, string manifest, string profile, CancellationToken token)
@@ -54,16 +74,25 @@ internal static class Snapshot
     /// <summary>
     /// Uses the existing flat ASP.NET user secret or Windows user setting.
     /// </summary>
-    private static NpgsqlConnection Source()
+    internal static string? UserSetting(string key)
     {
-        string? value = Environment.GetEnvironmentVariable("ConnectionStrings__Supabase", EnvironmentVariableTarget.User);
-        if (string.IsNullOrWhiteSpace(value))
+        string? value = Environment.GetEnvironmentVariable(key.Replace(":", "__"), EnvironmentVariableTarget.User);
+        if (!string.IsNullOrWhiteSpace(value))
         {
-            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "Microsoft", "UserSecrets", "7093571f-ea5e-4374-b707-b23fa560dfeb", "secrets.json");
-            using var secrets = JsonDocument.Parse(File.ReadAllText(path));
-            value = secrets.RootElement.GetProperty("ConnectionStrings:Supabase").GetString();
+            return value;
         }
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Microsoft", "UserSecrets", "7093571f-ea5e-4374-b707-b23fa560dfeb", "secrets.json");
+        using var secrets = JsonDocument.Parse(File.ReadAllText(path));
+        return secrets.RootElement.TryGetProperty(key, out var item) ? item.GetString() : null;
+    }
+
+    /// <summary>
+    /// Opens no connections until the calling job has completed its own prerequisites.
+    /// </summary>
+    internal static NpgsqlConnection Source()
+    {
+        string value = UserSetting("ConnectionStrings:Supabase") ?? throw new InvalidDataException();
         var settings = new NpgsqlConnectionStringBuilder(value)
         {
             IncludeErrorDetail = false,

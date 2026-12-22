@@ -154,6 +154,15 @@
                 <Setter Property="Background" Value="{DynamicResource SuccessfulSurfaceBrush}"/>
                 <Setter Property="TextElement.Foreground" Value="{DynamicResource SuccessfulTextBrush}"/>
             </DataTrigger>
+            <DataTrigger Binding="{Binding DisplayState}" Value="Blocked">
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource FailedTextBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding DisplayState}" Value="Timed out">
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource FailedTextBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding DisplayState}" Value="Warnings">
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningBrush}"/>
+            </DataTrigger>
             <DataTrigger Binding="{Binding DisplayState}" Value="Failed">
                 <Setter Property="Background" Value="{DynamicResource FailedSurfaceBrush}"/>
                 <Setter Property="TextElement.Foreground" Value="{DynamicResource FailedTextBrush}"/>
@@ -191,6 +200,15 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding Outcome}" Value="Successful">
                 <Setter Property="Foreground" Value="{DynamicResource SuccessfulTextBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Outcome}" Value="Blocked">
+                <Setter Property="Foreground" Value="{DynamicResource FailedTextBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Outcome}" Value="Timed out">
+                <Setter Property="Foreground" Value="{DynamicResource FailedTextBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Outcome}" Value="Warnings">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
             </DataTrigger>
             <DataTrigger Binding="{Binding Outcome}" Value="Failed">
                 <Setter Property="Foreground" Value="{DynamicResource FailedTextBrush}"/>

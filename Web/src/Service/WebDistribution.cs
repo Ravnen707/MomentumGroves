@@ -24,7 +24,8 @@ internal static class WebDistribution
     /// </summary>
     /// <param name="stream">Verified ZIP still held under exclusive access.</param>
     /// <param name="root">New empty staging folder.</param>
-    internal static void Extract(Stream stream, string root)
+    /// <param name="staged">Optional record of files created exclusively by this download.</param>
+    internal static void Extract(Stream stream, string root, Dictionary<string, string>? staged = null)
     {
         stream.Position = 0;
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, true);
@@ -53,6 +54,7 @@ internal static class WebDistribution
             var parent = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             CheckParents(parent);
             using var output = File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             using var input = entry.Open();
             int read;
             while ((read = input.Read(buffer)) > 0)
@@ -63,6 +65,7 @@ internal static class WebDistribution
                 }
 
                 output.Write(buffer, 0, read);
+                digest.AppendData(buffer, 0, read);
             }
 
             if (output.Length != entry.Length)
@@ -70,6 +73,7 @@ internal static class WebDistribution
                 throw new InvalidDataException();
             }
 
+            staged?.Add(path, Convert.ToHexString(digest.GetHashAndReset()));
             remaining -= entry.Length;
         }
     }

@@ -1,5 +1,8 @@
 {
-  "Root": "C:/Users/Example/Backups",
+  "Root": "C:/Users/Example/Desktop/MomentumGroves/Backups",
   "Distribution": "Ubuntu",
-  "Dotnet": null
+  "Dotnet": null,
+  "ExportRoot": "C:/Users/Example/Exports",
+  "FridaPath": null,
+  "MobileDataApiEnabled": false
 }

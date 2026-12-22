@@ -1,17 +1,20 @@
-# MomentumGroves Web 1.4
+# MomentumGroves Web 1.5
 
 ## Release overview
 
-Web 1.4 improves recovery after interrupted Windows updates and fixes a blank exercise progress chart.
+Web 1.5 makes consecutive Windows updates more reliable and helps you recover from an interrupted installation without losing recovery files.
 
-## Windows update recovery
+## Windows updates
 
-- The updater now records the planned update in a file named `receipt`. Web still recognizes the older `installed` file. Neither file alone confirms that the new version started successfully.
-- Before removing recovery files, Web checks the installation and the sequence of update steps. If the records conflict, Web preserves the files for [manual recovery](docs/Windows.md#recovery-by-transaction-state).
-- If cleanup stops partway through, Web can resume it on a later launch after verifying the remaining files and startup records.
+- Web waits for the download archive to close before offering installation. You can select Install as soon as the update is ready.
+- Web reserves the update workspace directly beside the installation, avoiding extra temporary folders on the Desktop.
+- After the new version starts and the worker acknowledges startup, Web waits for the worker to release its files. It retries temporary locks and can remove verified read-only files.
+- If cleanup remains blocked, Web reports that the update installed with cleanup pending. Close the program holding the files and restart Web to resume cleanup.
 
-The installed version handles the upgrade to Web 1.4. The new updater writes `receipt` on subsequent updates.
+## Recovery
 
-## Training progress
+- If the original installation is intact, Web can move verified, interrupted updates into a single `<installation>.web-recovery` folder. You can then download a fresh copy from Admin.
+- Cancelling a download preserves unexpected files and files you changed in the staging folder.
+- If the installation folder is missing or update records conflict, keep the recovery copies and follow the [Windows recovery instructions](docs/Windows.md#recovery-by-transaction-state).
 
-- Selecting an exercise with recorded weights now displays the progress chart, entry count and latest weight.
+The currently installed version handles replacement during the upgrade to Web 1.5. The new download and replacement safeguards apply to subsequent updates.
