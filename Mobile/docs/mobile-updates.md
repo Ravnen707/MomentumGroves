@@ -82,7 +82,9 @@ Legacy Private installations cannot discover GitHub releases. Save pending edits
 
 ## Public updates and release contract
 
-On startup and resume the app checks GitHub after 60 minutes since the last successful check. Automatic failures defer retries for five minutes. Manual checks bypass both intervals.
+Debug builds exclude the production updater. **More → Application Updates** shows an informational message only. Previously saved update requirements and pending installer state remain untouched and cannot block development use.
+
+In Release builds, the app checks GitHub on startup and resume after 60 minutes since the last successful check. Automatic failures defer retries for five minutes. Manual checks bypass both intervals.
 
 When either check finds a newer build, **Update required** replaces normal navigation. Back, failed checks, cancelled installation and restarting the app leave the requirement in place. After restarting, tap **Check for updates** to retrieve the download if automatic checks are on cooldown. Normal navigation resumes once the required build or higher is installed, or a successful GitHub check confirms no newer release remains. Downloads and Android installation still require user action.
 

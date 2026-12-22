@@ -20,6 +20,20 @@
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
     </ItemGroup>
+    <!-- Only Debug replaces the production updater. All other configurations retain enforcement. -->
+    <Choose>
+        <When Condition="'$(Configuration)' == 'Debug'">
+            <ItemGroup>
+                <Compile Remove="App.ProductionUpdates.cs;Views/UpdatesPage.cs;src/ViewModels/UpdateViewModel.cs" />
+                <Compile Remove="src/Service/GitHubUpdateSource.cs;src/Service/UpdateService.cs;Platforms/Android/UpdateInstaller.cs" />
+            </ItemGroup>
+        </When>
+        <Otherwise>
+            <ItemGroup>
+                <Compile Remove="App.DevelopmentUpdates.cs;Views/DevelopmentUpdatesPage.cs" />
+            </ItemGroup>
+        </Otherwise>
+    </Choose>
     <ItemGroup>
         <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
         <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.4.0" />
