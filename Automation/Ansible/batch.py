@@ -12,10 +12,11 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+CONTEXT = {}
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LOGS = HERE / "practice"
-OPERATIONS = ("health", "integrity", "export")
+OPERATIONS = ("health", "integrity", "export", "audit")
 PROBES = ("probe", "probe-restore", *("probe-" + job for job in OPERATIONS))
 
 
@@ -28,6 +29,8 @@ def record(run, mode, job, start, state, code=None, detail="", checks=None):
     event = dict(run=run, profile=mode, job=job, state=state, code=code, detail=detail,
                  started=start.isoformat(), ended=None if state == "Running" else end.isoformat(),
                  seconds=round((end - start).total_seconds(), 3))
+    if job == "controller" and CONTEXT:
+        event["context"] = CONTEXT
     if checks:
         event["checks"] = checks
     with (LOGS / (run + ".batch.jsonl")).open("a", encoding="utf8") as output:
@@ -54,7 +57,8 @@ def forward_events(run, offset):
 
 
 def orchestrate(run, mode, action, relay=None):
-    args = dict(execution=run, profile=mode, workflow=action)
+    args = dict(execution=run, profile=mode, workflow=action,
+                predecessors=CONTEXT.get("Parents", []), chain=CONTEXT.get("Chain", run))
     cancel = LOGS / (run + ".cancel")
     probing = action in PROBES
     deadline = time.monotonic() + (120 if probing else 2400)
@@ -67,6 +71,7 @@ def orchestrate(run, mode, action, relay=None):
                 if select.select([sys.stdin], [], [], 0)[0] and b"cancel" in sys.stdin.buffer.readline():
                     cancel.touch()
             if time.monotonic() >= deadline or cancel.exists():
+                timed_out = not cancel.exists() or cancel.with_suffix(".timeout").exists()
                 cancel.touch()
                 try:
                     play.wait(timeout=15)
@@ -75,10 +80,17 @@ def orchestrate(run, mode, action, relay=None):
                         os.killpg(play.pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
+                if timed_out:
+                    return 77, "Workflow timed out. Check publication history."
                 return 76, "Cancellation requested. Check publication history before retrying."
             time.sleep(.25)
+        if cancel.with_suffix(".timeout").exists():
+            return 77, "Workflow timed out. Check publication history."
         if cancel.exists():
             return 76, "Cancelled. Check the last completed job."
+        with (LOGS / (run + ".batch.jsonl")).open(encoding="utf8") as history:
+            if any(json.loads(line).get("code") == 77 for line in history):
+                return 77, "Stage timed out. Check the last completed job."
         if play.returncode:
             return play.returncode, "Check failed jobs, local inventory and Ansible configuration."
         # A zero exit can also mean the inventory matched no hosts.
@@ -167,7 +179,7 @@ def validated_checks(name, data):
     if data["code"] == 0:
         if any(item["State"] not in ("Passed", "Warning") for item in checks):
             raise ValueError()
-        expected = {"health": "Assessment", "integrity": "Assessment", "export": "Published"}
+        expected = {"audit": "Assessment", "health": "Assessment", "integrity": "Assessment", "export": "Published"}
         summary = checks[-1]
         if (len(checks) < 2 or summary["Name"] != expected[name]
                 or len({item["Name"] for item in checks}) != len(checks)):
@@ -198,7 +210,7 @@ def stage(run, mode, name, decision):
     try:
         limit = 60 if name.startswith("probe-") else 1800
         result = subprocess.run(command(name, run, mode), cwd=ROOT, capture_output=True, timeout=limit)
-        if result.returncode == 76 and not result.stdout:
+        if result.returncode == 76 and not (LOGS / (run + ".cancel")).exists():
             raise subprocess.TimeoutExpired(name, limit)
         data = json.loads(result.stdout.decode("utf-8-sig"))
         if (type(data["code"]) is int and result.returncode == data["code"] and
@@ -207,8 +219,9 @@ def stage(run, mode, name, decision):
                 checks = validated_checks(name, data)
             code, detail = result.returncode, data["detail"]
     except subprocess.TimeoutExpired:
+        (LOGS / (run + ".timeout")).touch()
         (LOGS / (run + ".cancel")).touch()
-        code, detail = 76, "Job timed out. Check publication history."
+        code, detail = 77, "Job timed out. Check publication history."
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pass
     record(run, mode, name, start, "Successful" if code == 0 else "Failed", code, detail, checks)
@@ -224,6 +237,19 @@ if __name__ == "__main__":
         sys.exit(10)
     if operation == "launch":
         os.environ.pop("MG_PROBE_DIR", None)
+        if len(options) == 5:
+            CONTEXT = json.loads(options.pop())
+            if (set(CONTEXT) != {"Chain", "Trigger", "Parents", "RetryOf", "Attempt", "Schedule"}
+                    or CONTEXT["Trigger"] not in ("Manual", "Scheduled", "Manual retry")
+                    or type(CONTEXT["Attempt"]) is not int or not 1 <= CONTEXT["Attempt"] <= 6
+                    or not isinstance(CONTEXT["Parents"], list) or len(CONTEXT["Parents"]) > 4
+                    or any(v is not None and uuid.UUID(hex=v).hex != v
+                           for v in (CONTEXT["RetryOf"], CONTEXT["Schedule"]))):
+                sys.exit(10)
+            if (profile != "live" or options[0] not in (*OPERATIONS, "backup")
+                    or uuid.UUID(hex=CONTEXT["Chain"]).hex != CONTEXT["Chain"]
+                    or any(uuid.UUID(hex=p).hex != p for p in CONTEXT["Parents"])):
+                sys.exit(10)
         if options[0] in PROBES:
             # Keep validation events and cancellation markers in WSL memory only.
             with tempfile.TemporaryDirectory(dir="/dev/shm") as directory:
@@ -234,6 +260,17 @@ if __name__ == "__main__":
                 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
                 sys.exit(launch(execution, profile, *options))
         sys.exit(launch(execution, profile, *options))
+    if operation == "verify-parent":
+        chain, parent = options
+        if uuid.UUID(hex=parent).hex != parent:
+            sys.exit(10)
+        with (LOGS / (parent + ".batch.jsonl")).open(encoding="utf8") as history:
+            events = [json.loads(line) for line in history]
+        last = events[-1]
+        sys.exit(0 if last.get("context", {}).get("Chain") == chain and last["job"] == "controller"
+                 and last["run"] == parent and last["profile"] == profile and last["state"] == "Successful"
+                 and last["code"] == 0 and events[-2]["job"] == "report"
+                 and events[-2]["state"] == "Successful" else 1)
     if operation == "stage":
         if "MG_PROBE_DIR" in os.environ:
             LOGS = Path(os.environ["MG_PROBE_DIR"])

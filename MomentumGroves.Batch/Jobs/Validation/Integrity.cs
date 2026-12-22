@@ -105,8 +105,9 @@ internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> ch
                 """);
         }
         await RowsAsync(table, "required values", string.Join(" OR ", required));
-        await RowsAsync(table, "duplicate primary key",
-            $"({entity.Key}) IN (SELECT {entity.Key} FROM momentum_groves.{table} GROUP BY {entity.Key} HAVING count(*) > 1)");
+        await CheckAsync(table + " duplicate primary key", "Review affected records.",
+            $"SELECT location FROM (SELECT ctid::text AS location, count(*) OVER (PARTITION BY {entity.Key}) AS copies " +
+            $"FROM momentum_groves.{table}) duplicates WHERE copies > 1");
     }
 
     /// <summary>
@@ -172,10 +173,10 @@ internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> ch
             row => !row.IsDBNull(1) && !Guid.TryParseExact(row.GetString(1), "D", out _));
         await CheckAsync("appstate documents", "Invalid JSON or over the application size limit.",
             "SELECT key,jsonvalue,ctid::text FROM momentum_groves.appstate", InvalidDocument);
-        await CheckAsync("appstate unknown key", "Key outside the supported application state contract.",
+        await CheckAsync("appstate unknown key", "Review unrecognized keys privately against MomentumDataService.AllowedKeys. Tuple locations apply only to this snapshot.",
             "SELECT ctid::text,key FROM momentum_groves.appstate",
             row => !row.IsDBNull(1) && !StateKeys.Contains(row.GetString(1)), true);
-        await RowsAsync("appstate", "blank key", "btrim(key)=''");
+        await RowsAsync("appstate", "blank key", "key ~ '^[[:space:]]*$'");
         foreach (var (table, field) in new[] { ("appstate", "updatedutc"), ("recipes", "createdutc") })
         {
             await CheckAsync(table + " " + field, "Unreadable application timestamp.",
@@ -267,6 +268,12 @@ internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> ch
             }
             checks.Add(new JobCheck(name, count == 0 ? "Passed" : warning ? "Warning" : "Violation",
                 count == 0 ? "Checked." : detail, count) { Identifiers = ids.ToArray() });
+        }
+        catch (PostgresException error) when (!token.IsCancellationRequested &&
+            error.SqlState is "40001" or "40P01" or "57P03")
+        {
+            checks.Add(new JobCheck(name, "Incomplete", "Transient database conflict. Retry the assessment."));
+            throw;
         }
         catch (Exception error) when (!token.IsCancellationRequested && error is NpgsqlException or InvalidCastException)
         {

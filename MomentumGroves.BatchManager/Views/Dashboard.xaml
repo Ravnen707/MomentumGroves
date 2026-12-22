@@ -63,10 +63,13 @@
                 <Border Style="{StaticResource Card}" Padding="12,10">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="12,2,12,12">
+                            <Button Content="Planning" Click="PlanWork" IsEnabled="{Binding Ready}" Margin="0,0,10,0"/>
                             <RadioButton Style="{StaticResource EnvironmentFilter}" Content="Operational"
                                          IsChecked="{Binding Operational, Mode=TwoWay}"/>
                             <RadioButton Style="{StaticResource EnvironmentFilter}" Content="Practice" Margin="6,0,0,0"
                                          IsChecked="{Binding Practice, Mode=TwoWay}"/>
+                            <TextBlock Text="{Binding PlanningStatus}" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                                       Margin="12,0" MaxWidth="420" TextWrapping="Wrap"/>
                         </StackPanel>
                         <Grid Margin="12,0,12,5">
                             <Grid.ColumnDefinitions>
@@ -163,7 +166,7 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Card}" Margin="0,14,0,0" Visibility="{Binding ShowDetails, Converter={StaticResource Visible}}">
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                     <StackPanel>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Cancel" Click="Cancel" Padding="12,4"
@@ -197,44 +200,65 @@
                         </TextBlock>
                     </StackPanel>
                 </Border>
-                <Grid Margin="0,14,0,0" Visibility="{Binding ShowDetails, Converter={StaticResource Visible}}">
+                <Grid Margin="0,14,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.85*"/>
-                        <ColumnDefinition Width="14"/>
-                        <ColumnDefinition Width="*" MinWidth="300"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}" Padding="12">
+                    <Border Style="{StaticResource Card}" Padding="8,10">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Heading}" Text="Job stages" Margin="4,0,0,8"/>
                             <DataGrid ItemsSource="{Binding Jobs}" IsReadOnly="True" AutoGenerateColumns="False"
                                       HeadersVisibility="Column" CanUserSortColumns="False" CanUserReorderColumns="False"
                                       CanUserResizeRows="False" ScrollViewer.VerticalScrollBarVisibility="Disabled" GridLinesVisibility="Horizontal"
                                       HorizontalGridLinesBrush="{DynamicResource GridLineBrush}" BorderThickness="0" Background="{DynamicResource PanelBrush}"
-                                      RowBackground="{DynamicResource PanelBrush}" FontSize="13" MinRowHeight="40"
-                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                      RowBackground="{DynamicResource PanelBrush}" FontSize="12" MinRowHeight="40"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                <DataGrid.Resources>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="Padding" Value="2,6"/>
+                                        <Setter Property="FontSize" Value="11"/>
+                                    </Style>
+                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="DataGridCell">
+                                                    <ContentPresenter Margin="2,4" VerticalAlignment="Center"/>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                    <Style x:Key="StageValue" TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap"/>
+                                        <Setter Property="FontSize" Value="11"/>
+                                    </Style>
+                                </DataGrid.Resources>
                                 <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="Stage" Width="1.4*" MinWidth="150">
+                                    <DataGridTemplateColumn Header="Stage" Width="1.1*" MinWidth="46">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                                                    <TextBlock Text="{Binding Job}" Style="{StaticResource Muted}" FontFamily="Consolas"/>
+                                                    <TextBlock Text="{Binding Job}" Style="{StaticResource Muted}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"/>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="Status" Width="98">
+                                    <DataGridTemplateColumn Header="Status" Width="70">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Border Style="{StaticResource StateBadge}">
-                                                    <TextBlock Text="{Binding DisplayState}" FontSize="12" FontWeight="SemiBold"/>
+                                                <Border Style="{StaticResource StateBadge}" Padding="3,3">
+                                                    <TextBlock Text="{Binding DisplayState}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                 </Border>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Duration" Binding="{Binding Elapsed}" Width="77"/>
-                                    <DataGridTextColumn Header="Exit" Binding="{Binding Code}" Width="40"/>
-                                    <DataGridTemplateColumn Header="Result" Width="*">
+                                    <DataGridTextColumn Header="Duration" Binding="{Binding Elapsed}" Width="55" ElementStyle="{StaticResource StageValue}"/>
+                                    <DataGridTextColumn Header="Exit" Binding="{Binding Code}" Width="27" ElementStyle="{StaticResource StageValue}"/>
+                                    <DataGridTemplateColumn Header="Result" Width="1.25*" MinWidth="46">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" ToolTip="{Binding Detail}"/>
@@ -245,17 +269,59 @@
                             </DataGrid>
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                    <Border Grid.Column="2" Style="{StaticResource Card}" Padding="10" IsHitTestVisible="False" Focusable="False">
                         <StackPanel>
-                            <StackPanel Visibility="{Binding Selected.HasBackupHistory, Converter={StaticResource Visible}}">
+                            <TextBlock Text="Environment and Actions" Style="{StaticResource Heading}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <Grid Background="{DynamicResource TableHeaderBrush}" TextElement.Foreground="{DynamicResource TableHeadingBrush}"
+                                  TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="76"/>
+                                    <ColumnDefinition Width="76"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Workflow" Margin="4,6"/>
+                                <TextBlock Grid.Column="1" Text="Run" HorizontalAlignment="Center" Margin="0,6"/>
+                                <TextBlock Grid.Column="2" Text="Validate" HorizontalAlignment="Center" Margin="0,6"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Overview}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0,0,0,1" Padding="0,8" MinHeight="44">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="76"/>
+                                                    <ColumnDefinition Width="76"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                           VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource TableTextBrush}"/>
+                                                <Border Grid.Column="1" DataContext="{Binding Run}" Style="{StaticResource StateBadge}"
+                                                        Padding="4,3" HorizontalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayState}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
+                                                </Border>
+                                                <Border Grid.Column="2" DataContext="{Binding Validate}" Style="{StaticResource StateBadge}"
+                                                        Padding="4,3" HorizontalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayState}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Pending · No recorded result" Style="{StaticResource Muted}" Margin="4,8,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding OverviewNotice}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="4" Style="{StaticResource Card}" Padding="10">
+                        <StackPanel>
+                            <StackPanel>
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="Check integrity" Click="CheckIntegrity"
-                                            IsEnabled="{Binding Ready}" Padding="8,4"
-                                            Visibility="{Binding PageSelection.CanCheckIntegrity, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+                                            IsEnabled="{Binding CanCheckBackups}" Padding="6,4"
                                             ToolTip="Check saved snapshots and reconcile interrupted publications"/>
-                                    <TextBlock Text="Backup history" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Backup history" Style="{StaticResource Heading}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                 </DockPanel>
-                                <TextBlock Text="{Binding HistoryCaption}" Style="{StaticResource Muted}" Margin="0,3,0,6"/>
+                                <TextBlock Text="{Binding HistoryCaption}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,6"/>
                                 <TextBlock Text="No registered backups" Foreground="{DynamicResource EmptyBrush}" Margin="0,8">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -279,7 +345,7 @@
                                                     </DockPanel>
                                                     <WrapPanel Margin="0,4,0,0">
                                                         <TextBlock Text="{Binding Generation}" Foreground="{DynamicResource GenerationBrush}" FontSize="12" FontWeight="SemiBold"/>
-                                                        <TextBlock Text="  ·  Validated at publication" Style="{StaticResource Muted}"/>
+                                                        <TextBlock Text="  ·  Validated at publication" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Border>
@@ -288,19 +354,35 @@
                                 </ItemsControl>
                             </StackPanel>
                             <TextBlock Text="Execution history" FontWeight="SemiBold" Margin="0,14,0,6"/>
-                            <DockPanel IsEnabled="{Binding CanReview}">
-                                <Button DockPanel.Dock="Right" Content="View" Click="Review" Margin="6,0,0,0"
-                                        IsEnabled="{Binding HasItems, ElementName=SavedRuns}"/>
-                                <ComboBox x:Name="SavedRuns" ItemsSource="{Binding Runs}" DisplayMemberPath="Title"
+                            <WrapPanel IsEnabled="{Binding CanReview}">
+                                <ComboBox Width="154" ItemsSource="{Binding States}" SelectedItem="{Binding FilterState, Mode=TwoWay}" AutomationProperties.Name="Result"/>
+                                <ComboBox Width="132" Margin="4,0" ItemsSource="{Binding Triggers}" SelectedItem="{Binding FilterTrigger, Mode=TwoWay}" AutomationProperties.Name="Trigger"/>
+                            </WrapPanel>
+                            <WrapPanel IsEnabled="{Binding CanReview}" Margin="0,6">
+                                <DatePicker Width="138" SelectedDate="{Binding From}" ToolTip="From local date" AutomationProperties.Name="From"/>
+                                <DatePicker Width="138" SelectedDate="{Binding Through}" ToolTip="Through local date" AutomationProperties.Name="Through" Margin="4,0"/>
+                            </WrapPanel>
+                            <StackPanel IsEnabled="{Binding CanReview}">
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button Content="Filter" Click="FilterHistory"/>
+                                    <Button Content="View" Click="Review" Margin="6,0,0,0" IsEnabled="{Binding HasItems, ElementName=SavedRuns}"/>
+                                    <Button Content="Retry" Click="Retry" Margin="6,0,0,0" ToolTip="Retry a failed read-only chain"/>
+                                </WrapPanel>
+                                <ComboBox x:Name="SavedRuns" ItemsSource="{Binding Runs}" MinHeight="30"
                                           FontSize="12" VerticalContentAlignment="Center" IsSynchronizedWithCurrentItem="True"
                                           ToolTip="{Binding SelectedItem.Title, RelativeSource={RelativeSource Self}}"
-                                          AutomationProperties.Name="Saved executions"/>
-                            </DockPanel>
+                                          AutomationProperties.Name="Saved executions">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
-                <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="14,10,14,14"
-                        Visibility="{Binding ShowDetails, Converter={StaticResource Visible}}">
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="14,10,14,14">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock DockPanel.Dock="Right" Text="Local time · Newest first" Style="{StaticResource Muted}"/>

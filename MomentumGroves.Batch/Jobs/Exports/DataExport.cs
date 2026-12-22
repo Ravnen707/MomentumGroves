@@ -22,8 +22,8 @@ internal static class DataExport
         {
             throw new InvalidDataException();
         }
-        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        var reserved = new List<string> { Store.Local, Path.TrimEndingDirectorySeparator(checkout) };
+        path = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+        var reserved = new List<string> { Store.Local, Path.TrimEndingDirectorySeparator(Path.GetFullPath(checkout)) };
         if (!string.IsNullOrWhiteSpace(settings.Root))
         {
             reserved.Add(Store.Category(checkout, false));
@@ -113,6 +113,8 @@ internal static class DataExport
         using var parent = new DirectoryGuard();
         parent.Pin(root, false);
         RequirePrivate(root);
+        using var reservation = new FileStream(Path.Combine(root, ".export.lock"), FileMode.CreateNew,
+            FileAccess.Write, FileShare.None, 4096, FileOptions.DeleteOnClose);
         var stamp = DateTimeOffset.UtcNow;
         string folder = FormattableString.Invariant($"export-{stamp:yyyyMMddTHHmmssfffffffZ}-{run}");
         string staging = Path.Combine(root, ".partial-" + Guid.NewGuid().ToString("N"));

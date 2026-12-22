@@ -1,1 +1,5 @@
-{"Root":"C:\\Users\\ravne\\Desktop\\MomentumGroves\\Backups"}
+{
+    "Root":  "C:\\Users\\ravne\\Desktop\\MomentumGroves\\Backups",
+    "ExportRoot":  "C:\\Users\\ravne\\Desktop\\MGExports",
+    "MobileDataApiEnabled":  true
+}

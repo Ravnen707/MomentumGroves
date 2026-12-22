@@ -10,7 +10,52 @@ namespace MomentumGroves.BatchManager.Views;
 
 public partial class Dashboard : Window
 {
+    /// <summary>
+    /// Dispatch due schedules only outside modal dialogs.
+    /// </summary>
+    private async void Tick(object? sender, EventArgs args)
+    {
+        await model.TickAsync(OwnedWindows.Count != 0);
+    }
+
+    /// <summary>
+    /// Edit disabled schedules and workflow rules while idle.
+    /// </summary>
+    private void PlanWork(object sender, RoutedEventArgs args)
+    {
+        if (model.Ready && model.Planner.Available)
+        {
+            new Planning(this, new PlanEditor(model.Planner)).ShowDialog();
+            model.RefreshControls();
+        }
+    }
+
+    /// <summary>
+    /// Apply filters to the selected workflow's execution history.
+    /// </summary>
+    private void FilterHistory(object sender, RoutedEventArgs args)
+    {
+        model.RefreshControls();
+    }
+
+    /// <summary>
+    /// Authorize a separate linked chain after reviewing a failed read-only operation.
+    /// </summary>
+    private async void Retry(object sender, RoutedEventArgs args)
+    {
+        if (SavedRuns.SelectedItem is not SavedRun run || !model.CanRetry(run))
+        {
+            MessageBox.Show(this, "Select a failed read-only workflow without publishing prerequisites. Review publication history before starting any new write.", "Retry unavailable");
+            return;
+        }
+        if (new Confirmation(this, "Retry live workflow?", run.Title + "\n" + model.Planner.Current.Describe(run.Action), "Retry").ShowDialog() == true)
+        {
+            await model.RunAsync(run.Action, retry: run.Id);
+        }
+    }
+
     private readonly DashboardModel model = new();
+    private readonly System.Windows.Threading.DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(10) };
 
     /// <summary>
     /// Connects the dashboard to its independent workflow model.
@@ -20,6 +65,13 @@ public partial class Dashboard : Window
         InitializeComponent();
         DataContext = model;
         UpdateThemeButton(true);
+        timer.Tick += Tick;
+        timer.Start();
+        Closed += (_, _) =>
+        {
+            timer.Stop();
+            model.Planner.Dispose();
+        };
     }
 
     /// <summary>
@@ -70,19 +122,20 @@ public partial class Dashboard : Window
         {
             string question = workflow.Operation switch
             {
+                "audit" => "Inspect live database security metadata in a read-only transaction?",
                 "health" => "Check live service availability, database access and local storage?",
                 "integrity" => "Inspect live records in a read-only transaction?",
                 "export" => "Write personal data to unencrypted CSV files in the configured private export directory?",
                 _ => throw new InvalidOperationException()
             };
-            if (new Confirmation(this, workflow.Name, question, "Run").ShowDialog() == true)
+            if (new Confirmation(this, workflow.Name, question + "\n" + model.Planner.Current.Describe(workflow.RunAction), "Run").ShowDialog() == true)
             {
                 await model.RunAsync(workflow.RunAction);
             }
             return;
         }
         if (!workflow.IsLive || new Confirmation(this, "Confirm live backup",
-                "Read live Supabase data and retain the two latest validated batch backups?",
+                "Read live Supabase data?\n" + model.Planner.Current.Describe("backup"),
                 "Run live backup").ShowDialog() == true)
         {
             await model.RunAsync("backup");

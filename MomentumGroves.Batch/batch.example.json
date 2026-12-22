@@ -3,5 +3,6 @@
   "Distribution": "Ubuntu",
   "Dotnet": null,
   "ExportRoot": "C:/Users/Example/Exports",
-  "FridaPath": null
+  "FridaPath": null,
+  "MobileDataApiEnabled": false
 }

@@ -16,7 +16,8 @@ internal static class Orchestrator
     /// <param name="backup">A registered filename for isolated verification.</param>
     /// <param name="token">Cancels launch or requests cooperative shutdown after launch.</param>
     /// <returns>The controller exit code or 76 after cooperative cancellation.</returns>
-    internal static async Task<int> RunAsync(string id, string profile, string action, string? backup, Journal journal, CancellationToken token)
+    internal static async Task<int> RunAsync(string id, string profile, string action, string? backup, Journal journal, CancellationToken token, Models.RunContext? context = null,
+        CancellationToken deadline = default)
     {
         var (host, dll, distribution) = Layout.Resolve();
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wsl.exe"))
@@ -35,6 +36,11 @@ internal static class Orchestrator
         {
             info.ArgumentList.Add(backup);
         }
+        if (context != null)
+        {
+            info.ArgumentList.Add("-");
+            info.ArgumentList.Add(System.Text.Json.JsonSerializer.Serialize(context));
+        }
         token.ThrowIfCancellationRequested();
         using var process = Process.Start(info)!;
         var finished = DrainControllerAsync(process, journal, profile);
@@ -44,8 +50,8 @@ internal static class Orchestrator
         }
         catch (OperationCanceledException)
         {
-            await StopControllerAsync(id, process, finished);
-            return 76;
+            await StopControllerAsync(id, process, finished, deadline.IsCancellationRequested);
+            return deadline.IsCancellationRequested ? 77 : 76;
         }
         return process.ExitCode;
     }
@@ -73,7 +79,7 @@ internal static class Orchestrator
     /// <param name="process">The controller to terminate if cooperative shutdown fails.</param>
     /// <param name="finished">The controller exit and stream drain task.</param>
     /// <returns>The bounded shutdown task.</returns>
-    private static async Task StopControllerAsync(string id, Process process, Task finished)
+    private static async Task StopControllerAsync(string id, Process process, Task finished, bool timedOut)
     {
         try
         {
@@ -85,6 +91,10 @@ internal static class Orchestrator
             else
             {
                 Directory.CreateDirectory(Layout.Logs);
+                if (timedOut)
+                {
+                    File.Open(Path.Combine(Layout.Logs, id + ".timeout"), FileMode.OpenOrCreate).Dispose();
+                }
                 File.Open(Path.Combine(Layout.Logs, id + ".cancel"), FileMode.OpenOrCreate).Dispose();
             }
             await finished.WaitAsync(TimeSpan.FromSeconds(25));

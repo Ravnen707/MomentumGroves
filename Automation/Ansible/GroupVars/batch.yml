@@ -3,6 +3,8 @@ job_plans:
   backup: [preflight, connect, create, validate, publish]
   restore: [restore-connect, select, restore]
   check: [preflight, history]
+  audit: [probe-audit, audit]
+  probe-audit: [probe-audit]
   health: [probe-health, health]
   integrity: [probe-integrity, integrity]
   export: [probe-export, export]

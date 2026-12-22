@@ -42,7 +42,9 @@ internal static class Health
             using var guard = new DirectoryGuard();
             guard.Pin(Path.GetDirectoryName(Path.GetFullPath(path))!, false);
             using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            if (file.Length == 0)
+            Span<byte> header = stackalloc byte[16];
+            file.ReadExactly(header);
+            if (!header.SequenceEqual("SQLite format 3\0"u8))
             {
                 throw new InvalidDataException();
             }
@@ -64,6 +66,7 @@ internal static class Health
                 throw new InvalidDataException();
             }
             using var input = File.OpenRead(file);
+            _ = JsonSerializer.Deserialize<Dictionary<string, double>>(input) ?? throw new InvalidDataException();
             return Task.CompletedTask;
         }, token, true);
         await CheckAsync(checks, "Backup storage", "Check Root, NTFS permissions and disk capacity.", () =>
@@ -107,6 +110,12 @@ internal static class Health
             await probe();
             checks.Add(new JobCheck(name, "Passed", "Available."));
         }
+        catch (PostgresException error) when (!token.IsCancellationRequested &&
+            error.SqlState is "40001" or "40P01" or "57P03")
+        {
+            checks.Add(new JobCheck(name, "Incomplete", "Transient database conflict. Retry the assessment."));
+            throw;
+        }
         catch (Exception) when (!token.IsCancellationRequested)
         {
             checks.Add(new JobCheck(name, optional ? "Warning" : "Failed", hint));
@@ -118,13 +127,18 @@ internal static class Health
     /// </summary>
     private static void Capacity(string path, string name, List<JobCheck> checks)
     {
-        long free = new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace;
-        if (free <= 0)
+        var drive = new DriveInfo(Path.GetPathRoot(path)!);
+        long free = drive.AvailableFreeSpace;
+        long total = drive.TotalSize;
+        if (free <= 0 || total <= 0)
         {
             throw new IOException();
         }
-        checks.Add(new JobCheck(name + " space", free < 1L << 30 ? "Warning" : "Passed",
-            $"{free / 1048576:N0} MiB available."));
+        const long gibibyte = 1L << 30;
+        string capacity = FormattableString.Invariant(
+            $"{drive.Name} {free / (double)gibibyte:F2} GiB available to this user ({free} bytes), {total / (double)gibibyte:F2} GiB total.");
+        checks.Add(new JobCheck(name + " space", free < gibibyte ? "Warning" : "Passed",
+            free < gibibyte ? capacity + " Less than 1 GiB available." : capacity));
     }
 
     /// <summary>

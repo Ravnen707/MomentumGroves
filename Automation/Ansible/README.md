@@ -1,6 +1,6 @@
 # Local Ansible practice
 
-## Manual batch workflows
+## Batch workflows
 
 Use the [BatchManager guide](../../MomentumGroves.Batch/README.md) for graphical launch and isolated exercises.
 The manager starts batch.py in the configured WSL distribution from this directory.
@@ -15,7 +15,11 @@ Validate uses the probe plans without acquiring a lease. Its temporary events an
 markers use WSL memory under /dev/shm. Batch Manager receives structured results through the
 controller pipe. Check integrity remains a separate action with its own journal.
 
-The live health, integrity and export actions use independent probes and separate execution histories.
+The desktop owns schedule claims, recovery limits and workflow graph traversal. Each predecessor
+ID is checked by the playbook against a successful controller and report in the current chain
+before any dependent stages run. Unrelated journals cannot satisfy these dependencies.
+
+The live health, integrity, audit and export actions use independent probes and separate execution histories.
 Their Run plans require a successful probe before processing. They use read-only connections or
 private export staging, so they do not reserve or recover the backup category. The role checks the
 transport status, job identity and assessment. The execution journal retains structured findings.

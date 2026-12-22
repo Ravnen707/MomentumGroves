@@ -86,6 +86,7 @@ internal sealed record Workflow(string Category, string Name, string Description
         new("Verification", "Backup Restore Verification", "Saved live snapshot in private memory", "live", true, false, RestoreStages),
         Live("System Health Check", "Check services, configuration and storage", "health"),
         Live("Database Integrity Check", "Inspect schema, relationships and data rules", "integrity"),
+        Live("Database Security Audit", "Review database grants, roles and row security", "audit"),
         Live("Data Export", "Publish verified CSV files to private storage", "export")
     ];
 
@@ -100,7 +101,7 @@ internal sealed record BackupItem(string Filename, string Generation, DateTimeOf
 {
     public string Summary => $"{Generation} · {Published} · {Size}";
     public string Published => PublishedUtc?.ToLocalTime().ToString("g") ?? "Unknown date";
-    public string Size => Bytes >= 1048576 ? $"{Bytes / 1048576d:N1} MB" : $"{Bytes / 1024d:N1} KB";
+    public string Size => Bytes >= 1048576 ? $"{Bytes / 1048576d:N1} MiB" : $"{Bytes / 1024d:N1} KiB";
 
     /// <summary>
     /// Reads the UTC publication timestamp from the registered name without opening SQLite.

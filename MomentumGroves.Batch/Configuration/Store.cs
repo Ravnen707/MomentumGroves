@@ -8,7 +8,7 @@ using Microsoft.Win32.SafeHandles;
 namespace MomentumGroves.Batch.Configuration;
 
 public sealed record Store(string Root, string Distribution = "Ubuntu", string? Dotnet = null,
-    string? ExportRoot = null, string? FridaPath = null)
+    string? ExportRoot = null, string? FridaPath = null, bool MobileDataApiEnabled = false)
 {
     internal static readonly string Local = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MomentumGroves");
@@ -19,7 +19,8 @@ public sealed record Store(string Root, string Distribution = "Ubuntu", string? 
     internal static Store Load(string checkout)
     {
         string path = Path.Combine(checkout, "MomentumGroves.Batch", "batch.local.json");
-        return File.Exists(path) ? JsonSerializer.Deserialize<Store>(File.ReadAllText(path))! : new Store("");
+        return File.Exists(path) ? JsonSerializer.Deserialize<Store>(File.ReadAllText(path),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidDataException() : new Store("");
     }
 
     /// <summary>

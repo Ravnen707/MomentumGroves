@@ -23,6 +23,12 @@
           - lookup('env', 'MG_ROOT') | length > 0
           - lookup('env', 'MG_HOST') | length > 0
 
+    - name: Require successful final reports from this execution chain
+      ansible.builtin.command:
+        argv: "{{ transport[:2] + ['verify-parent', execution, profile, chain, item] }}"
+      loop: "{{ predecessors | default([]) }}"
+      changed_when: false
+
     - name: Guarantee a report even on unexpected transport errors
       block:
         - name: Run each dependent job in order

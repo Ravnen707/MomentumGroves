@@ -11,7 +11,7 @@ internal static class Program
     /// </summary>
     private static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("health" or "integrity" or "export" or
+        if (args.Length == 0 || args[0] is not ("audit" or "probe-audit" or "health" or "integrity" or "export" or
                 "probe-health" or "probe-integrity" or "probe-export" or "probe-paths" or "probe-source" or "probe-input" or
                 "lease" or "restore-lease" or "preflight" or "connect" or
                 "create" or "validate" or "publish" or "history" or "restore-connect" or "select" or "restore") ||
@@ -43,6 +43,11 @@ internal static class Program
                 IOException => "Check file locks, available storage and paths.",
                 _ => "Check runtime dependencies and configuration."
             };
+            if (args[0] is ("health" or "integrity" or "audit" or "probe-audit" or "probe-integrity") &&
+                error is PostgresException { SqlState: "40001" or "40P01" or "57P03" })
+            {
+                return Result(args[0], 65, "Transient database conflict. Retry the read-only inspection.", job.Checks);
+            }
             return Result(args[0], error is OperationCanceledException && job.Code != 51 ? 76 : job.Code, job.Hint + " " + reason, job.Checks);
         }
     }

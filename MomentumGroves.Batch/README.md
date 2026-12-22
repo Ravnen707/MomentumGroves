@@ -1,4 +1,4 @@
-# Manual batch jobs
+# Batch Manager
 
 Open MomentumGroves.sln and choose the **MomentumGroves.BatchManager** .NET project in Rider. Use Debug or Release with Any CPU. The build dependency compiles Batch in the same configuration. After build approval, Run starts the desktop manager. Keep both output folders in the checkout.
 
@@ -17,7 +17,7 @@ SupabaseBackupRepository streams momentum_groves.appstate, customfoods, recipes,
 
 Use one Windows account and private, fixed NTFS storage. Junctions, symlinks, short aliases and network shares are rejected. Keep the per-user registry under `%LOCALAPPDATA%\MomentumGroves\Registry` intact. It stores verified source counts, expected schema fingerprints, SHA-256 digests and NTFS identities. Protect this directory and the checkout with user-only permissions. Files without registry records, including older receipt-only snapshots, are outside automatic retention.
 
-**Validate** checks prerequisites through Ansible without reserving the category, creating directories, recovering publications or running the operation. Live backup checks read access to each source table without copying rows. Practice and fault simulation use SQLite only. For restore verification, select a generation first. Validation checks local access, registration and format without restoring or contacting Supabase. Results are transient. Access checks cannot guarantee future writes, available space or unchanged permissions.
+**Validate** checks prerequisites through Ansible without reserving the category, creating backup directories, recovering publications or running the operation. Live backup checks read access to each source table without copying rows. Practice and fault simulation use SQLite only. For restore verification, select a generation first. Validation checks local access, registration and format without restoring or contacting Supabase. Detailed validation events stay in memory. Batch Manager saves only the profile, action, final status and completion time in the execution history directory. Access checks cannot guarantee future writes, available space or unchanged permissions.
 
 **Check integrity** in Backup history retains the existing publication recovery and full saved-file verification for the live and practice backup rows.
 
@@ -32,14 +32,55 @@ Failures leave incomplete work isolated in .mg-staging by execution ID. Next pre
 3. Return to Practice. Run twice more. Each time only the newest pair should remain. Use Check integrity and open the folder. Check a second window cannot run concurrently.
 4. Only with separate owner approval select Live and confirm Run Backup. This permits live reads and retention of the latest two batch snapshots.
 
-The execution journal is `Automation/Ansible/practice/<id>.batch.jsonl`. Times are UTC. Job exits are 10 preflight/configuration, 20 connectivity, 30 creation, 40 staged validation, 41 history verification, 50 publication and 51 post-publication cleanup. Transport errors use 70, missing controller dependencies 71, unavailable reservation 75 and cancellation or timeout 76. Ansible returns its own overall status.
+The execution journal is `Automation/Ansible/practice/<id>.batch.jsonl`. Times are UTC. Job exits are 10 preflight/configuration, 20 connectivity, 30 creation, 40 staged validation, 41 history verification, 50 publication and 51 post-publication cleanup. Transport errors use 70, missing controller dependencies 71, unavailable reservation 75, cancellation 76, timeout 77 and blocked workflow 78. Older journals also used 76 for timeouts. Ansible returns its own overall status.
 
 [Monorepo overview](../README.md)
+
+## Operational planning
+
+Use **Planning** to manage live backup, health, integrity, security audit and export.
+Practice, single prerequisite checks and restore selection stay manual. The desktop opens on Operational. Both environments show job stages, backup history and the last execution log before any run.
+Plans are per checkout under `%LOCALAPPDATA%\MomentumGroves\BatchManager`, with one planning owner
+per Windows user. Protect this directory and the checkout. Only a trusted local user should edit either.
+A locked or unreadable plan suspends live chain launches. Close competing windows and review the plan
+before reopening. Execution journals are separate from schedules and are retained on removal.
+
+Select a workflow, select all direct prerequisites and save the workflow rules. The diagram lists the
+required inputs for each operation. Saving rules disables schedules so their complete live effects can
+be approved again. Cycles are rejected. Each launch creates a new chain. Independent assessments can
+run together. Publishers run separately. A shared predecessor executes once per chain. A complete
+successful report, including advisory warnings, permits dependent work. Failed, incomplete, cancelled
+or timed-out prerequisites prevent downstream processing. Validate checks only the chosen workflow.
+
+Schedules use Europe/Copenhagen. Enter a start date and 24-hour time. Weekly uses that weekday and
+monthly uses that day of month, skipping months without it. Missing spring times skip and repeated
+autumn times use the first occurrence. Add and update save disabled definitions. Select the saved
+row and explicitly enable it to authorize unattended live work, including any retention or plaintext
+export in the graph. The dashboard checks every ten seconds outside modal dialogs. It must remain
+open. A run due before startup or delayed by a minute is missed. Missed intervals collapse into one
+blocked record. When busy or several rows are due together, additional runs are blocked without
+queuing. The occurrence advances on disk before launch. A crash can leave a claim without a result.
+Review history and any publication before a new launch. Claims are never automatically replayed.
+
+A chain has a 41-minute desktop deadline including waits. Automatic retries default to zero.
+Only a complete health, integrity or security assessment can repeat on explicit transient exit 65
+(serialization conflict, deadlock or temporarily unavailable server). Choose up to five retries with
+a delay of 1–3600 seconds. Other failures require review. Manual Retry starts a fresh, linked chain
+only for a failed read-only workflow whose prerequisites are also read-only. No current job guarantees
+stage continuation. Backup and export always require a separate new run after checking publication.
+
+Select the workflow and apply result, trigger and inclusive local date filters in execution history.
+View shows stage times, durations, codes, findings and chain references. Match parent IDs with their
+workflow histories. Attempt zero denotes a skipped schedule. Automatic attempts retain the originating
+trigger. Environment and Actions shows the latest completed Run and Validate independently for
+each workflow in the section, regardless of category or history filters. Pending means no recorded
+result. Earlier transient validations cannot be recovered. Embedded prerequisite stages and Check
+integrity do not replace either result.
 
 ## Live operations
 
 Under Operational, choose Run and confirm the live operation. Validate runs only its prerequisite stage.
-The execution log includes individual findings, counts and bounded identifier samples. Validate results
+The execution log includes individual findings, counts and bounded identifier samples. Validate details
 remain transient. Runs are saved separately for each operation. Restrict access to the checkout and journal.
 
 - **System Health Check** validates diagnostic configuration and SQLite availability before running.
@@ -54,6 +95,14 @@ remain transient. Runs are saved separately for each operation. Restrict access 
   Each rule shows at most 20 identifiers. Parenthesized PostgreSQL tuple locations are snapshot-local
   references for records without a safe key. State document checks cover JSON syntax, application
   keys and size. No repair or migration runs.
+- **Database Security Audit** uses the existing read-only connection and PostgreSQL catalogs.
+  Set `MobileDataApiEnabled` in batch.local.json to match the deployment (defaults to false).
+  Enable this setting only for the installed mobile API. Validate checks catalog access. Run checks
+  private-schema privileges, API roles and memberships, RPC owner rights, table and column grants,
+  sequence access, routine exposure, RLS and policies on the seven tables. It emits fixed labels
+  and counts. Check nonstandard grants and complex policy expressions manually against the installed
+  mobile scripts. The audit cannot prove arbitrary function bodies or policy predicates safe.
+  It never applies grants, migrations or repairs.
 - **Data Export** requires ExportRoot in batch.local.json. Choose an existing private local NTFS
   directory outside the checkout, application data and backup category. The Windows user must own
   it and have write access. Remove shared grants including inherited grants. Only the owner, creator owner,
@@ -67,7 +116,7 @@ remain transient. Runs are saved separately for each operation. Restrict access 
   owner-only .partial-* directories may remain. They are never published or reused.
 
 Operational exit codes are 60 for prerequisites, 61 for failed health checks, 62 for confirmed
-integrity violations, 63 for incomplete inspection and 64 for export failure. Review the structured
+integrity or security violations, 63 for incomplete inspection and 64 for export failure. Review the structured
 findings even when some checks failed. Advisory warnings alone return zero.
 
 ## Restore verification

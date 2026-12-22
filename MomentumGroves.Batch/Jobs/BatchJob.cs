@@ -37,6 +37,16 @@ internal sealed class BatchJob(string run, string profile, string checkout)
         Hint = "Check operational configuration and dependencies.";
         switch (name)
         {
+            case "probe-audit":
+                Hint = "Check access to the PostgreSQL security catalogs.";
+                await SecurityAudit.InspectAsync(checkout, Checks, true, token);
+                Result = "Read-only security catalogs available.";
+                return;
+            case "audit":
+                Code = 63;
+                Hint = "Security inspection incomplete. Check catalog access.";
+                await SecurityAudit.InspectAsync(checkout, Checks, false, token);
+                break;
             case "probe-health":
                 _ = Store.Load(checkout) ?? throw new InvalidDataException();
                 await Snapshot.ConnectAsync(true, token);
@@ -104,7 +114,7 @@ internal sealed class BatchJob(string run, string profile, string checkout)
         {
             throw new OperationCanceledException();
         }
-        if (name is "health" or "integrity" or "export" or "probe-health" or "probe-integrity" or "probe-export")
+        if (name is "audit" or "probe-audit" or "health" or "integrity" or "export" or "probe-health" or "probe-integrity" or "probe-export")
         {
             if (profile != "live")
             {
