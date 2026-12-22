@@ -11,18 +11,18 @@ public sealed class PcSyncPage : ContentPage
 
     private readonly Entry _address = new()
     {
-        Placeholder = "https://pc.example.com:5443", Keyboard = Keyboard.Url, TextColor = Nutrition.NutritionLayout.Ink
+        Placeholder = "https://pc.example.com:5443", Keyboard = Keyboard.Url,
     };
 
-    private readonly Entry _key = new() { IsPassword = true, TextColor = Nutrition.NutritionLayout.Ink };
-    private readonly Entry _fingerprint = new() { TextColor = Nutrition.NutritionLayout.Ink, IsSpellCheckEnabled = false };
+    private readonly Entry _key = new() { IsPassword = true };
+    private readonly Entry _fingerprint = new() { IsSpellCheckEnabled = false };
 
     private readonly Button _sync = new()
     {
-        Text = "Sync now", BackgroundColor = Nutrition.NutritionLayout.Accent, TextColor = Nutrition.NutritionLayout.Canvas
+        Text = "Sync now"
     };
 
-    private readonly Label _status = new() { TextColor = Nutrition.NutritionLayout.Muted };
+    private readonly Label _status = Nutrition.NutritionControls.Text("", true);
     private CancellationTokenSource? _activeSync;
     private int _appearance;
     private readonly bool _canSync;
@@ -33,6 +33,7 @@ public sealed class PcSyncPage : ContentPage
     /// <param name="provider">The active data provider.</param>
     public PcSyncPage(SyncService foodSync, TrainingSyncService trainingSync, DataProvider provider)
     {
+        Nutrition.NutritionLayout.StyleAction(_sync, primary: true);
         _foodSync = foodSync;
         _trainingSync = trainingSync;
         _canSync = !provider.IsCloud;
@@ -42,7 +43,6 @@ public sealed class PcSyncPage : ContentPage
             _sync.Text = "Save PC settings";
         }
         _key.IsVisible = _canSync;
-        BackgroundColor = Nutrition.NutritionLayout.Canvas;
         SemanticProperties.SetDescription(_address, "PC HTTPS address");
         SemanticProperties.SetDescription(_key, "Sync key");
         SemanticProperties.SetDescription(_fingerprint, "PC certificate SHA-256 fingerprint");
@@ -54,11 +54,11 @@ public sealed class PcSyncPage : ContentPage
                 Padding = 24, Spacing = 12,
                 Children =
                 {
-                    new Label { Text = "PC HTTPS address", TextColor = Nutrition.NutritionLayout.Ink }, _address,
-                    new Label { Text = "Sync key", TextColor = Nutrition.NutritionLayout.Ink, IsVisible = _canSync }, _key,
+                    new Label { Text = "PC HTTPS address" }, _address,
+                    new Label { Text = "Sync key", IsVisible = _canSync }, _key,
                     new Label
                     {
-                        Text = "Certificate fingerprint (for a private certificate)", TextColor = Nutrition.NutritionLayout.Ink
+                        Text = "Certificate fingerprint (for a private certificate)",
                     },
                     _fingerprint, _sync, _status
                 }

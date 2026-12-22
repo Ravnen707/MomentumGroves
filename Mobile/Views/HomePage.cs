@@ -11,7 +11,7 @@ public sealed class HomePage : ContentPage
     private readonly IServiceProvider _services;
     private readonly DataProvider _provider;
     private readonly Grid _body = new();
-    private readonly Grid _tabs = new() { Padding = new Thickness(4, 6), BackgroundColor = NutritionLayout.Panel };
+    private readonly Grid _tabs = new() { Padding = new Thickness(4, 6) };
     private readonly List<View> _sections = [];
     private readonly (string Title, NutritionSymbol Symbol)[] _items =
     [
@@ -34,7 +34,7 @@ public sealed class HomePage : ContentPage
         _provider = provider;
         Title = "Momentum Groves";
         NavigationPage.SetHasNavigationBar(this, false);
-        BackgroundColor = NutritionLayout.Canvas;
+        _tabs.SetDynamicResource(BackgroundColorProperty, "PanelColor");
         var root = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
         root.Add(_body);
         root.Add(_tabs, 0, 1);
@@ -244,7 +244,7 @@ public sealed class HomePage : ContentPage
         var color = selected ? NutritionLayout.Accent : NutritionLayout.Ink;
         var label = Text(title);
         label.FontSize = 12;
-        label.TextColor = color;
+        label.SetDynamicResource(Label.TextColorProperty, color);
         label.HorizontalTextAlignment = TextAlignment.Center;
         label.FontAttributes = selected ? FontAttributes.Bold : FontAttributes.None;
         var face = new VerticalStackLayout
@@ -256,8 +256,12 @@ public sealed class HomePage : ContentPage
         var button = new Button
         {
             CornerRadius = 16, MinimumHeightRequest = 56,
-            BackgroundColor = selected ? color.WithAlpha(.13f) : Colors.Transparent
+            BackgroundColor = Colors.Transparent
         };
+        if (selected)
+        {
+            button.SetDynamicResource(BackgroundColorProperty, "HighlightColor");
+        }
         SemanticProperties.SetDescription(button, selected ? $"{title}, selected" : title);
         button.Clicked += (_, _) =>
         {

@@ -12,12 +12,12 @@ public sealed class DataSettingsPage : ContentPage
     private readonly DataProvider _provider;
     private readonly Action _startNutritionSync;
     private bool _signedOut;
-    private readonly Label _account = new() { TextColor = Nutrition.NutritionLayout.Ink };
-    private readonly Label _status = new() { TextColor = Nutrition.NutritionLayout.Warning };
+    private readonly Label _account = new();
+    private readonly Label _status = new();
     private readonly VerticalStackLayout _actions = new() { Spacing = 12 };
 
     /// <summary>
-    /// Builds the existing provider configuration and authorized account sign-in screen.
+    /// Builds theme selection, provider configuration and authorized account sign-in.
     /// </summary>
     /// <param name="provider">The active data provider.</param>
     /// <param name="preferences">The app connection preferences.</param>
@@ -30,7 +30,19 @@ public sealed class DataSettingsPage : ContentPage
         _session = session;
         _startNutritionSync = startNutritionSync;
         Title = "Settings";
-        BackgroundColor = Nutrition.NutritionLayout.Canvas;
+        _status.SetDynamicResource(Label.TextColorProperty, Nutrition.NutritionLayout.Warning);
+        var theme = new ToolbarItem { Order = ToolbarItemOrder.Secondary, Text = "Theme" };
+        theme.Clicked += async (_, _) =>
+        {
+            var choice = await DisplayActionSheet("Theme", "Cancel", null, "Dark", "Light");
+            if ((choice is "Dark" or "Light") && Application.Current is App app)
+            {
+                var light = choice == "Light";
+                preferences.Set(App.LightPreference, light);
+                app.SelectTheme(light);
+            }
+        };
+        ToolbarItems.Add(theme);
         var url = Input("Supabase project URL", preferences.Get(ProjectUrlKey, ""));
         var key = Input("Supabase publishable key", preferences.Get(PublishableKey, ""));
         var email = Input("Email");
@@ -38,12 +50,11 @@ public sealed class DataSettingsPage : ContentPage
         var password = Input("Password");
         password.IsPassword = true;
 
-        _actions.Children.Add(new Label { Text = $"Active data provider: {provider.Name}", TextColor = Nutrition.NutritionLayout.Ink });
+        _actions.Children.Add(new Label { Text = $"Active data provider: {provider.Name}" });
         _actions.Children.Add(new Label
         {
             Text =
-                "The full training editor requires the PC. Cloud training refreshes exercise images from Supabase. Manual PC sync is available in standalone mode.",
-            TextColor = Nutrition.NutritionLayout.Ink
+                "The full training editor requires the PC. Cloud training refreshes exercise images from Supabase. Manual PC sync is available in standalone mode."
         });
         _actions.Children.Add(url);
         _actions.Children.Add(key);
@@ -167,6 +178,6 @@ public sealed class DataSettingsPage : ContentPage
     /// <returns>The editable field.</returns>
     private static Entry Input(string label, string value = "")
     {
-        return new Entry { Placeholder = label, Text = value, TextColor = Nutrition.NutritionLayout.Ink, PlaceholderColor = Nutrition.NutritionLayout.Muted };
+        return new Entry { Placeholder = label, Text = value };
     }
 }

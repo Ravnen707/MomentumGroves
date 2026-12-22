@@ -5,7 +5,7 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal sealed class MoveDiaryEntryPage : ContentPage
 {
-    private readonly DatePicker _destination = new() { TextColor = NutritionLayout.Ink };
+    private readonly DatePicker _destination = new();
     private readonly Label _status = Text("", true);
     private readonly Func<DateOnly, Task> _move;
     private readonly Button _submit;
@@ -21,7 +21,6 @@ internal sealed class MoveDiaryEntryPage : ContentPage
     {
         _move = move;
         Title = "Move diary entry";
-        BackgroundColor = NutritionLayout.Canvas;
         _destination.MinimumDate = DateTime.MinValue;
         _destination.MaximumDate = DateTime.MaxValue.Date;
         _destination.Date = date.ToDateTime(TimeOnly.MinValue);
@@ -68,7 +67,7 @@ internal sealed class MoveDiaryEntryPage : ContentPage
         }
         catch (Exception exception)
         {
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
         }
         finally
         {

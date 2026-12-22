@@ -8,7 +8,9 @@ namespace MomentumGroves.Mobile;
 /// </summary>
 public partial class App : Application
 {
+    public const string LightPreference = "Appearance.Light";
     private readonly IServiceProvider _services;
+    private string _dayAccent = NutritionLayout.Normal;
 
     /// <summary>
     /// Initializes the application.
@@ -18,6 +20,30 @@ public partial class App : Application
     {
         InitializeComponent();
         _services = services;
+        SelectTheme(Preferences.Default.Get(LightPreference, false));
+    }
+
+    /// <summary>Applies an explicit app theme independently of Android's system preference.</summary>
+    /// <param name="light">Whether the user selected light mode.</param>
+    public void SelectTheme(bool light)
+    {
+        NutritionLayout.ApplyTheme(Resources, light, _dayAccent);
+        UserAppTheme = light ? AppTheme.Light : AppTheme.Dark;
+    }
+
+    /// <summary>Updates the session's visual resources for the confirmed diary selection.</summary>
+    /// <param name="sick">Whether the selected day is sick.</param>
+    /// <param name="cheat">Whether the selected day is a cheat day.</param>
+    public void SelectDay(bool sick, bool cheat)
+    {
+        var accent = NutritionLayout.DayAccent(sick, cheat);
+        if (_dayAccent == accent)
+        {
+            return;
+        }
+
+        _dayAccent = accent;
+        NutritionLayout.ApplyDay(Resources, UserAppTheme == AppTheme.Light, accent);
     }
 
     /// <summary>
@@ -27,12 +53,6 @@ public partial class App : Application
     /// <returns>The application window.</returns>
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        Resources["CanvasColor"] = NutritionLayout.Canvas;
-        Resources["PanelColor"] = NutritionLayout.Panel;
-        Resources["InkColor"] = NutritionLayout.Ink;
-        Resources["MutedColor"] = NutritionLayout.Muted;
-        Resources["AccentColor"] = NutritionLayout.Accent;
-        Resources["LineBrush"] = new SolidColorBrush(NutritionLayout.Line);
         var homePage = _services.GetRequiredService<HomePage>();
         return CreateNavigationWindow(homePage);
     }

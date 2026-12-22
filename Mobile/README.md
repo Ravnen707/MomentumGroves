@@ -2,6 +2,8 @@
 
 **[Latest Mobile release updates](CURRENT_RELEASE.md)**
 
+Mobile starts in dark mode independently of Android. Choose **More → Settings → ⋮ → Theme** to switch between Dark and Light. The app remembers your choice on this device.
+
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
 Debug builds skip production update checks and ignore stored update requirements. **More → Application Updates** explains why production downloads and installation are unavailable.

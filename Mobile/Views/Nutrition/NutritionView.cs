@@ -15,7 +15,7 @@ internal sealed class NutritionView : ContentView
     private readonly SupabaseNutritionStore _store;
     private readonly NutritionDayViewModel _model;
     private readonly ObservableCollection<DiaryEntry> _entries = [];
-    private readonly DatePicker _date = new() { Format = "dd.MM.yyyy", TextColor = NutritionLayout.Ink, HorizontalOptions = LayoutOptions.Center };
+    private readonly DatePicker _date = new() { Format = "dd.MM.yyyy", HorizontalOptions = LayoutOptions.Center };
     private readonly Label _status = Text("", true);
     private readonly Label _queueStatus = Text("", true);
     private readonly Button _sick;
@@ -67,6 +67,7 @@ internal sealed class NutritionView : ContentView
         _sick = Action("Sick day", () => EditFlagsAsync(true));
         _cheat = Action("Cheat day", () => EditFlagsAsync(false));
         _flags = NutritionLayout.Row(_sick, _cheat);
+        SetAppearance(false, false);
         _flags.IsEnabled = false;
         _queueStatus.IsVisible = false;
         _status.PropertyChanged += (_, args) =>
@@ -203,7 +204,7 @@ internal sealed class NutritionView : ContentView
 
         PrepareDayDisplay(key);
         _flags.IsEnabled = false;
-        _status.Text = "Loading nutrition…";
+        SetStatus(_status, "Loading nutrition…");
 
         try
         {
@@ -220,7 +221,7 @@ internal sealed class NutritionView : ContentView
                 _model.Apply(result.Day, result.Settings);
                 ApplyDay(result.Day);
                 _entryActions.IsEnabled = _flags.IsEnabled = true;
-                _status.Text = result.Day.IsCached || result.Settings.IsCached ? "Showing cached data. Pending changes appear separately." : "";
+                SetStatus(_status, result.Day.IsCached || result.Settings.IsCached ? "Showing cached data. Pending changes appear separately." : "");
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
@@ -252,7 +253,7 @@ internal sealed class NutritionView : ContentView
             return;
         }
 
-        _status.Text = Error(exception);
+        SetStatus(_status, Error(exception), "ErrorColor");
         _flags.IsEnabled = _model.Day?.Date == CalendarDate.ToKey(Date);
         if (_store.IsOffline)
         {
@@ -306,6 +307,10 @@ internal sealed class NutritionView : ContentView
         {
             _model.Apply(day, settings);
         }
+        else
+        {
+            SetAppearance(day.SickDay, day.CheatDay);
+        }
         UpdateOverview();
     }
 
@@ -339,8 +344,9 @@ internal sealed class NutritionView : ContentView
             {
                 status = "Sick and cheat day active · assessment paused";
             }
-            var notice = NutritionLayout.Surface(Text(status));
-            NutritionLayout.Tint(notice, _dayAccent);
+            var message = Text(status);
+            message.SetDynamicResource(Label.TextColorProperty, NutritionLayout.Accent);
+            var notice = NutritionLayout.Surface(message, highlight: true);
             _overview.Children.Add(notice);
         }
         if (_diary)
@@ -350,32 +356,21 @@ internal sealed class NutritionView : ContentView
         _overview.Children.Add(NutritionLayout.Heading("Daily nutrition"));
         if (bands.Count == 5)
         {
-            _overview.Children.Add(NutritionLayout.DailySummary(bands, _dayAccent, day.FiberActive && completeFiber));
+            _overview.Children.Add(NutritionLayout.DailySummary(bands, day.FiberActive && completeFiber));
         }
         if (!day.FiberActive || day.Entries.Count > 0 && !completeFiber)
         {
             _overview.Children.Add(Text(day.FiberActive ? "Fibre totals are incomplete for this date." : "Fibre tracking was inactive on this date.", true));
         }
-        _overview.Children.Add(NutritionLayout.Details(bands, effective, _dayAccent, day.SickDay, day.FiberActive && completeFiber));
+        _overview.Children.Add(NutritionLayout.Details(bands, effective, day.SickDay, day.FiberActive && completeFiber));
     }
 
-    private Color _dayAccent = NutritionLayout.Accent;
-    public Color EntryBackground => NutritionLayout.DayBackground(_dayAccent);
-    public Brush EntryBorder => new SolidColorBrush(NutritionLayout.DayBorder(_dayAccent));
-
-    /// <summary>Updates only the selected date's surfaces and independent toggle states.</summary>
+    /// <summary>Publishes the selected day across the app and updates both independent flag controls.</summary>
     /// <param name="sick">The confirmed sick flag.</param>
     /// <param name="cheat">The confirmed cheat flag.</param>
     private void SetAppearance(bool sick, bool cheat)
     {
-        var accent = sick ? NutritionLayout.Sick : cheat ? NutritionLayout.Cheat : NutritionLayout.Accent;
-        if (_dayAccent != accent)
-        {
-            _dayAccent = accent;
-            OnPropertyChanged(nameof(EntryBackground));
-            OnPropertyChanged(nameof(EntryBorder));
-        }
-        NutritionLayout.Tint(_dates, _dayAccent);
+        ((App)Application.Current!).SelectDay(sick, cheat);
         StyleToggle(_sick, sick, NutritionLayout.Sick);
         StyleToggle(_cheat, cheat, NutritionLayout.Cheat);
     }
@@ -384,11 +379,9 @@ internal sealed class NutritionView : ContentView
     /// <param name="button">The toggle button.</param>
     /// <param name="active">Whether the flag is set.</param>
     /// <param name="accent">The flag's active colour.</param>
-    private static void StyleToggle(Button button, bool active, Color accent)
+    private static void StyleToggle(Button button, bool active, string accent)
     {
-        button.BackgroundColor = active ? accent.WithAlpha(.2f) : NutritionLayout.Panel;
-        button.BorderColor = active ? accent : NutritionLayout.Line;
-        button.TextColor = active ? accent : NutritionLayout.Ink;
+        NutritionLayout.Flag(button, active, accent);
         button.FontAttributes = active ? FontAttributes.Bold : FontAttributes.None;
         SemanticProperties.SetDescription(button, $"{button.Text}, {(active ? "on" : "off")}");
     }
@@ -451,7 +444,7 @@ internal sealed class NutritionView : ContentView
     private DiaryEditorPage BuildEditor(DateOnly date, DiaryEntry? entry, bool drink, object? source)
     {
         var original = entry?.Entry ?? DiaryPortions.Create(date, drink, source);
-        return new(_store, date, original, entry?.Version, saved => ApplyEntry(date, saved), ApplyDay, _dayAccent);
+        return new DiaryEditorPage(_store, date, original, entry?.Version, saved => ApplyEntry(date, saved), ApplyDay);
     }
 
     /// <summary>
@@ -499,7 +492,7 @@ internal sealed class NutritionView : ContentView
         catch (Exception exception)
         {
             _returningFromChild = false;
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
         }
         finally
         {
@@ -520,7 +513,7 @@ internal sealed class NutritionView : ContentView
         card.Children.Add(NutritionLayout.Row(
             Action("Edit", () => card.BindingContext is DiaryEntry entry ? OpenEditorAsync(Date, entry, false, null) : Task.CompletedTask),
             Action("Move", () => card.BindingContext is DiaryEntry entry ? OpenMoveAsync(entry) : Task.CompletedTask),
-            Action("Delete", () => card.BindingContext is DiaryEntry entry ? DeleteAsync(entry) : Task.CompletedTask)));
+            Action("Delete", () => card.BindingContext is DiaryEntry entry ? DeleteAsync(entry) : Task.CompletedTask, destructive: true)));
         card.BindingContextChanged += (_, _) =>
         {
             if (card.BindingContext is DiaryEntry entry)
@@ -531,8 +524,6 @@ internal sealed class NutritionView : ContentView
             }
         };
         var surface = NutritionLayout.Surface(card);
-        surface.SetBinding(BackgroundColorProperty, new Binding(nameof(EntryBackground), source: this));
-        surface.SetBinding(Border.StrokeProperty, new Binding(nameof(EntryBorder), source: this));
         surface.Margin = new Thickness(0, 0, 0, 8);
         return surface;
     }
@@ -583,11 +574,11 @@ internal sealed class NutritionView : ContentView
                 _model.Apply(day with { Entries = [.. _entries] }, settings);
             }
             UpdateOverview();
-            _status.Text = "Entry deleted.";
+            SetStatus(_status, "Entry deleted.");
         }
         catch (NutritionQueuedException exception)
         {
-            _status.Text = exception.Message;
+            SetStatus(_status, exception.Message, "ErrorColor");
         }
         catch (Exception exception)
         {
@@ -602,8 +593,8 @@ internal sealed class NutritionView : ContentView
         if (refresh && _visible)
         {
             await LoadAsync();
-            _status.Text = _entries.Any(item => item.Entry["id"]?.ToString() == entry.Entry["id"]?.ToString())
-                ? $"{failure} Review the diary before deleting again." : "The entry is absent from the refreshed diary.";
+            SetStatus(_status, _entries.Any(item => item.Entry["id"]?.ToString() == entry.Entry["id"]?.ToString())
+                ? $"{failure} Review the diary before deleting again." : "The entry is absent from the refreshed diary.", NutritionLayout.Warning);
         }
     }
 
@@ -648,7 +639,7 @@ internal sealed class NutritionView : ContentView
             var pending = await _store.PendingAsync();
             if (_visible)
             {
-                _queueStatus.Text = pending.Count == 0 ? "" : $"{pending.Count} pending or unresolved change(s)";
+                SetStatus(_queueStatus, pending.Count == 0 ? "" : $"{pending.Count} pending or unresolved change(s)");
                 _queueStatus.IsVisible = pending.Count > 0;
             }
         }
@@ -656,7 +647,7 @@ internal sealed class NutritionView : ContentView
         {
             if (_visible)
             {
-                _queueStatus.Text = Error(exception);
+                SetStatus(_queueStatus, Error(exception), "ErrorColor");
                 _queueStatus.IsVisible = true;
             }
         }
@@ -691,12 +682,12 @@ internal sealed class NutritionView : ContentView
                 _entries.Remove(entry);
                 _model.Apply(day with { Entries = [.. _entries] }, settings);
                 UpdateOverview();
-                _status.Text = $"Entry moved to {destination:d}.";
+                SetStatus(_status, $"Entry moved to {destination:d}.");
             }
         }
         catch (NutritionQueuedException exception)
         {
-            _status.Text = exception.Message;
+            SetStatus(_status, exception.Message, "ErrorColor");
             throw;
         }
         catch (NutritionConflictException)
@@ -726,16 +717,16 @@ internal sealed class NutritionView : ContentView
         {
             var confirmed = await _store.SaveFlagsAsync(date, day, toggleSick ? !day.SickDay : day.SickDay, toggleSick ? day.CheatDay : !day.CheatDay);
             ApplyDay(day with { SickDay = confirmed.SickDay, CheatDay = confirmed.CheatDay });
-            _status.Text = "";
+            SetStatus(_status, "");
         }
         catch (NutritionQueuedException exception)
         {
-            _status.Text = exception.Message;
+            SetStatus(_status, exception.Message, "ErrorColor");
         }
         catch (Exception exception)
         {
             conflict = exception is NutritionConflictException;
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
         }
         finally
         {
@@ -745,7 +736,7 @@ internal sealed class NutritionView : ContentView
         if (conflict)
         {
             await LoadAsync();
-            _status.Text = "The day flags changed elsewhere. Review the refreshed values before editing again.";
+            SetStatus(_status, "The day flags changed elsewhere. Review the refreshed values before editing again.", NutritionLayout.Warning);
         }
     }
 }

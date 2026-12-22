@@ -22,7 +22,6 @@ public sealed class BarcodeScannerPage : ContentPage
     public BarcodeScannerPage()
     {
         Title = "Scan barcode";
-        BackgroundColor = Nutrition.NutritionLayout.Canvas;
         _reader = new CameraBarcodeReaderView
         {
             Options = new BarcodeReaderOptions
@@ -49,7 +48,6 @@ public sealed class BarcodeScannerPage : ContentPage
                 new Label
                 {
                     Text = "Hold the barcode in front of the camera",
-                    TextColor = Nutrition.NutritionLayout.Ink,
                     HorizontalTextAlignment = TextAlignment.Center,
                     Margin = new Thickness(12)
                 }

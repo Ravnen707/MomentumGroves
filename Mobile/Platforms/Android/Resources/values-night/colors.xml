@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">@color/groves_dark_accent</color>
+    <color name="colorPrimaryDark">@color/groves_dark_canvas</color>
+    <color name="colorActionMenuTextColor">@color/groves_dark_text</color>
+    <color name="groves_surface">@color/groves_dark_panel</color>
+</resources>

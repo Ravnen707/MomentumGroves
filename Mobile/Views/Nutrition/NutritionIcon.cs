@@ -7,15 +7,25 @@ internal enum NutritionSymbol
 
 internal sealed class NutritionIcon : GraphicsView
 {
+    private static readonly BindableProperty ForegroundProperty = BindableProperty.Create("Foreground", typeof(Color), typeof(NutritionIcon));
+
     /// <summary>
     /// Creates a decorative, scalable line icon with the app's accent color.
     /// </summary>
     /// <param name="symbol">The symbol to draw.</param>
     /// <param name="size">The icon size in device-independent units.</param>
-    /// <param name="color">The icon color, or the brand accent.</param>
-    public NutritionIcon(NutritionSymbol symbol, double size = 22, Color? color = null)
+    /// <param name="color">The icon resource key, defaulting to the brand accent.</param>
+    public NutritionIcon(NutritionSymbol symbol, double size = 22, string color = NutritionLayout.Accent)
     {
-        Drawable = new Outline(symbol, color ?? NutritionLayout.Accent);
+        PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == ForegroundProperty.PropertyName && GetValue(ForegroundProperty) is Color foreground)
+            {
+                Drawable = new Outline(symbol, foreground);
+                Invalidate();
+            }
+        };
+        SetDynamicResource(ForegroundProperty, color);
         WidthRequest = HeightRequest = size;
         HorizontalOptions = LayoutOptions.Center;
         VerticalOptions = LayoutOptions.Center;

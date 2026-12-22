@@ -28,7 +28,7 @@ internal sealed class CalculatorPage : ContentPage
     private readonly Label _status = Text("", true);
     private readonly VerticalStackLayout _result = new() { Spacing = 8 };
     private readonly Label _effective = Text("", true);
-    private readonly Picker _sex = new() { Title = "Sex", TextColor = NutritionLayout.Ink, ItemsSource = new[] { "Male", "Female" } };
+    private readonly Picker _sex = new() { Title = "Sex", ItemsSource = new[] { "Male", "Female" } };
     private readonly Switch _training = new();
     private readonly Switch _bmi = new();
     private readonly Entry[] _numbers =
@@ -55,7 +55,6 @@ internal sealed class CalculatorPage : ContentPage
         _date = date;
         _confirmed = confirmed;
         Title = "Nutrition calculator";
-        BackgroundColor = NutritionLayout.Canvas;
         _form.Children.Add(NutritionLayout.Heading($"Targets for {date:d}"));
         _form.Children.Add(_effective);
         _form.Children.Add(NutritionLayout.Section(NutritionLayout.IconHeading("Your details", NutritionSymbol.Health),
@@ -94,7 +93,6 @@ internal sealed class CalculatorPage : ContentPage
     /// <returns>The labeled row.</returns>
     private static View ToggleRow(string label, Switch toggle)
     {
-        toggle.OnColor = NutritionLayout.Accent;
         SemanticProperties.SetDescription(toggle, label);
         var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
         var caption = Text(label);
@@ -177,12 +175,12 @@ internal sealed class CalculatorPage : ContentPage
         try
         {
             RenderCalculation(NutritionCalculator.Calculate(ReadProfile()));
-            _status.Text = _example ? "Example preview. Reload saved settings to leave example mode." : "Preview";
+            SetStatus(_status, _example ? "Example preview. Reload saved settings to leave example mode." : "Preview");
             await _scroll.ScrollToAsync(_result, ScrollToPosition.Start, true);
         }
         catch (Exception exception)
         {
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
         }
     }
 
@@ -275,14 +273,14 @@ internal sealed class CalculatorPage : ContentPage
                 _example = false;
                 _reviewed = null;
                 _reapply.IsVisible = false;
-                _status.Text = "";
+                SetStatus(_status, "");
             }
         }
         catch (Exception exception)
         {
             if (_visible)
             {
-                _status.Text = Error(exception);
+                SetStatus(_status, Error(exception), "ErrorColor");
             }
         }
         finally
@@ -338,7 +336,7 @@ internal sealed class CalculatorPage : ContentPage
         }
         catch (Exception exception)
         {
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
             return;
         }
 
@@ -346,17 +344,17 @@ internal sealed class CalculatorPage : ContentPage
         _form.IsEnabled = false;
         _submitting = true;
         NavigationPage.SetHasBackButton(this, false);
-        _status.Text = "Saving targets…";
+        SetStatus(_status, "Saving targets…");
         try
         {
             var saved = await _model.SaveAsync(profile);
             ApplySettings(saved);
             _confirmed(saved);
-            _status.Text = "Dated targets saved.";
+            SetStatus(_status, "Dated targets saved.");
         }
         catch (NutritionQueuedException exception)
         {
-            _status.Text = exception.Message;
+            SetStatus(_status, exception.Message, "ErrorColor");
             if (_visible)
             {
                 await Navigation.PopAsync();
@@ -387,7 +385,7 @@ internal sealed class CalculatorPage : ContentPage
     /// <returns>The reconciliation task.</returns>
     private async Task ReviewFailureAsync(NutritionProfile profile, Exception failure)
     {
-        _status.Text = Error(failure);
+        SetStatus(_status, Error(failure), "ErrorColor");
         try
         {
             var latest = await ReadLatestAsync();
@@ -399,14 +397,14 @@ internal sealed class CalculatorPage : ContentPage
             if (latest.EffectiveDate == CalendarDate.ToKey(_date) && latest.Target?.Profile == profile)
             {
                 ApplySettings(latest);
-                _status.Text = "The saved target was confirmed on refresh.";
+                SetStatus(_status, "The saved target was confirmed on refresh.");
             }
             else if (latest.Version != _model.Confirmed.Version)
             {
                 _reviewed = latest;
                 _reapply.IsVisible = true;
                 var profileText = latest.Target?.Profile ?? latest.Profile.Deserialize<NutritionProfile>(SupabaseNutritionStore.Json);
-                _status.Text = $"{Error(failure)}\nSaved profile: {profileText}";
+                SetStatus(_status, $"{Error(failure)}\nSaved profile: {profileText}", "ErrorColor");
                 if (latest.Target is { } target)
                 {
                     RenderCalculation(NutritionCalculator.Describe(target));
@@ -420,12 +418,12 @@ internal sealed class CalculatorPage : ContentPage
             else
             {
                 _model.Apply(latest);
-                _status.Text = "The refreshed target did not change. Your inputs are still here. Tap Save dated targets to retry.";
+                SetStatus(_status, "The refreshed target did not change. Your inputs are still here. Tap Save dated targets to retry.", NutritionLayout.Warning);
             }
         }
         catch (Exception refreshError)
         {
-            _status.Text = $"{Error(failure)} Refresh failed. {Error(refreshError)}";
+            SetStatus(_status, $"{Error(failure)} Refresh failed. {Error(refreshError)}", "ErrorColor");
         }
     }
 
@@ -474,7 +472,7 @@ internal sealed class CalculatorPage : ContentPage
             _reviewed = null;
             _reapply.IsVisible = false;
             _save.IsEnabled = true;
-            _status.Text = "Your inputs were kept. Tap Save dated targets to reapply them.";
+            SetStatus(_status, "Your inputs were kept. Tap Save dated targets to reapply them.");
         }
         return Task.CompletedTask;
     }

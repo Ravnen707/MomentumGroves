@@ -7,15 +7,12 @@ public sealed class TrainingPage : ContentPage
 
     private readonly Label _message = new()
     {
-        TextColor = Nutrition.NutritionLayout.Ink,
         HorizontalTextAlignment = TextAlignment.Center
     };
 
     private readonly Button _retry = new()
     {
-        Text = "Try again",
-        BackgroundColor = Nutrition.NutritionLayout.Accent,
-        TextColor = Nutrition.NutritionLayout.Canvas
+        Text = "Try again"
     };
 
     private readonly VerticalStackLayout _connectionStatus = new()
@@ -29,9 +26,9 @@ public sealed class TrainingPage : ContentPage
     /// <param name="address">The configured editor address.</param>
     public TrainingPage(Uri address)
     {
+        Nutrition.NutritionLayout.StyleAction(_retry, primary: true);
         _address = address;
         Title = "Training";
-        BackgroundColor = Nutrition.NutritionLayout.Canvas;
 
         _training.Navigating += (_, args) =>
         {

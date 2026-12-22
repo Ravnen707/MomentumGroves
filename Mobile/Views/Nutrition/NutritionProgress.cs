@@ -2,15 +2,27 @@
 
 internal sealed class NutritionProgress : GraphicsView
 {
+    private static readonly BindableProperty ForegroundProperty = BindableProperty.Create("Foreground", typeof(Color), typeof(NutritionProgress));
+    private static readonly BindableProperty TrackColorProperty = BindableProperty.Create("TrackColor", typeof(Color), typeof(NutritionProgress));
+
     /// <summary>
     /// Creates a native rounded progress track for a nutrition card.
     /// </summary>
     /// <param name="fraction">The consumed fraction. Only the drawn fill is capped at one.</param>
-    /// <param name="color">The foreground status color.</param>
     /// <param name="circular">Whether to draw a circular track.</param>
-    public NutritionProgress(double fraction, Color color, bool circular = false)
+    public NutritionProgress(double fraction, bool circular = false)
     {
-        Drawable = new Track(fraction, color, circular);
+        PropertyChanged += (_, args) =>
+        {
+            if ((args.PropertyName == ForegroundProperty.PropertyName || args.PropertyName == TrackColorProperty.PropertyName)
+                && GetValue(ForegroundProperty) is Color foreground && GetValue(TrackColorProperty) is Color line)
+            {
+                Drawable = new Track(fraction, foreground, circular, line);
+                Invalidate();
+            }
+        };
+        SetDynamicResource(TrackColorProperty, circular ? "RingTrack" : "ProgressTrack");
+        SetDynamicResource(ForegroundProperty, NutritionLayout.Accent);
         HeightRequest = circular ? 96 : 6;
         InputTransparent = true;
         AutomationProperties.SetExcludedWithChildren(this, true);
@@ -18,6 +30,7 @@ internal sealed class NutritionProgress : GraphicsView
 
     private sealed class Track : IDrawable
     {
+        private readonly Color _line;
         private readonly float _fraction;
         private readonly Color _color;
         private readonly bool _circular;
@@ -28,8 +41,10 @@ internal sealed class NutritionProgress : GraphicsView
         /// <param name="fraction">The consumed fraction.</param>
         /// <param name="color">The foreground color.</param>
         /// <param name="circular">Whether to draw a circular track.</param>
-        public Track(double fraction, Color color, bool circular)
+        /// <param name="line">The unfilled track colour.</param>
+        public Track(double fraction, Color color, bool circular, Color line)
         {
+            _line = line;
             _fraction = (float)Math.Clamp(fraction, 0, 1);
             _color = color;
             _circular = circular;
@@ -45,7 +60,7 @@ internal sealed class NutritionProgress : GraphicsView
             if (!_circular)
             {
                 var radius = dirtyRect.Height / 2;
-                canvas.FillColor = NutritionLayout.Line;
+                canvas.FillColor = _line;
                 canvas.FillRoundedRectangle(dirtyRect.X, dirtyRect.Y, dirtyRect.Width, dirtyRect.Height, radius);
                 if (_fraction > 0)
                 {
@@ -60,7 +75,7 @@ internal sealed class NutritionProgress : GraphicsView
             var center = new PointF(dirtyRect.Center.X, dirtyRect.Center.Y);
             canvas.StrokeSize = size * .091f;
             canvas.StrokeLineCap = LineCap.Round;
-            canvas.StrokeColor = NutritionLayout.Line;
+            canvas.StrokeColor = _line;
             canvas.DrawCircle(center.X, center.Y, radiusRing);
             if (_fraction <= 0)
             {

@@ -18,8 +18,8 @@ internal sealed class DiaryEditorPage : ContentPage
     private readonly VerticalStackLayout _form = new() { Padding = 12, Spacing = 6 };
     private readonly Entry _name = Field("Name");
     private readonly Entry _amount;
-    private readonly Editor _notes = new() { Placeholder = "Notes", TextColor = NutritionLayout.Ink, AutoSize = EditorAutoSizeOption.TextChanges };
-    private readonly Picker _unit = new() { TextColor = NutritionLayout.Ink, Title = "Measurement unit", ItemsSource = new[] { "g", "ml", "pc" } };
+    private readonly Editor _notes = new() { Placeholder = "Notes", AutoSize = EditorAutoSizeOption.TextChanges };
+    private readonly Picker _unit = new() { Title = "Measurement unit", ItemsSource = new[] { "g", "ml", "pc" } };
     private readonly Entry[] _basis =
     [
         Field("Calories", Keyboard.Numeric), Field("Protein", Keyboard.Numeric), Field("Carbohydrates", Keyboard.Numeric),
@@ -47,15 +47,13 @@ internal sealed class DiaryEditorPage : ContentPage
     /// <param name="version">The captured version, or null for a new entry.</param>
     /// <param name="confirmed">Receives the confirmed entry.</param>
     /// <param name="refreshed">Receives refreshed diary data after a failed save.</param>
-    /// <param name="dayAccent">The confirmed colour of the selected diary date.</param>
     public DiaryEditorPage(SupabaseNutritionStore store, DateOnly date, JsonObject entry, string? version,
-        Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed, Color dayAccent)
+        Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed)
     {
         _model = new(store, date, entry, version);
         _confirmed = confirmed;
         _refreshed = refreshed;
         Title = version is null ? "Register intake" : "Edit entry";
-        BackgroundColor = NutritionLayout.Canvas;
         var item = FirstIngredient(entry);
         var drink = entry["type"]?.ToString() == "drink";
         var servings = entry["ingredientItems"] is JsonArray { Count: 1 } && item?["servingBasis"] is JsonObject;
@@ -78,9 +76,7 @@ internal sealed class DiaryEditorPage : ContentPage
             intake.Children.Add(Text("A multiplier of 1 keeps the quantities in the original meal.", true));
         }
         _form.Children.Add(Text($"{date:d} \u00b7 {(drink ? "Drink" : "Food")}", true));
-        var intakeCard = NutritionLayout.Section("Intake details", intake);
-        NutritionLayout.Tint(intakeCard, dayAccent);
-        _form.Children.Add(intakeCard);
+        _form.Children.Add(NutritionLayout.Section("Intake details", intake));
         if (_editableBasis)
         {
             AddNutritionFields(entry, item, drink, amount);
@@ -316,11 +312,11 @@ internal sealed class DiaryEditorPage : ContentPage
         try
         {
             ShowPortion(BuildEntry());
-            _status.Text = "Portion preview";
+            SetStatus(_status, "Portion preview");
         }
         catch (Exception exception)
         {
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
         }
         return Task.CompletedTask;
     }
@@ -363,7 +359,7 @@ internal sealed class DiaryEditorPage : ContentPage
         {
             summary.Children.Add(Text(parts, true));
         }
-        _portion.Content = NutritionLayout.Surface(summary, highlight: true);
+        _portion.Content = NutritionLayout.Surface(summary);
     }
 
     /// <summary>
@@ -384,7 +380,7 @@ internal sealed class DiaryEditorPage : ContentPage
         }
         catch (Exception exception)
         {
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
             return;
         }
 
@@ -392,7 +388,7 @@ internal sealed class DiaryEditorPage : ContentPage
         _form.IsEnabled = false;
         _submitting = true;
         NavigationPage.SetHasBackButton(this, false);
-        _status.Text = "Saving entry…";
+        SetStatus(_status, "Saving entry…");
         try
         {
             var saved = await _model.SaveAsync(draft);
@@ -400,7 +396,7 @@ internal sealed class DiaryEditorPage : ContentPage
         }
         catch (NutritionQueuedException exception)
         {
-            _status.Text = exception.Message;
+            SetStatus(_status, exception.Message, "ErrorColor");
             if (_visible)
             {
                 await Navigation.PopAsync();
@@ -410,7 +406,7 @@ internal sealed class DiaryEditorPage : ContentPage
         {
             if (_visible)
             {
-                _status.Text = $"{Error(exception)} Refresh and review before retrying.";
+                SetStatus(_status, $"{Error(exception)} Refresh and review before retrying.", "ErrorColor");
                 if (exception is MomentumGroves.Mobile.Data.NutritionConflictException)
                 {
                     await ReviewCoreAsync();
@@ -468,8 +464,8 @@ internal sealed class DiaryEditorPage : ContentPage
             (FirstIngredient(entry.Entry)?["servingBasis"] is JsonObject) !=
             (FirstIngredient(prior)?["servingBasis"] is JsonObject))
         {
-            _status.Text = "The entry's measurement changed. Your draft is still here. " +
-                "Reopen the entry from the diary to edit the new measurement.";
+            SetStatus(_status, "The entry's measurement changed. Your draft is still here. " +
+                "Reopen the entry from the diary to edit the new measurement.", NutritionLayout.Warning);
             return;
         }
         if (await DisplayAlert("Review saved entry",
@@ -479,7 +475,7 @@ internal sealed class DiaryEditorPage : ContentPage
         {
             _useDraftBasis = _editableBasis && !_basis.Select(field => field.Text).SequenceEqual(_initialBasis);
             _model.ReapplyAgainst(entry);
-            _status.Text = "Your inputs were kept. Review the portion preview, then save again.";
+            SetStatus(_status, "Your inputs were kept. Review the portion preview, then save again.");
         }
     }
 
@@ -517,21 +513,21 @@ internal sealed class DiaryEditorPage : ContentPage
                     "Allow retry", "Keep draft"))
                 {
                     _model.RetryRegistration();
-                    _status.Text = "Tap Save entry to retry with the same registration ID.";
+                    SetStatus(_status, "Tap Save entry to retry with the same registration ID.", NutritionLayout.Warning);
                 }
                 return;
             }
 
             if (entry is null)
             {
-                _status.Text = "This entry was deleted. Your draft is still here. Return to the diary to register a new entry.";
+                SetStatus(_status, "This entry was deleted. Your draft is still here. Return to the diary to register a new entry.", NutritionLayout.Warning);
                 return;
             }
 
             ShowPortion(entry.Entry);
             if (_model.Version is null)
             {
-                _status.Text = "An entry with this registration ID already exists. Review it in the diary before making another registration.";
+                SetStatus(_status, "An entry with this registration ID already exists. Review it in the diary before making another registration.", NutritionLayout.Warning);
                 return;
             }
 
@@ -545,7 +541,7 @@ internal sealed class DiaryEditorPage : ContentPage
         {
             if (_visible)
             {
-                _status.Text = Error(exception);
+                SetStatus(_status, Error(exception), "ErrorColor");
             }
         }
         finally

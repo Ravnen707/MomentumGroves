@@ -8,7 +8,6 @@ public class UpdatesPage : ContentPage
     public UpdatesPage()
     {
         Title = "Application Updates";
-        BackgroundColor = NutritionLayout.Canvas;
         Content = new ScrollView
         {
             Padding = 24,

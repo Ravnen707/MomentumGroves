@@ -31,7 +31,6 @@ internal sealed class NutritionLibraryPage : ContentPage
         _model = new(store, kind);
         _editor = editor;
         Title = kind switch { NutritionLibraryKind.Recipes => "Recipes", NutritionLibraryKind.Servings => "Saved servings", _ => "Food library" };
-        BackgroundColor = NutritionLayout.Canvas;
         _query.MaxLength = 200;
         _query.TextChanged += async (_, _) => await SearchAsync();
         _results.ItemsSource = _matches;
@@ -102,7 +101,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         using var request = new CancellationTokenSource();
         _request = request;
         _more.IsEnabled = false;
-        _status.Text = "Loading…";
+        SetStatus(_status, "Loading…");
         try
         {
             var (items, cursor) = await _model.ReadAsync(request.Token);
@@ -128,7 +127,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             if (_visible && !request.IsCancellationRequested)
             {
-                _status.Text = Error(exception);
+                SetStatus(_status, Error(exception), "ErrorColor");
                 _more.Text = "Retry";
                 _more.IsVisible = true;
             }
@@ -193,7 +192,7 @@ internal sealed class NutritionLibraryPage : ContentPage
     /// </summary>
     private void DescribeMatches()
     {
-        _status.Text = _matches.Count == 0 ? "No matching items." : "";
+        SetStatus(_status, _matches.Count == 0 ? "No matching items." : "");
     }
 
     /// <summary>
@@ -210,7 +209,7 @@ internal sealed class NutritionLibraryPage : ContentPage
 
         using var request = new CancellationTokenSource();
         _request = request;
-        _status.Text = "Loading details…";
+        SetStatus(_status, "Loading details…");
         try
         {
             var source = await _model.ReadDetailAsync(choice, request.Token);
@@ -221,7 +220,7 @@ internal sealed class NutritionLibraryPage : ContentPage
 
             if (source is null)
             {
-                _status.Text = "This item is no longer available.";
+                SetStatus(_status, "This item is no longer available.", NutritionLayout.Warning);
                 return;
             }
 
@@ -243,7 +242,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             if (_visible)
             {
-                _status.Text = Error(exception);
+                SetStatus(_status, Error(exception), "ErrorColor");
             }
         }
         finally

@@ -16,7 +16,7 @@ public sealed class OfflineTrainingPage : ContentPage
     private readonly TrainingCompletionSection? _completion;
     private readonly IDispatcherTimer? _completionWeekTimer;
     private Window? _completionWindow;
-    private readonly Picker _groups = new() { Title = "Programme group", TextColor = Nutrition.NutritionLayout.Ink };
+    private readonly Picker _groups = new() { Title = "Programme group" };
     private readonly CollectionView _programmes = new() { SelectionMode = SelectionMode.None };
     private readonly ObservableCollection<TrainingRow> _rows = [];
     private readonly Dictionary<string, WeightEdit> _pending = new();
@@ -47,7 +47,7 @@ public sealed class OfflineTrainingPage : ContentPage
     }
 
     private readonly Label _status = Text("", color: Nutrition.NutritionLayout.Muted);
-    private readonly Button _discard = Action("Discard unresolved phone edits");
+    private readonly Button _discard = Action("Discard unresolved phone edits", destructive: true);
     private readonly Button _editor = Action("Open full editor (online)");
     private readonly Dictionary<string, (string Text, decimal BaseKg)> _drafts = new();
     private TrainingState _state = new(null, []);
@@ -66,7 +66,6 @@ public sealed class OfflineTrainingPage : ContentPage
         var refresh = Action("Refresh programmes");
         refresh.Clicked += async (_, _) => await RefreshFromButtonAsync();
         Title = "My programmes";
-        BackgroundColor = Nutrition.NutritionLayout.Canvas;
         _accountRevision = provider.AccountRevision;
         _groups.ItemDisplayBinding = new Binding(nameof(TrainingGroup.Name));
         _groups.SelectedIndexChanged += (_, _) =>
@@ -132,11 +131,7 @@ public sealed class OfflineTrainingPage : ContentPage
                         Children =
                         {
                             Text(row.Title, 20),
-                            new Label
-                            {
-                                Text = row.Subtitle, IsVisible = !string.IsNullOrWhiteSpace(row.Subtitle),
-                                TextColor = Nutrition.NutritionLayout.Muted, FontSize = 14
-                            }
+                            Subtitle(row.Subtitle)
                         }
                     };
             }
@@ -785,7 +780,7 @@ public sealed class OfflineTrainingPage : ContentPage
                 Text = _drafts.TryGetValue(exercise.Id, out var draft)
                     ? draft.Text
                     : (edit?.Kg ?? exercise.Kg).ToString(CultureInfo.CurrentCulture),
-                Keyboard = Keyboard.Numeric, TextColor = Nutrition.NutritionLayout.Ink
+                Keyboard = Keyboard.Numeric,
             };
             SemanticProperties.SetDescription(entry, $"Weight in kilograms for {exercise.Name}");
             entry.TextChanged += (_, args) =>
@@ -811,7 +806,7 @@ public sealed class OfflineTrainingPage : ContentPage
 
         return new Border
         {
-            BackgroundColor = Nutrition.NutritionLayout.Panel, Stroke = Nutrition.NutritionLayout.Line, Padding = 12,
+            Padding = 12,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
             Content = content
         };
@@ -828,25 +823,40 @@ public sealed class OfflineTrainingPage : ContentPage
             throw new NotSupportedException();
     }
 
+    /// <summary>Styles a programme subtitle and hides empty text.</summary>
+    /// <param name="value">The programme subtitle.</param>
+    /// <returns>The muted subtitle label.</returns>
+    private static Label Subtitle(string? value)
+    {
+        var label = Text(value ?? "", color: Nutrition.NutritionLayout.Muted);
+        label.IsVisible = !string.IsNullOrWhiteSpace(value);
+        return label;
+    }
+
     /// <summary>Creates a themed training label.</summary>
     /// <param name="value">The displayed text.</param>
     /// <param name="size">The label font size.</param>
     /// <param name="color">Optional status colour.</param>
     /// <returns>The configured label.</returns>
-    private static Label Text(string value, double size = 14, Color? color = null)
+    private static Label Text(string value, double size = 14, string? color = null)
     {
-        return new Label { Text = value, FontSize = size, TextColor = color ?? Nutrition.NutritionLayout.Ink };
+        var label = new Label { Text = value, FontSize = size };
+        label.SetDynamicResource(Label.TextColorProperty, color ?? Nutrition.NutritionLayout.Ink);
+        return label;
     }
 
     /// <summary>Creates a training action with a wrapping label.</summary>
     /// <param name="value">The action name.</param>
+    /// <param name="destructive">Whether the action discards unsaved work.</param>
     /// <returns>The themed training button.</returns>
-    private static Button Action(string value)
+    private static Button Action(string value, bool destructive = false)
     {
-        return new Button
+        var button = new Button
         {
-            Text = value, BackgroundColor = Nutrition.NutritionLayout.Panel, TextColor = Nutrition.NutritionLayout.Ink,
+            Text = value,
             MinimumHeightRequest = 48, LineBreakMode = LineBreakMode.WordWrap
         };
+        Nutrition.NutritionLayout.StyleAction(button, destructive: destructive);
+        return button;
     }
 }

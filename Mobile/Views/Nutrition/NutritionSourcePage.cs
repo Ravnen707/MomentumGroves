@@ -21,7 +21,6 @@ internal sealed class NutritionSourcePage : ContentPage
     {
         _source = source;
         _editor = editor;
-        BackgroundColor = NutritionLayout.Canvas;
         var layout = new VerticalStackLayout { Padding = 16, Spacing = 10 };
         var canRegister = false;
         if (source is NutritionRecipe recipe)
@@ -98,7 +97,7 @@ internal sealed class NutritionSourcePage : ContentPage
         }
         catch (Exception exception)
         {
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
         }
         finally
         {

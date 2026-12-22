@@ -10,7 +10,7 @@ internal sealed class UpdatesPage : ContentPage
     private readonly Label _details = Text();
     private readonly Label _status = Text();
     private readonly Label _amount = Text("", true);
-    private readonly ProgressBar _progress = new() { ProgressColor = NutritionLayout.Accent, HeightRequest = 8 };
+    private readonly ProgressBar _progress = new() { HeightRequest = 8 };
     private readonly Button _check;
     private readonly Button _install;
 
@@ -20,10 +20,9 @@ internal sealed class UpdatesPage : ContentPage
     {
         _model = model;
         Title = "Application Updates";
-        BackgroundColor = NutritionLayout.Canvas;
         _check = Action("Check for updates", model.CheckAsync);
         _install = Action("Download and install update", () => model.InstallAsync(ConfirmAsync), true);
-        _status.TextColor = NutritionLayout.Accent;
+        _status.SetDynamicResource(Label.TextColorProperty, NutritionLayout.Accent);
         Content = new ScrollView
         {
             Content = new VerticalStackLayout

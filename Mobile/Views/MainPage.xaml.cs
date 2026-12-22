@@ -616,10 +616,10 @@ public partial class MainPage : ContentPage
     {
         CreateScroll.IsVisible = false;
         ListPanel.IsVisible = true;
-        CreateTab.BackgroundColor = Nutrition.NutritionLayout.Panel;
-        CreateTab.TextColor = Nutrition.NutritionLayout.Ink;
-        ListTab.BackgroundColor = Nutrition.NutritionLayout.Accent;
-        ListTab.TextColor = Nutrition.NutritionLayout.Canvas;
+        CreateTab.SetDynamicResource(Button.BackgroundColorProperty, "CardColor");
+        CreateTab.SetDynamicResource(Button.TextColorProperty, "InkColor");
+        ListTab.SetDynamicResource(Button.BackgroundColorProperty, "AccentColor");
+        ListTab.SetDynamicResource(Button.TextColorProperty, "CanvasColor");
         if (_filter != (SearchInput.Text?.Trim() ?? ""))
         {
             ApplySearch();
@@ -636,10 +636,10 @@ public partial class MainPage : ContentPage
         _lookup?.Cancel();
         CreateScroll.IsVisible = true;
         ListPanel.IsVisible = false;
-        CreateTab.BackgroundColor = Nutrition.NutritionLayout.Accent;
-        CreateTab.TextColor = Nutrition.NutritionLayout.Canvas;
-        ListTab.BackgroundColor = Nutrition.NutritionLayout.Panel;
-        ListTab.TextColor = Nutrition.NutritionLayout.Ink;
+        CreateTab.SetDynamicResource(Button.BackgroundColorProperty, "AccentColor");
+        CreateTab.SetDynamicResource(Button.TextColorProperty, "CanvasColor");
+        ListTab.SetDynamicResource(Button.BackgroundColorProperty, "CardColor");
+        ListTab.SetDynamicResource(Button.TextColorProperty, "InkColor");
     }
 
 }

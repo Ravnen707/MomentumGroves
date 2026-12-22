@@ -3,6 +3,51 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="MomentumGroves.Mobile.App">
   <Application.Resources>
-    <Color x:Key="Brand">#286E58</Color>
+    <Style TargetType="ContentPage" ApplyToDerivedTypes="True">
+      <Setter Property="BackgroundColor" Value="{DynamicResource CanvasColor}" />
+    </Style>
+    <Style TargetType="Label">
+      <Setter Property="TextColor" Value="{DynamicResource InkColor}" />
+    </Style>
+    <Style TargetType="Entry">
+      <Setter Property="TextColor" Value="{DynamicResource InkColor}" />
+      <Setter Property="PlaceholderColor" Value="{DynamicResource MutedColor}" />
+    </Style>
+    <Style TargetType="Editor">
+      <Setter Property="TextColor" Value="{DynamicResource InkColor}" />
+      <Setter Property="PlaceholderColor" Value="{DynamicResource MutedColor}" />
+    </Style>
+    <Style TargetType="Picker">
+      <Setter Property="TextColor" Value="{DynamicResource InkColor}" />
+      <Setter Property="TitleColor" Value="{DynamicResource MutedColor}" />
+    </Style>
+    <Style TargetType="DatePicker">
+      <Setter Property="TextColor" Value="{DynamicResource InkColor}" />
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Color" Value="{DynamicResource CheckColor}" />
+    </Style>
+    <Style TargetType="Switch">
+      <Setter Property="OnColor" Value="{DynamicResource AccentColor}" />
+      <Setter Property="ThumbColor" Value="{DynamicResource InkColor}" />
+    </Style>
+    <Style TargetType="ActivityIndicator">
+      <Setter Property="Color" Value="{DynamicResource AccentColor}" />
+    </Style>
+    <Style TargetType="ProgressBar">
+      <Setter Property="ProgressColor" Value="{DynamicResource AccentColor}" />
+      <Setter Property="BackgroundColor" Value="{DynamicResource ProgressTrack}" />
+    </Style>
+    <Style TargetType="Button">
+      <Style.Triggers>
+        <Trigger TargetType="Button" Property="IsEnabled" Value="False">
+          <Setter Property="Opacity" Value="0.5" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style TargetType="Border">
+      <Setter Property="BackgroundColor" Value="{DynamicResource TrainingPanel}" />
+      <Setter Property="Stroke" Value="{DynamicResource TrainingLine}" />
+    </Style>
   </Application.Resources>
 </Application>

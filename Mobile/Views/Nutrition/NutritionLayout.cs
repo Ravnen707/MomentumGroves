@@ -5,43 +5,116 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal static class NutritionLayout
 {
-    public static bool Light => Application.Current?.RequestedTheme == AppTheme.Light;
-    public static readonly Color Canvas = Light ? Color.FromArgb("#F5F8F6") : Color.FromArgb("#0D1315");
-    public static readonly Color Accent = Light ? Color.FromArgb("#286E48") : Color.FromArgb("#AEED69");
-    public static readonly Color Panel = Light ? Colors.White : Color.FromArgb("#192022");
-    public static Color Header => Canvas;
-    public static readonly Color Line = Light ? Color.FromArgb("#C5D2CB") : Color.FromArgb("#404B4C");
-    public static readonly Color Ink = Light ? Color.FromArgb("#14231D") : Color.FromArgb("#F2F6F4");
-    public static readonly Color Muted = Light ? Color.FromArgb("#50635A") : Color.FromArgb("#B3C0BD");
-    public static readonly Color Warning = Light ? Color.FromArgb("#805215") : Color.FromArgb("#ECD08C");
-    public static readonly Color Sick = Light ? Color.FromArgb("#176183") : Color.FromArgb("#85CFF5");
-    public static readonly Color Cheat = Light ? Color.FromArgb("#924E00") : Color.FromArgb("#FFBC54");
+    public const string Normal = "BrandColor";
+    public const string Accent = "AccentColor";
+    public const string Sick = "SickColor";
+    public const string Cheat = "CheatColor";
+    public const string Ink = "InkColor";
+    public const string Muted = "MutedColor";
+    public const string Warning = "WarningColor";
 
-    /// <summary>Resolves the neutral or flagged card fill.</summary>
-    /// <param name="accent">The selected day's progress colour.</param>
-    /// <returns>The card background.</returns>
-    public static Color DayBackground(Color accent)
+    /// <summary>Publishes the base palette, then reapplies the current day without changing the canvas.</summary>
+    /// <param name="resources">The application's shared resources.</param>
+    /// <param name="light">Whether light mode was explicitly selected.</param>
+    /// <param name="dayAccent">The active day foreground key.</param>
+    public static void ApplyTheme(ResourceDictionary resources, bool light, string dayAccent)
     {
-        return accent == Accent ? Panel : accent.WithAlpha(.11f);
+        MainApplication.ApplyPalette(resources, light);
+        resources[Muted] = Color.FromArgb(light ? "#50635A" : "#9BA9AC");
+        resources[Warning] = Color.FromArgb(light ? "#805215" : "#ECD08C");
+        resources["DeleteColor"] = Color.FromArgb("#5A3335");
+        resources["DeleteText"] = Colors.White;
+        resources["ErrorColor"] = light ? (Color)resources["DeleteColor"] : Color.FromArgb("#F08C88");
+        SetFlagResources(resources, Sick, Color.FromArgb("#A8C9E2"), light ? "#176183" : "#4D6C81", light);
+        SetFlagResources(resources, Cheat, Color.FromArgb("#F0A43A"), light ? "#924E00" : "#8A6432", light);
+        ApplyDay(resources, light, dayAccent);
     }
 
-    /// <summary>Resolves the neutral or flagged card outline.</summary>
-    /// <param name="accent">The selected day's progress colour.</param>
-    /// <returns>The card outline colour.</returns>
-    public static Color DayBorder(Color accent)
+    /// <summary>Separates the Web tint from the high-contrast foreground and outline.</summary>
+    /// <param name="resources">The shared resource dictionary.</param>
+    /// <param name="key">The flag's accent key.</param>
+    /// <param name="tint">The Web chart accent.</param>
+    /// <param name="outline">The theme-specific border colour.</param>
+    /// <param name="light">Whether to use the darker foreground.</param>
+    private static void SetFlagResources(ResourceDictionary resources, string key, Color tint, string outline, bool light)
     {
-        return accent == Accent ? Line : accent.WithAlpha(.58f);
+        var border = Color.FromArgb(outline);
+        resources[key] = light ? border : tint;
+        resources[key + "Tint"] = tint;
+        resources[key + "Active"] = tint.WithAlpha(.34f);
+        resources[key + "Border"] = border;
     }
 
-    /// <summary>
-    /// Tints only the dated surface, leaving other application resources unchanged.
-    /// </summary>
-    /// <param name="surface">The card to update.</param>
-    /// <param name="accent">The selected day's progress colour.</param>
-    public static void Tint(Border surface, Color accent)
+    /// <summary>Resolves the daily accent while preserving sick-day precedence.</summary>
+    /// <param name="sick">The selected date's sick flag.</param>
+    /// <param name="cheat">The selected date's cheat flag.</param>
+    /// <returns>The foreground key used to resolve the shared day resources.</returns>
+    public static string DayAccent(bool sick, bool cheat)
     {
-        surface.BackgroundColor = DayBackground(accent);
-        surface.Stroke = DayBorder(accent);
+        return sick ? Sick : cheat ? Cheat : Normal;
+    }
+
+    /// <summary>Publishes concrete colours and brushes under stable keys for existing and newly created controls.</summary>
+    /// <param name="resources">The application resource dictionary.</param>
+    /// <param name="light">Whether light mode is active.</param>
+    /// <param name="key">The confirmed day foreground key.</param>
+    public static void ApplyDay(ResourceDictionary resources, bool light, string key)
+    {
+        var normal = key == Normal;
+        var accent = (Color)resources[key];
+        var tint = normal ? accent : (Color)resources[key + "Tint"];
+        var panel = (Color)resources["PanelColor"];
+        var line = normal ? Color.FromArgb(light ? "#C5D2CB" : "#37474A") : accent.WithAlpha(.72f);
+        var card = normal ? panel : tint.WithAlpha(.20f);
+        var button = normal ? (light ? panel : Color.FromArgb("#233631")) : tint.WithAlpha(.24f);
+        var highlight = normal ? (light ? accent.WithAlpha(.12f) : Color.FromArgb("#203529")) : tint.WithAlpha(.30f);
+        var outline = new SolidColorBrush(line);
+
+        resources[Accent] = accent;
+        resources["AccentBrush"] = new SolidColorBrush(accent);
+        resources["ButtonColor"] = button;
+        resources["CardColor"] = card;
+        resources["HighlightColor"] = highlight;
+        resources["DividerColor"] = normal ? line : resources[key + "Border"];
+        resources["LineColor"] = line;
+        resources["LineBrush"] = outline;
+        resources["ChevronColor"] = normal ? resources[Ink] : accent;
+        resources["CheckColor"] = normal && !light ? Color.FromArgb("#67C79C") : accent;
+        resources["TrainingPanel"] = normal && !light ? Color.FromArgb("#1A2025") : card;
+        resources["TrainingLine"] = normal && !light ? new SolidColorBrush(Color.FromArgb("#303A40")) : outline;
+        resources["ProgressTrack"] = accent.WithAlpha(normal ? .28f : .45f);
+        resources["RingTrack"] = resources["ProgressTrack"];
+    }
+
+    /// <summary>Applies action colours independently of the button's layout and click handler.</summary>
+    /// <param name="button">The action to theme.</param>
+    /// <param name="primary">Whether this is the main action.</param>
+    /// <param name="destructive">Whether to retain the delete treatment in all states.</param>
+    public static void StyleAction(Button button, bool primary = false, bool destructive = false)
+    {
+        button.BorderWidth = 1;
+        if (destructive)
+        {
+            button.SetDynamicResource(Button.BackgroundColorProperty, "DeleteColor");
+            button.SetDynamicResource(Button.BorderColorProperty, "ErrorColor");
+            button.SetDynamicResource(Button.TextColorProperty, "DeleteText");
+            return;
+        }
+
+        button.SetDynamicResource(Button.BackgroundColorProperty, primary ? Accent : "ButtonColor");
+        button.SetDynamicResource(Button.BorderColorProperty, primary ? Accent : "LineColor");
+        button.SetDynamicResource(Button.TextColorProperty, primary ? "CanvasColor" : Ink);
+    }
+
+    /// <summary>Applies flag styling independently of the day's progress precedence.</summary>
+    /// <param name="button">The flag control.</param>
+    /// <param name="active">Whether the flag is confirmed.</param>
+    /// <param name="accent">The flag resource key.</param>
+    public static void Flag(Button button, bool active, string accent)
+    {
+        button.SetDynamicResource(VisualElement.BackgroundColorProperty, active ? accent + "Active" : "CardColor");
+        button.SetDynamicResource(Button.BorderColorProperty, active ? accent : "LineColor");
+        button.SetDynamicResource(Button.TextColorProperty, active ? accent : Ink);
     }
 
     /// <summary>
@@ -51,7 +124,10 @@ internal static class NutritionLayout
     /// <returns>The styled navigation stack.</returns>
     public static NavigationPage Navigation(Page root)
     {
-        return new NavigationPage(root) { BarBackgroundColor = Header, BarTextColor = Ink };
+        var navigation = new NavigationPage(root);
+        navigation.SetDynamicResource(NavigationPage.BarBackgroundColorProperty, "PanelColor");
+        navigation.SetDynamicResource(NavigationPage.BarTextColorProperty, Ink);
+        return navigation;
     }
 
     /// <summary>
@@ -63,14 +139,15 @@ internal static class NutritionLayout
     /// <returns>The themed surface.</returns>
     public static Border Surface(View content, bool highlight = false, double padding = 9)
     {
-        return new Border
+        var surface = new Border
         {
-            BackgroundColor = highlight ? Accent.WithAlpha(.12f) : Panel,
-            Stroke = highlight ? Accent : Line,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 11 },
             Padding = padding,
             Content = content
         };
+        surface.SetDynamicResource(VisualElement.BackgroundColorProperty, highlight ? "HighlightColor" : "CardColor");
+        surface.SetDynamicResource(Border.StrokeProperty, highlight ? "AccentBrush" : "LineBrush");
+        return surface;
     }
 
     /// <summary>
@@ -270,7 +347,9 @@ internal static class NutritionLayout
         var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
         row.Add(new NutritionIcon(symbol, 42));
         row.Add(new VerticalStackLayout { Spacing = 2, Children = { heading, NutritionControls.Text(description, true) } }, 1);
-        return new VerticalStackLayout { Spacing = 14, Children = { row, new BoxView { HeightRequest = 1, Color = Line } } };
+        var divider = new BoxView { HeightRequest = 1 };
+        divider.SetDynamicResource(BoxView.ColorProperty, "DividerColor");
+        return new VerticalStackLayout { Spacing = 14, Children = { row, divider } };
     }
 
     /// <summary>Shows a target-only calculator preview.</summary>
@@ -294,16 +373,16 @@ internal static class NutritionLayout
 
     /// <summary>Displays the calorie ring beside four non-calorie rows.</summary>
     /// <param name="bands">The five calculated nutrient bands.</param>
-    /// <param name="accent">The selected day's colour.</param>
     /// <param name="fiberKnown">Whether fibre progress is reliable.</param>
     /// <returns>The responsive overview.</returns>
-    public static View DailySummary(IReadOnlyList<NutrientBand> bands, Color accent, bool fiberKnown)
+    public static View DailySummary(IReadOnlyList<NutrientBand> bands, bool fiberKnown)
     {
         var calories = bands[0];
         var fraction = Fraction(calories);
         var ring = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto) }, VerticalOptions = LayoutOptions.Center };
-        var track = new NutritionProgress(fraction ?? 0, accent, circular: true);
+        var track = new NutritionProgress(fraction ?? 0, circular: true);
         var percent = Heading(fraction?.ToString("P0") ?? "—");
+        percent.SetDynamicResource(Label.TextColorProperty, Accent);
         percent.FontSize = 22;
         percent.HorizontalTextAlignment = TextAlignment.Center;
         percent.VerticalOptions = LayoutOptions.Center;
@@ -318,12 +397,11 @@ internal static class NutritionLayout
         {
             var name = band.Name == "Carbohydrates" ? "Carbs" : band.Name;
             var row = new VerticalStackLayout { Spacing = 3 };
-            row.Children.Add(MetricTitle(name, accent, MetricIcon(band.Name)));
+            row.Children.Add(MetricTitle(name, Accent, MetricIcon(band.Name)));
             row.Children.Add(Caption(MetricAmount(band, "g", false)));
             var fill = band.Name == "Fibre" && !fiberKnown ? null : Fraction(band);
-            row.Children.Add(new NutritionProgress(fill ?? 0, accent));
+            row.Children.Add(new NutritionProgress(fill ?? 0));
             var card = Surface(row, padding: 7);
-            Tint(card, accent);
             nutrients.Children.Add(card);
         }
         var grid = new Grid
@@ -367,11 +445,10 @@ internal static class NutritionLayout
     /// <summary>Exposes ranges, remaining intake and assessments on demand.</summary>
     /// <param name="bands">The calculated nutrient bands.</param>
     /// <param name="effective">The target history label.</param>
-    /// <param name="accent">The selected day's colour.</param>
     /// <param name="paused">Whether assessment is paused.</param>
     /// <param name="fiberKnown">Whether fibre can be assessed.</param>
     /// <returns>The expandable details panel.</returns>
-    public static View Details(IReadOnlyList<NutrientBand> bands, string effective, Color accent, bool paused, bool fiberKnown)
+    public static View Details(IReadOnlyList<NutrientBand> bands, string effective, bool paused, bool fiberKnown)
     {
         var details = new VerticalStackLayout { Spacing = 8 };
         var goals = new VerticalStackLayout { Spacing = 8, Children = { NutritionControls.Text(effective, true) } };
@@ -398,7 +475,7 @@ internal static class NutritionLayout
             }
             if (parts.Count > 0)
             {
-                details.Children.Add(MetricTitle(band.Name, accent));
+                details.Children.Add(MetricTitle(band.Name, Accent));
                 details.Children.Add(NutritionControls.Text(string.Join(" · ", parts)));
             }
         }
@@ -412,8 +489,8 @@ internal static class NutritionLayout
             Spacing = 10,
             Children =
             {
-                Disclosure("Nutritional details", NutritionSymbol.Queue, details, accent),
-                Disclosure("Goals", NutritionSymbol.Flag, goals, accent)
+                Disclosure("Nutritional details", NutritionSymbol.Queue, details),
+                Disclosure("Goals", NutritionSymbol.Flag, goals)
             }
         };
     }
@@ -422,9 +499,8 @@ internal static class NutritionLayout
     /// <param name="title">The name of the group.</param>
     /// <param name="symbol">The group icon.</param>
     /// <param name="details">The content revealed on tap.</param>
-    /// <param name="accent">The selected day's colour.</param>
     /// <returns>The collapsible group.</returns>
-    private static View Disclosure(string title, NutritionSymbol symbol, VerticalStackLayout details, Color accent)
+    private static View Disclosure(string title, NutritionSymbol symbol, VerticalStackLayout details)
     {
         details.IsVisible = false;
         details.Padding = new Thickness(10, 4);
@@ -433,8 +509,7 @@ internal static class NutritionLayout
             details.IsVisible = !details.IsVisible;
             return Task.CompletedTask;
         });
-        toggle.BackgroundColor = DayBackground(accent);
-        toggle.BorderColor = DayBorder(accent);
+        toggle.SetDynamicResource(VisualElement.BackgroundColorProperty, "CardColor");
         return new VerticalStackLayout { Spacing = 8, Children = { NutritionControls.IconButton(toggle, symbol, true), details } };
     }
 
@@ -445,7 +520,7 @@ internal static class NutritionLayout
     /// <param name="color">The icon color.</param>
     /// <param name="symbol">An optional icon override.</param>
     /// <returns>The compact heading row.</returns>
-    private static View MetricTitle(string name, Color color, NutritionSymbol? symbol = null)
+    private static View MetricTitle(string name, string color, NutritionSymbol? symbol = null)
     {
         var label = Heading(name);
         label.FontSize = 13;

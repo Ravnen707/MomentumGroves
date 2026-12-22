@@ -21,7 +21,6 @@ internal sealed class PendingNutritionPage : ContentPage
     {
         _store = store;
         Title = "Pending changes";
-        BackgroundColor = NutritionLayout.Canvas;
         _items.ItemTemplate = new DataTemplate(CreateRow);
         _items.SelectionChanged += async (_, args) =>
         {
@@ -81,15 +80,15 @@ internal sealed class PendingNutritionPage : ContentPage
             if (_visible && revision == _revision)
             {
                 _items.ItemsSource = changes;
-                _status.Text = changes.Count == 0 ? "No pending changes." :
-                    $"{changes.Count} pending or unresolved. Tap a change to review it.";
+                SetStatus(_status, changes.Count == 0 ? "No pending changes." :
+                    $"{changes.Count} pending or unresolved. Tap a change to review it.", changes.Count == 0 ? NutritionLayout.Muted : NutritionLayout.Warning);
             }
         }
         catch (Exception exception)
         {
             if (_visible && revision == _revision)
             {
-                _status.Text = Error(exception);
+                SetStatus(_status, Error(exception), "ErrorColor");
             }
         }
     }
@@ -101,7 +100,7 @@ internal sealed class PendingNutritionPage : ContentPage
     private Task SyncAsync()
     {
         _store.StartSynchronization();
-        _status.Text = _store.IsOffline ? "Offline. Synchronization will resume when connected." : "Checking pending changes...";
+        SetStatus(_status, _store.IsOffline ? "Offline. Synchronization will resume when connected." : "Checking pending changes...");
         return Task.CompletedTask;
     }
 
@@ -140,7 +139,8 @@ internal sealed class PendingNutritionPage : ContentPage
         state.SetBinding(Label.TextProperty, nameof(PendingNutritionChange.State));
         var date = Text("", true);
         date.SetBinding(Label.TextProperty, nameof(PendingNutritionChange.Date));
-        return new VerticalStackLayout { Padding = 12, Margin = new Thickness(0, 0, 0, 8),
-            BackgroundColor = NutritionLayout.Panel, Children = { title, date, state } };
+        var row = new VerticalStackLayout { Padding = 12, Margin = new Thickness(0, 0, 0, 8), Children = { title, date, state } };
+        row.SetDynamicResource(BackgroundColorProperty, "TrainingPanel");
+        return row;
     }
 }

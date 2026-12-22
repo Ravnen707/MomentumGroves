@@ -2,76 +2,76 @@
 
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="MomentumGroves.Mobile.Views.MainPage" Title="My Foods" BackgroundColor="{StaticResource CanvasColor}">
+             x:Class="MomentumGroves.Mobile.Views.MainPage" Title="My Foods" BackgroundColor="{DynamicResource CanvasColor}">
     <Grid RowDefinitions="Auto,*" Padding="16,20" RowSpacing="14">
         <VerticalStackLayout Spacing="14">
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                <Button x:Name="CreateTab" Grid.Column="0" Text="Add food" Clicked="ShowCreateClicked"
-                        BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource CanvasColor}" FontSize="12" />
-                <Button x:Name="ListTab" Grid.Column="1" Text="Saved foods" Clicked="ShowListClicked"
-                        BackgroundColor="{StaticResource PanelColor}" TextColor="{StaticResource InkColor}" FontSize="12" />
+                <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" x:Name="CreateTab" Grid.Column="0" Text="Add food" Clicked="ShowCreateClicked"
+                        BackgroundColor="{DynamicResource AccentColor}" TextColor="{DynamicResource CanvasColor}" FontSize="12" />
+                <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" x:Name="ListTab" Grid.Column="1" Text="Saved foods" Clicked="ShowListClicked"
+                        BackgroundColor="{DynamicResource CardColor}" TextColor="{DynamicResource InkColor}" FontSize="12" />
             </Grid>
         </VerticalStackLayout>
         <ScrollView x:Name="CreateScroll" Grid.Row="1">
             <VerticalStackLayout x:Name="CreatePanel" Spacing="12">
-                <Border Stroke="{StaticResource LineBrush}" BackgroundColor="{StaticResource PanelColor}" StrokeShape="RoundRectangle 12" Padding="14">
+                <Border Stroke="{DynamicResource LineBrush}" BackgroundColor="{DynamicResource CardColor}" StrokeShape="RoundRectangle 12" Padding="14">
                     <VerticalStackLayout Spacing="10">
-                        <Button Text="Scan barcode" Clicked="ScanBarcodeClicked" BackgroundColor="{StaticResource PanelColor}"
-                                TextColor="{StaticResource InkColor}" />
-                        <Label x:Name="ScanStatus" TextColor="{StaticResource MutedColor}" IsVisible="False" />
-                        <Label Text="Food name *" TextColor="{StaticResource InkColor}" />
+                        <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" Text="Scan barcode" Clicked="ScanBarcodeClicked" BackgroundColor="{DynamicResource CardColor}"
+                                TextColor="{DynamicResource InkColor}" />
+                        <Label x:Name="ScanStatus" TextColor="{DynamicResource MutedColor}" IsVisible="False" />
+                        <Label Text="Food name *" TextColor="{DynamicResource InkColor}" />
                         <Entry x:Name="NameInput" SemanticProperties.Description="Food name" MaxLength="200"
-                               TextColor="{StaticResource InkColor}" PlaceholderColor="{StaticResource MutedColor}" BackgroundColor="{StaticResource CanvasColor}" />
-                        <Label Text="Nutrition per" TextColor="{StaticResource InkColor}" />
-                        <Picker x:Name="UnitInput" Title="Unit" TextColor="{StaticResource InkColor}" BackgroundColor="{StaticResource CanvasColor}">
+                               TextColor="{DynamicResource InkColor}" PlaceholderColor="{DynamicResource MutedColor}" BackgroundColor="{DynamicResource CanvasColor}" />
+                        <Label Text="Nutrition per" TextColor="{DynamicResource InkColor}" />
+                        <Picker x:Name="UnitInput" Title="Unit" TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}">
                             <Picker.Items>
                                 <x:String>100 g</x:String><x:String>100 ml</x:String>
                             </Picker.Items>
                         </Picker>
                         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10"
                               RowSpacing="6">
-                            <Label Grid.Row="0" Grid.Column="0" Text="Calories (kcal) *" TextColor="{StaticResource InkColor}" />
-                            <Label Grid.Row="0" Grid.Column="1" Text="Protein (g) *" TextColor="{StaticResource InkColor}" />
+                            <Label Grid.Row="0" Grid.Column="0" Text="Calories (kcal) *" TextColor="{DynamicResource InkColor}" />
+                            <Label Grid.Row="0" Grid.Column="1" Text="Protein (g) *" TextColor="{DynamicResource InkColor}" />
                             <Entry x:Name="KcalInput" Grid.Row="1" Grid.Column="0" Keyboard="Numeric"
-                                   TextColor="{StaticResource InkColor}" BackgroundColor="{StaticResource CanvasColor}" />
+                                   TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
                             <Entry x:Name="ProteinInput" Grid.Row="1" Grid.Column="1" Keyboard="Numeric"
-                                   TextColor="{StaticResource InkColor}" BackgroundColor="{StaticResource CanvasColor}" />
-                            <Label Grid.Row="2" Grid.Column="0" Text="Carbs (g) *" TextColor="{StaticResource InkColor}" />
-                            <Label Grid.Row="2" Grid.Column="1" Text="Fat (g) *" TextColor="{StaticResource InkColor}" />
+                                   TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
+                            <Label Grid.Row="2" Grid.Column="0" Text="Carbs (g) *" TextColor="{DynamicResource InkColor}" />
+                            <Label Grid.Row="2" Grid.Column="1" Text="Fat (g) *" TextColor="{DynamicResource InkColor}" />
                             <Entry x:Name="CarbsInput" Grid.Row="3" Grid.Column="0" Keyboard="Numeric"
-                                   TextColor="{StaticResource InkColor}" BackgroundColor="{StaticResource CanvasColor}" />
+                                   TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
                             <Entry x:Name="FatInput" Grid.Row="3" Grid.Column="1" Keyboard="Numeric"
-                                   TextColor="{StaticResource InkColor}" BackgroundColor="{StaticResource CanvasColor}" />
-                            <Label Grid.Row="4" Grid.Column="0" Text="Fiber (g)" TextColor="{StaticResource InkColor}" />
+                                   TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
+                            <Label Grid.Row="4" Grid.Column="0" Text="Fiber (g)" TextColor="{DynamicResource InkColor}" />
                             <Entry x:Name="FiberInput" Grid.Row="5" Grid.Column="0" Keyboard="Numeric"
-                                   TextColor="{StaticResource InkColor}" BackgroundColor="{StaticResource CanvasColor}" />
+                                   TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
                         </Grid>
-                        <Button Text="Save food" Clicked="SaveClicked" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource CanvasColor}" />
-                        <Button Text="Clear form" Clicked="ClearClicked" BackgroundColor="{StaticResource PanelColor}" TextColor="{StaticResource InkColor}" />
+                        <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" Text="Save food" Clicked="SaveClicked" BackgroundColor="{DynamicResource AccentColor}" TextColor="{DynamicResource CanvasColor}" />
+                        <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" Text="Clear form" Clicked="ClearClicked" BackgroundColor="{DynamicResource CardColor}" TextColor="{DynamicResource InkColor}" />
                     </VerticalStackLayout>
                 </Border>
             </VerticalStackLayout>
         </ScrollView>
         <Grid x:Name="ListPanel" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,*" RowSpacing="12">
-            <Button BackgroundColor="{StaticResource PanelColor}" TextColor="{StaticResource InkColor}" Text="Refresh foods" Clicked="RefreshClicked" />
+            <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" BackgroundColor="{DynamicResource CardColor}" TextColor="{DynamicResource InkColor}" Text="Refresh foods" Clicked="RefreshClicked" />
             <Entry Grid.Row="1" x:Name="SearchInput" Placeholder="Search saved foods" TextChanged="SearchChanged"
-                   TextColor="{StaticResource InkColor}" BackgroundColor="{StaticResource PanelColor}" />
+                   TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CardColor}" />
             <CollectionView Grid.Row="2" x:Name="FoodsList" SelectionMode="None">
                 <CollectionView.EmptyView>
-                    <Label x:Name="EmptyLabel" Text="No saved foods yet." TextColor="{StaticResource MutedColor}" />
+                    <Label x:Name="EmptyLabel" Text="No saved foods yet." TextColor="{DynamicResource MutedColor}" />
                 </CollectionView.EmptyView>
                 <CollectionView.ItemTemplate>
                     <DataTemplate>
-                        <Border Stroke="{StaticResource LineBrush}" BackgroundColor="{StaticResource PanelColor}" StrokeShape="RoundRectangle 10" Padding="12"
+                        <Border Stroke="{DynamicResource LineBrush}" BackgroundColor="{DynamicResource CardColor}" StrokeShape="RoundRectangle 10" Padding="12"
                                 Margin="0,0,0,8">
                             <VerticalStackLayout Spacing="5">
-                                <Label Text="{Binding Title}" FontAttributes="Bold" TextColor="{StaticResource InkColor}" />
-                                <Label Text="{Binding Details}" FontSize="12" TextColor="{StaticResource MutedColor}" />
+                                <Label Text="{Binding Title}" FontAttributes="Bold" TextColor="{DynamicResource InkColor}" />
+                                <Label Text="{Binding Details}" FontSize="12" TextColor="{DynamicResource MutedColor}" />
                                 <HorizontalStackLayout Spacing="8">
-                                    <Button Text="Edit" Clicked="EditFoodClicked" FontSize="12"
-                                            BackgroundColor="{StaticResource PanelColor}" TextColor="{StaticResource InkColor}" />
-                                    <Button Text="Delete" Clicked="DeleteFoodClicked" FontSize="12"
-                                            BackgroundColor="#5a3335" TextColor="#FFFFFF" />
+                                    <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" Text="Edit" Clicked="EditFoodClicked" FontSize="12"
+                                            BackgroundColor="{DynamicResource CardColor}" TextColor="{DynamicResource InkColor}" />
+                                    <Button BorderWidth="1" Text="Delete" Clicked="DeleteFoodClicked" FontSize="12"
+                                            BorderColor="{DynamicResource ErrorColor}" BackgroundColor="{DynamicResource DeleteColor}" TextColor="{DynamicResource DeleteText}" />
                                 </HorizontalStackLayout>
                             </VerticalStackLayout>
                         </Border>
