@@ -87,7 +87,11 @@ internal sealed class Journal(string id, bool transient = false)
         byte[] bytes = buffer.ToArray();
         int length = Array.LastIndexOf(bytes, (byte)'\n') + 1;
         var result = Encoding.UTF8.GetString(bytes, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => JsonSerializer.Deserialize<Entry>(line, Options) ?? throw new JsonException()).Where(item => item.Run == id).ToArray();
+            .Select(line => JsonSerializer.Deserialize<Entry>(line, Options) ?? throw new JsonException()).ToArray();
+        if (result.Any(item => item.Run != id))
+        {
+            throw new JsonException();
+        }
         offset += length;
         return result;
     }

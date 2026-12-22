@@ -29,13 +29,25 @@ internal sealed record Workflow(string Category, string Name, string Description
     /// </summary>
     internal static bool Succeeded(IReadOnlyList<Entry> events)
     {
-        if (events.Count == 0 || events[^1] is not { Job: "controller", State: "Successful", Code: 0, Ended: not null })
+        if (events.Count < 2 || events[^1] is not { Job: "controller", State: "Successful", Code: 0, Ended: not null })
+        {
+            return false;
+        }
+        var first = events[0];
+        if (events.Any(e => e.Run != first.Run || e.Profile != first.Profile) ||
+            events.Skip(1).SkipLast(1).Any(e => e.Job == "controller") ||
+            (first.Context == null ? events[^1].Context != null : !first.Context.Matches(events[^1].Context)))
         {
             return false;
         }
         var stages = events.Where(e => e.Job != "controller" && e.State != "Running").ToArray();
         var operation = Catalog.FirstOrDefault(w => w.Operation != null &&
             (events[0].Detail == w.RunAction || events[0].Detail == w.ProbeAction));
+        if ((operation != null || first.Context != null) &&
+            first is not { Job: "controller", State: "Running", Code: null, Ended: null, Profile: "live" })
+        {
+            return false;
+        }
         string[] plan = events[0].Detail switch
         {
             _ when operation != null => events[0].Detail == operation.RunAction ? operation.Stages : operation.Prerequisites,
@@ -50,13 +62,20 @@ internal sealed record Workflow(string Category, string Name, string Description
         if (operation != null && events[0].Detail == operation.RunAction)
         {
             var checks = stages.LastOrDefault(stage => stage.Job == operation.Operation)?.Checks;
-            if (checks == null || checks.Length == 0 || checks.Any(check => check.State is not ("Passed" or "Warning")) ||
-                checks[^1].Name != (operation.Operation == "export" ? "Published" : "Assessment"))
+            bool export = operation.Operation == "export";
+            if (checks == null || checks.Length < 2 ||
+                checks.Any(c => c == null || c.State is not ("Passed" or "Warning") || c.Name == null ||
+                    c.Detail == null || c.Count < 0 || c.Identifiers == null || c.Identifiers.Any(id => id == null)) ||
+                checks.Select(c => c.Name).Distinct().Count() != checks.Length ||
+                checks[^1].Name != (export ? "Published" : "Assessment") ||
+                checks[^1].State != (checks.SkipLast(1).Any(c => c.State == "Warning") ? "Warning" : "Passed") ||
+                (export && (checks[^1].State != "Passed" || checks[^1].Count != checks.Length - 1)))
             {
                 return false;
             }
         }
-        return stages.Select(e => e.Job).SequenceEqual(plan) &&
+        return events[^2].Job == "report" && events[^2].State == "Successful" &&
+               stages.Select(e => e.Job).SequenceEqual(plan) &&
                stages.All(e => e is { State: "Successful", Code: 0, Ended: not null });
     }
 

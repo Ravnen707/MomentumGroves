@@ -25,7 +25,7 @@
 
     - name: Require successful final reports from this execution chain
       ansible.builtin.command:
-        argv: "{{ transport[:2] + ['verify-parent', execution, profile, chain, item] }}"
+        argv: "{{ transport[:2] + ['verify-parent', execution, profile, chain, item, job_plans | to_json] }}"
       loop: "{{ predecessors | default([]) }}"
       changed_when: false
 

@@ -51,8 +51,9 @@ internal sealed class ExecutionChain(Plan plan, string root, string trigger, str
         {
             var context = new RunContext(chain, trigger, parents, retry, number, schedule);
             var result = await ExecuteAsync(action, context, failed);
-            if (!Plan.Repeatable(action) || number > policy.Retries || result.Code is 0 or 76 or 77 ||
+            if (!Plan.Repeatable(action) || number > policy.Retries || result.Code is 0 or 70 or 76 or 77 ||
                 result.Events.LastOrDefault() is not { Job: "controller", State: "Failed", Ended: not null } ||
+                result.Events.ElementAtOrDefault(^2) is not { Job: "report", State: "Failed", Code: 1, Ended: not null } ||
                 !result.Events.Any(e => e.Code == 65 && e.State == "Failed" &&
                     (e.Job == action || e.Job == "probe-" + action)))
             {
@@ -129,10 +130,14 @@ internal sealed class ExecutionChain(Plan plan, string root, string trigger, str
         {
             journal.RecordLaunchFailure("live", start, code == 0 ? 70 : code, message, action, context, state);
             rows = new Journal(id).Read();
-            if (rows.Length == 0 || rows[0].Detail != action || rows.Any(row => row.Profile != "live") ||
-                rows[0].Context?.Chain != chain || rows[^1].Context?.Chain != chain)
+            if (rows.Length == 0 || rows[0] is not { Job: "controller", State: "Running", Code: null, Ended: null } ||
+                rows[0].Detail != action || rows.Any(row => row.Profile != "live") ||
+                !context.Matches(rows[0].Context) || rows.Skip(1).SkipLast(1).Any(row => row.Job == "controller") ||
+                (rows[^1] is { Job: "controller", Ended: not null } &&
+                    (!context.Matches(rows[^1].Context) || rows[^1].Code != code ||
+                     (code == 0 && !Workflow.Succeeded(rows)))))
             {
-                code = 70;
+                rows = [];
             }
         }
         catch (Exception)
@@ -141,7 +146,7 @@ internal sealed class ExecutionChain(Plan plan, string root, string trigger, str
         }
         if (rows.LastOrDefault() is not { Job: "controller", Ended: not null })
         {
-            code = deadline.IsCancellationRequested ? 77 : token.IsCancellationRequested ? 76 : 70;
+            code = deadline.IsCancellationRequested || code == 77 ? 77 : token.IsCancellationRequested || code == 76 ? 76 : 70;
             rows = [.. rows, new Entry(id, "live", "controller", "Failed", code,
                 "Incomplete journal. Check controller and publication history.", start, DateTimeOffset.UtcNow, Context: context)];
         }

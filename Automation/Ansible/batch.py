@@ -72,6 +72,8 @@ def orchestrate(run, mode, action, relay=None):
                     cancel.touch()
             if time.monotonic() >= deadline or cancel.exists():
                 timed_out = not cancel.exists() or cancel.with_suffix(".timeout").exists()
+                if timed_out:
+                    cancel.with_suffix(".timeout").touch()
                 cancel.touch()
                 try:
                     play.wait(timeout=15)
@@ -96,7 +98,8 @@ def orchestrate(run, mode, action, relay=None):
         # A zero exit can also mean the inventory matched no hosts.
         with (LOGS / (run + ".batch.jsonl")).open(encoding="utf8") as journal:
             final = json.loads(journal.readlines()[-1])
-        if (final.get("job"), final.get("state"), final.get("code")) != ("report", "Successful", 0):
+        if (final.get("run") != run or final.get("profile") != mode or not final.get("ended")
+                or (final.get("job"), final.get("state"), final.get("code")) != ("report", "Successful", 0)):
             return 70, "Missing successful Ansible report. Check inventory and execution history."
         return 0, "Completed"
 
@@ -192,6 +195,28 @@ def validated_checks(name, data):
     return checks
 
 
+def successful_parent(events, parent, profile, chain, plans):
+    """Recheck the exact completed attempt before Ansible starts a dependent workflow."""
+    if len(events) < 2 or any(e.get("run") != parent or e.get("profile") != profile for e in events):
+        return False
+    first, last = events[0], events[-1]
+    context = first.get("context") or {}
+    action = first.get("detail")
+    if (action not in (*OPERATIONS, "backup") or context.get("Chain") != chain
+            or context != last.get("context") or first.get("job") != "controller"
+            or first.get("state") != "Running" or first.get("ended") is not None or first.get("code") is not None
+            or last.get("job") != "controller" or any(e.get("job") == "controller" for e in events[1:-1])):
+        return False
+    stages = [e for e in events[1:-1] if e.get("state") != "Running"]
+    if ([e.get("job") for e in stages] != plans[action] + ["report"] or events[-2] != stages[-1]
+            or any(e.get("state") != "Successful" or type(e.get("code")) is not int
+                   or e["code"] != 0 or not e.get("ended") for e in [*stages, last])):
+        return False
+    if action in OPERATIONS:
+        validated_checks(action, stages[-2])
+    return True
+
+
 def stage(run, mode, name, decision):
     start = now()
     if "MG_PROBE_DIR" in os.environ and name not in ("probe-paths", "probe-source", "probe-input", *PROBES, "report"):
@@ -210,8 +235,11 @@ def stage(run, mode, name, decision):
     try:
         limit = 60 if name.startswith("probe-") else 1800
         result = subprocess.run(command(name, run, mode), cwd=ROOT, capture_output=True, timeout=limit)
-        if result.returncode == 76 and not (LOGS / (run + ".cancel")).exists():
-            raise subprocess.TimeoutExpired(name, limit)
+        if result.returncode == 76:
+            if not (LOGS / (run + ".cancel")).exists():
+                raise subprocess.TimeoutExpired(name, limit)
+            # The watchdog can exit before the executable writes its JSON result.
+            code, detail = 76, "Cancellation requested. Check publication history."
         data = json.loads(result.stdout.decode("utf-8-sig"))
         if (type(data["code"]) is int and result.returncode == data["code"] and
                 data["job"] == name and isinstance(data["detail"], str) and data["detail"].strip()):
@@ -224,6 +252,8 @@ def stage(run, mode, name, decision):
         code, detail = 77, "Job timed out. Check publication history."
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pass
+    if code == 76 and (LOGS / (run + ".timeout")).exists():
+        code, detail = 77, "Job timed out. Check publication history."
     record(run, mode, name, start, "Successful" if code == 0 else "Failed", code, detail, checks)
     warning = any(item["State"] == "Warning" for item in checks)
     assessment = "failed" if code else "warning" if warning else "passed"
@@ -261,16 +291,16 @@ if __name__ == "__main__":
                 sys.exit(launch(execution, profile, *options))
         sys.exit(launch(execution, profile, *options))
     if operation == "verify-parent":
-        chain, parent = options
-        if uuid.UUID(hex=parent).hex != parent:
+        chain, parent, plans = options
+        if profile != "live" or parent == execution or uuid.UUID(hex=parent).hex != parent:
             sys.exit(10)
         with (LOGS / (parent + ".batch.jsonl")).open(encoding="utf8") as history:
             events = [json.loads(line) for line in history]
-        last = events[-1]
-        sys.exit(0 if last.get("context", {}).get("Chain") == chain and last["job"] == "controller"
-                 and last["run"] == parent and last["profile"] == profile and last["state"] == "Successful"
-                 and last["code"] == 0 and events[-2]["job"] == "report"
-                 and events[-2]["state"] == "Successful" else 1)
+        try:
+            valid = successful_parent(events, parent, profile, chain, json.loads(plans))
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+            valid = False
+        sys.exit(0 if valid else 1)
     if operation == "stage":
         if "MG_PROBE_DIR" in os.environ:
             LOGS = Path(os.environ["MG_PROBE_DIR"])

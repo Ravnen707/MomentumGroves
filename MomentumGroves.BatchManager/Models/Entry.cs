@@ -68,7 +68,18 @@ internal sealed record CheckResult(string Name, string State, string Detail, lon
 }
 
 internal sealed record RunContext(string Chain, string Trigger, string[] Parents, string? RetryOf,
-    int Attempt, string? Schedule);
+    int Attempt, string? Schedule)
+{
+    /// <summary>
+    /// Compares the complete attempt identity across independently deserialized controller events.
+    /// </summary>
+    internal bool Matches(RunContext? other)
+    {
+        return other != null && Chain == other.Chain && Trigger == other.Trigger && RetryOf == other.RetryOf &&
+            Attempt == other.Attempt && Schedule == other.Schedule && Parents != null && other.Parents != null &&
+            Parents.SequenceEqual(other.Parents);
+    }
+}
 
 internal sealed record SavedRun(string Id, string Title, string State, DateTimeOffset? Start,
     string Trigger, string Action, RunContext? Context);
