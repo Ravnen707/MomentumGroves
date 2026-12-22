@@ -7,6 +7,7 @@ internal sealed record Workflow(string Category, string Name, string Description
     bool HasFolder, bool CanCheckIntegrity, string[] Stages, string? Operation = null)
 {
     public bool HasBackupHistory => Operation == null;
+    public string FolderToolTip => Operation == "export" ? "Open export folder" : "Open backup folder";
     public string RunAction => Operation ?? (IsRestore ? "restore" : "backup");
     public string ProbeAction => Operation != null ? "probe-" + Operation : IsRestore ? "probe-restore" : "probe";
     public string[] Prerequisites => Operation != null ? [ProbeAction, "report"] : IsRestore ? RestoreProbeStages : ProbeStages;
@@ -64,7 +65,7 @@ internal sealed record Workflow(string Category, string Name, string Description
     /// </summary>
     private static Workflow Live(string name, string description, string operation)
     {
-        return new Workflow("Operations", name, description, "live", false, false,
+        return new Workflow("Operations", name, description, "live", operation == "export", false,
             ["probe-" + operation, operation, "report"], operation);
     }
 

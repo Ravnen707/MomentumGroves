@@ -30,7 +30,7 @@ internal static class SecurityAudit
 
     /// <summary>
     /// Compares the private schema with PersonalDatabase and the optional mobile RPC installer.
-    /// Each rule returns only a count and runs behind its own read-only savepoint.
+    /// Rules return counts or sanitized policy findings behind read-only savepoints.
     /// </summary>
     internal static async Task InspectAsync(string checkout, List<JobCheck> checks, bool probe, CancellationToken token)
     {
@@ -96,17 +96,9 @@ internal static class SecurityAudit
         };
         if (mobile)
         {
-            rules.Add(("Mobile state boundaries", "Restrict RPC state policies to the approved read and write keys.",
-                """
-                SELECT FROM objects o JOIN pg_policy p ON p.polrelid=o.oid JOIN rpc ON rpc.oid=ANY(p.polroles)
-                WHERE o.relname='appstate' AND p.polpermissive AND (
-                  (p.polcmd IN ('*','r','w','d') AND coalesce(pg_get_expr(p.polqual,p.polrelid),'true')='true')
-                  OR (p.polcmd IN ('*','a','w') AND coalesce(pg_get_expr(p.polwithcheck,p.polrelid),
-                      pg_get_expr(p.polqual,p.polrelid),'true')='true'))
-                """, "Violation"));
             rules.Add(("Mobile base policies", "Verify training, food, recipe links and import policies in the mobile installer.",
                 """
-                SELECT FROM (VALUES ('appstate','mobile_training_rows','*'),('customfoods','mobile_food_rows','*'),
+                SELECT FROM (VALUES ('customfoods','mobile_food_rows','*'),
                   ('recipeingredients','mobile_recipe_links','r'),('mobilefoodimports','mobile_import_rows','*')) expected(t,n,c)
                 WHERE NOT EXISTS (SELECT FROM objects o JOIN pg_policy p ON p.polrelid=o.oid
                   JOIN rpc ON rpc.oid=ANY(p.polroles) WHERE o.relname::text=t AND p.polname::text=n
@@ -132,8 +124,15 @@ internal static class SecurityAudit
             string policy = $"FROM objects o JOIN pg_policy p ON p.polrelid=o.oid WHERE {target} AND p.polpermissive";
             rules.Add((table + " API policies", "Review permissive policies targeting PUBLIC or API roles.",
                 $"SELECT {policy} AND (0=ANY(p.polroles) OR EXISTS (SELECT FROM roles WHERE oid=ANY(p.polroles)))", "Violation"));
-            rules.Add((table + " policy review", "Review policy targets, commands and expressions against installed RPC scripts.",
-                $"SELECT {policy}" + (mobile ? " AND (p.polroles<>ARRAY(SELECT oid FROM rpc) OR p.polname !~ '^mobile_' OR o.relname='appstate')" : ""), "Warning"));
+            if (table == "appstate")
+            {
+                await AppStatePolicies.InspectAsync(command, Scope, checks, mobile, token);
+            }
+            else
+            {
+                rules.Add((table + " policy review", "Review policy targets, commands and expressions against installed RPC scripts.",
+                    $"SELECT {policy}" + (mobile ? " AND (p.polroles<>ARRAY(SELECT oid FROM rpc) OR p.polname !~ '^mobile_')" : ""), "Warning"));
+            }
             if (mobile)
             {
                 string allowed = table switch

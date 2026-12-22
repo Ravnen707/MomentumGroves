@@ -15,23 +15,7 @@ internal static class DataExport
     /// </summary>
     internal static string CheckDirectory(string checkout)
     {
-        var settings = Store.Load(checkout);
-        string path = settings.ExportRoot ?? "";
-        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(path) || path.Length < 4 ||
-            path[1] != ':' || path[2] is not ('/' or '\\'))
-        {
-            throw new InvalidDataException();
-        }
-        path = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
-        var reserved = new List<string> { Store.Local, Path.TrimEndingDirectorySeparator(Path.GetFullPath(checkout)) };
-        if (!string.IsNullOrWhiteSpace(settings.Root))
-        {
-            reserved.Add(Store.Category(checkout, false));
-        }
-        if (path.Length <= 3 || reserved.Any(p => Store.Within(path, p) || Store.Within(p, path)))
-        {
-            throw new InvalidDataException();
-        }
+        string path = Store.ExportDirectory(checkout);
         using var guard = new DirectoryGuard();
         guard.CheckAccess(path, true, true, true);
         RequirePrivate(path);

@@ -44,6 +44,31 @@ public sealed record Store(string Root, string Distribution = "Ubuntu", string? 
     }
 
     /// <summary>
+    /// Resolves the configured CSV root and excludes reserved storage before navigation or publication.
+    /// </summary>
+    internal static string ExportDirectory(string checkout)
+    {
+        var settings = Load(checkout);
+        string path = settings.ExportRoot ?? "";
+        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(path) || path.Length < 4 ||
+            path[1] != ':' || path[2] is not ('/' or '\\'))
+        {
+            throw new InvalidDataException();
+        }
+        path = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+        var reserved = new List<string> { Local, Path.TrimEndingDirectorySeparator(Path.GetFullPath(checkout)) };
+        if (!string.IsNullOrWhiteSpace(settings.Root))
+        {
+            reserved.Add(Category(checkout, false));
+        }
+        if (path.Length <= 3 || reserved.Any(p => Within(path, p) || Within(p, path)))
+        {
+            throw new InvalidDataException();
+        }
+        return path;
+    }
+
+    /// <summary>
     /// Compares full path components including the trailing separator.
     /// </summary>
     internal static bool Within(string child, string parent)

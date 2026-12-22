@@ -99,7 +99,7 @@
                                             <ColumnDefinition Width="106"/>
                                             <ColumnDefinition Width="174"/>
                                         </Grid.ColumnDefinitions>
-                                        <Button Click="OpenFolder" HorizontalAlignment="Left" Padding="7" ToolTip="Open backup folder"
+                                        <Button Click="OpenFolder" HorizontalAlignment="Left" Padding="7" ToolTip="{Binding FolderToolTip}"
                                                 AutomationProperties.Name="{Binding Name, StringFormat='Open folder for {0}'}"
                                                 Visibility="{Binding HasFolder, Converter={StaticResource Visible}}">
                                             <Path Style="{StaticResource FolderIcon}" StrokeThickness="1.6" StrokeLineJoin="Round"

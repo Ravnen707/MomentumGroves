@@ -553,8 +553,9 @@ internal sealed partial class DashboardModel : INotifyPropertyChanged
             await Task.Run(() =>
             {
                 using var guard = new DirectoryGuard();
-                string path = Store.Category(Layout.Checkout, practice);
-                guard.Pin(path);
+                bool export = workflow.Operation == "export";
+                string path = export ? Store.ExportDirectory(Layout.Checkout) : Store.Category(Layout.Checkout, practice);
+                guard.Pin(path, create: !export);
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
             }, CancellationToken.None);
         }
