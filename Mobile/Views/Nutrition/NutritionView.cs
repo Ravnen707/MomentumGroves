@@ -351,10 +351,10 @@ internal sealed class NutritionView : ContentView
         {
             _overview.Children.Add(NutritionLayout.DailySummary(bands, day.FiberActive && completeFiber));
         }
-        if (!day.FiberActive || day.Entries.Count > 0 && !completeFiber)
+        /*if (!day.FiberActive || day.Entries.Count > 0 && !completeFiber)
         {
             _overview.Children.Add(Text(day.FiberActive ? "Fibre totals are incomplete for this date." : "Fibre tracking was inactive on this date.", true));
-        }
+        }*/
     }
 
     /// <summary>Publishes the selected day across the app and updates both independent flag controls.</summary>
