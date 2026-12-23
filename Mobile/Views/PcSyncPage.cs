@@ -1,5 +1,6 @@
 using System.Net;
 using MomentumGroves.Mobile.Configuration;
+using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Service;
 
 namespace MomentumGroves.Mobile.Views;
@@ -253,6 +254,14 @@ public sealed class PcSyncPage : ContentPage
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
             result = "The PC doesn't have this sync endpoint. Check the web app version.";
+        }
+        catch (HttpRequestException exception) when (section == "Food" && exception.StatusCode == HttpStatusCode.Conflict)
+        {
+            result = "A serving needs a matching food. Review the food name and nutrition on the phone and PC before retrying.";
+        }
+        catch (DataStoreException exception) when (section == "Food")
+        {
+            result = exception.Message;
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {

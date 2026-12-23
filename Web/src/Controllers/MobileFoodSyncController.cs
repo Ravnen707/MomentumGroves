@@ -45,6 +45,13 @@ public sealed class MobileFoodSyncController : ControllerBase
             return BadRequest("Invalid food import batch.");
         }
 
-        return Ok(_service.Import(foods!));
+        try
+        {
+            return Ok(_service.Import(foods!));
+        }
+        catch (InvalidDataException)
+        {
+            return Conflict("Review the serving source and existing food on the PC.");
+        }
     }
 }

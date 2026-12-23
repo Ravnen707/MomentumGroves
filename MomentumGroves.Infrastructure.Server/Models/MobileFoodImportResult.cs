@@ -5,4 +5,7 @@ public sealed record MobileFoodImportResult(
     int Imported,
     int Skipped,
     int Received,
-    List<Guid> AcknowledgedIds);
+    List<Guid> AcknowledgedIds)
+{
+    public List<Guid> AcknowledgedServingIds { get; init; } = [];
+}

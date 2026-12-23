@@ -5,6 +5,7 @@ using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Local;
 using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.DTO;
+using MomentumGroves.Mobile.Models;
 
 namespace MomentumGroves.Mobile.Views;
 
@@ -19,6 +20,7 @@ public partial class MainPage : ContentPage
     private CancellationTokenSource? _lookup;
     private bool _visible, _openingScanner;
     private int _accountRevision;
+    private int _visit;
     private FoodDto? _editing;
     private int _editRevision;
     private Guid _requestId = Guid.NewGuid();
@@ -55,6 +57,7 @@ public partial class MainPage : ContentPage
     /// <summary>Cancels a lookup when leaving the form.</summary>
     protected override void OnDisappearing()
     {
+        _visit++;
         _visible = false;
         _lookup?.Cancel();
         FormStatus.IsVisible = false;
@@ -68,68 +71,101 @@ public partial class MainPage : ContentPage
         return _saving || base.OnBackButtonPressed();
     }
 
-    /// <summary>Opens the shared barcode workflow for an active creation form.</summary>
-    /// <returns>The camera permission and navigation task.</returns>
-    public async Task ScanAsync()
+    /// <summary>Runs a single focused camera session against the active food draft.</summary>
+    /// <param name="mode">The requested recognition mode.</param>
+    /// <returns>The permission, capture and review task.</returns>
+    public async Task ScanAsync(FoodScan mode = FoodScan.Barcode)
     {
         if (!_visible || _openingScanner || _saving || _editing != null)
         {
             return;
         }
 
+        _openingScanner = true;
+        CreatePanel.IsEnabled = false;
+        var account = _accountRevision;
+        var visit = _visit;
+        try
+        {
+            if (!await CameraAllowedAsync(visit) || !CurrentDraft(account, visit))
+            {
+                return;
+            }
+            var scanner = new FoodScannerPage(mode);
+            var cameraVisit = await CaptureAsync(scanner);
+            if (cameraVisit == null || !CurrentDraft(account, cameraVisit.Value))
+            {
+                return;
+            }
+            if (scanner.Barcode is { } barcode)
+            {
+                await LookupBarcodeAsync(barcode);
+            }
+            else
+            {
+                await ReviewLabelAsync(scanner.Columns, account, cameraVisit.Value);
+            }
+        }
+        catch (Exception)
+        {
+            if (CurrentDraft(account, _visit))
+            {
+                await DisplayAlert("Scanner unavailable", "Try scanning again or enter the food manually.", "OK");
+            }
+        }
+        finally
+        {
+            _openingScanner = false;
+            CreatePanel.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Checks that an asynchronous result still belongs to this form and account.</summary>
+    /// <param name="account">Original account revision.</param>
+    /// <param name="visit">Original form visit.</param>
+    /// <returns>Whether the form may receive the result.</returns>
+    private bool CurrentDraft(int account, int visit)
+    {
+        return _visible && _visit == visit && _accountRevision == account && _provider.AccountRevision == account &&
+            Window?.Page is HomePage home && home.CurrentPage == this;
+    }
+
+    /// <summary>Checks hardware and requests camera access for either scanner.</summary>
+    /// <param name="visit">The requesting form visit.</param>
+    /// <returns>Whether the camera can be opened.</returns>
+    private async Task<bool> CameraAllowedAsync(int visit)
+    {
         if (!HasCamera())
         {
             await DisplayAlert("Camera unavailable", "Enter the food manually on this device.", "OK");
-            return;
+            return false;
         }
+        var permission = await Permissions.RequestAsync<Permissions.Camera>();
+        if (permission == PermissionStatus.Granted)
+        {
+            return true;
+        }
+        if (CurrentDraft(_accountRevision, visit))
+        {
+            await DisplayAlert("Camera access", "Allow camera access to scan or enter the food manually.", "OK");
+        }
+        return false;
+    }
 
-        _openingScanner = true;
-        PermissionStatus permission;
-        try
+    /// <summary>Closes only the modal owned by this request after successful recognition.</summary>
+    /// <param name="scanner">The single-use camera page.</param>
+    /// <returns>The form visit after presenting the camera, or null on cancellation.</returns>
+    private async Task<int?> CaptureAsync(FoodScannerPage scanner)
+    {
+        var modal = Nutrition.NutritionLayout.Navigation(scanner);
+        await Navigation.PushModalAsync(modal);
+        var visit = _visit;
+        if (!await scanner.Result || Navigation.ModalStack.LastOrDefault() != modal || modal.CurrentPage != scanner)
         {
-            permission = await Permissions.RequestAsync<Permissions.Camera>();
+            return null;
         }
-        finally
-        {
-            _openingScanner = false;
-        }
-
-        if (!_visible)
-        {
-            return;
-        }
-        if (permission != PermissionStatus.Granted)
-        {
-            await DisplayAlert("Camera access", "Allow camera access to scan barcodes.", "OK");
-            return;
-        }
-
-        var scanner = new BarcodeScannerPage();
-        scanner.BarcodeScanned += OnScanned;
-        _openingScanner = true;
-        try
-        {
-            await Navigation.PushModalAsync(Nutrition.NutritionLayout.Navigation(scanner));
-        }
-        finally
-        {
-            _openingScanner = false;
-        }
-
-        async void OnScanned(object? sender, string barcode)
-        {
-            scanner.BarcodeScanned -= OnScanned;
-            if (Navigation.ModalStack.LastOrDefault() is not NavigationPage modal || modal.CurrentPage != scanner)
-            {
-                return;
-            }
-            await Navigation.PopModalAsync();
-            if (!_visible)
-            {
-                return;
-            }
-            await LookupBarcodeAsync(barcode);
-        }
+        await Navigation.PopModalAsync();
+        return visit;
     }
 
     /// <summary>
@@ -153,26 +189,24 @@ public partial class MainPage : ContentPage
             }
 
             var product = await _openFoodFacts.LookupAsync(barcode, request.Token);
-            if (!_visible || request.IsCancellationRequested)
+            if (!_visible || request.IsCancellationRequested || _provider.AccountRevision != _accountRevision)
             {
                 return;
             }
             if (product is null)
             {
-                FormStatus.Text = "Product not found. You can enter it manually.";
+                FormStatus.Text = "Product not found. Return to Foods to scan the nutrition label or enter it manually.";
                 return;
             }
 
-            _editing = null;
-            _requestId = Guid.NewGuid();
+            var visit = _visit;
+            if (!await ConfirmReplacementAsync(true) || request.IsCancellationRequested || !CurrentDraft(_accountRevision, visit))
+            {
+                FormStatus.IsVisible = false;
+                return;
+            }
             NameInput.Text = product.Name;
-            UnitInput.SelectedIndex = product.Unit == "ml" ? 1 : 0;
-            KcalInput.Text = product.Kcal.ToString(CultureInfo.InvariantCulture);
-            ProteinInput.Text = product.Protein.ToString(CultureInfo.InvariantCulture);
-            CarbsInput.Text = product.Carbs.ToString(CultureInfo.InvariantCulture);
-            FatInput.Text = product.Fat.ToString(CultureInfo.InvariantCulture);
-            FiberInput.Text = product.Fiber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            FormStatus.Text = "Check the nutrition values and unit before saving.";
+            ApplyScan(new LabelColumn(false, 100, product.Unit, product.Kcal, product.Protein, product.Carbs, product.Fat, product.Fiber));
         }
         catch (Exception ex)
         {
@@ -197,7 +231,7 @@ public partial class MainPage : ContentPage
     /// <param name="e">The button event arguments.</param>
     private async void SaveClicked(object sender, EventArgs e)
     {
-        if (_saving || _accountRevision != _provider.AccountRevision)
+        if (_saving || _openingScanner || _accountRevision != _provider.AccountRevision || !_visible)
         {
             return;
         }
@@ -241,6 +275,15 @@ public partial class MainPage : ContentPage
             Fat = fat,
             Fiber = fiber
         };
+        if (_createServing && food.Unit != "g")
+        {
+            var visit = _visit;
+            if (!await ConfirmVolumeAsync(food.Unit) || !CurrentDraft(_accountRevision, visit) || _saving)
+            {
+                return;
+            }
+            ResetServingIntent();
+        }
         await SaveFoodAsync(food);
     }
 
@@ -259,10 +302,10 @@ public partial class MainPage : ContentPage
         try
         {
             await EnsureEditPendingAsync(food);
-            await Task.Run(() => _storage.SaveAsync(food), CancellationToken.None);
+            var saved = await Task.Run(() => _storage.SaveAsync(food), CancellationToken.None);
             if (account == _provider.AccountRevision)
             {
-                await FinishFoodSaveAsync();
+                await FinishFoodSaveAsync(saved ?? food);
             }
         }
         catch (Exception exception)
@@ -297,17 +340,31 @@ public partial class MainPage : ContentPage
     }
 
     /// <summary>Closes a visible editor or clears the form after saving.</summary>
+    /// <param name="saved">The acknowledged source for any requested serving.</param>
     /// <returns>The navigation or form reset task.</returns>
-    private async Task FinishFoodSaveAsync()
+    private async Task FinishFoodSaveAsync(FoodDto saved)
     {
         if (_editing != null && _visible)
         {
             await Navigation.PopAsync();
             return;
         }
+        var createServing = _createServing;
+        var grams = _servingGrams;
         ClearForm();
         FormStatus.Text = "Saved to Food Database.";
         FormStatus.IsVisible = true;
+        if (createServing && _visible && Window?.Page is HomePage home)
+        {
+            try
+            {
+                await home.OpenServingAsync(this, saved, grams);
+            }
+            catch (Exception)
+            {
+                FormStatus.Text = "Food saved. Open Manual entry → Create Serving to finish.";
+            }
+        }
     }
 
     /// <summary>
@@ -345,6 +402,7 @@ public partial class MainPage : ContentPage
     /// </summary>
     private void ClearForm()
     {
+        ResetServingIntent();
         Title = "Manual entry";
         ResetButton.Text = "Clear form";
         _editing = null;

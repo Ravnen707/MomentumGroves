@@ -288,6 +288,10 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             await HomePage.PushSectionAsync(this, new NutritionSourcePage(source, _editor));
         }
+        else if (source is MomentumGroves.Models.ServingRequest)
+        {
+            await DisplayAlert(choice.Name, choice.Details, "OK");
+        }
     }
 
     /// <summary>Releases the current request and applies a deferred reload when visible.</summary>

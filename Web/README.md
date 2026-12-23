@@ -593,6 +593,8 @@ Database initialization creates the `ManualRecipeIngredients` table in SQLite an
 
 ### Food Library — My Servings
 
+Update the PC before syncing standalone Mobile servings. The authenticated food import now confirms attached serving requests and their source foods in one transaction. For Supabase, reapply the [mobile nutrition migration](docs/mobile-nutrition-integration.md) before enabling Mobile serving creation.
+
 Create a reusable serving by selecting a saved ingredient measured in grams or a saved recipe with a known meal weight. If every recipe ingredient is measured in grams, the diary also uses their combined weight when no finished weight is set. Give the serving a name, enter its fixed weight in grams, and review the nutrition for one serving before saving.
 
 In Food Diary, open **Add food or meal**, select **Servings**, choose a quantity and select **Add to meal**. You can add other servings, foods or recipes before saving the meal as one diary entry. Edit the meal to change the number of servings. Each serving keeps its original name, weight and nutrition per serving when edited or copied. New selections use the current source values. If a food or recipe is deleted, choose a replacement source in My Servings or delete the unavailable definition.
@@ -1205,6 +1207,8 @@ Initialisering af databasen opretter tabellen `ManualRecipeIngredients` i SQLite
 </p>
 
 ### Madbibliotek — Mine portioner
+
+Opdater pc’en før synkronisering af lokale portioner fra Mobile. Den godkendte import bekræfter madvarer og tilhørende portioner i samme transaktion. Ved brug af Supabase skal [migreringen til Mobile](docs/mobile-nutrition-integration.md) køres igen, før der oprettes portioner på telefonen.
 
 Opret en genbrugelig portion ved at vælge en gemt ingrediens målt i gram eller en gemt opskrift med en kendt måltidsvægt. Hvis alle ingredienser i opskriften måles i gram, bruger maddagbogen også deres samlede vægt, når der ikke er angivet en færdigvægt. Giv portionen et navn, indtast dens faste vægt i gram, og kontrollér næringsindholdet for én portion, før du gemmer.
 

@@ -32,8 +32,9 @@ internal static class NutritionControls
     /// <param name="title">The action label.</param>
     /// <param name="symbol">The action icon.</param>
     /// <param name="action">The callback for the selected action.</param>
+    /// <param name="compact">Uses narrower side padding in three-column rows.</param>
     /// <returns>The accessible tile.</returns>
-    public static View Tile(string title, NutritionSymbol symbol, Func<Task> action)
+    public static View Tile(string title, NutritionSymbol symbol, Func<Task> action, bool compact = false)
     {
         var button = Action(title, action);
         button.RemoveDynamicResource(Button.TextColorProperty);
@@ -43,7 +44,7 @@ internal static class NutritionControls
         label.HorizontalTextAlignment = TextAlignment.Center;
         var face = new VerticalStackLayout
         {
-            InputTransparent = true, Padding = 14, Spacing = 8, VerticalOptions = LayoutOptions.Center,
+            InputTransparent = true, Padding = new Thickness(compact ? 4 : 14, 14), Spacing = 8, VerticalOptions = LayoutOptions.Center,
             Children = { new NutritionIcon(symbol, 30), label }
         };
         AutomationProperties.SetExcludedWithChildren(face, true);

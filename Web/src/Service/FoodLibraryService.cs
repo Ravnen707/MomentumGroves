@@ -244,12 +244,7 @@ public sealed class FoodLibraryService
     /// <exception cref="ArgumentException">The definition or its source cannot represent a fixed weight in grams.</exception>
     private ServingNutrition CalculateServing(SaveServing serving)
     {
-        if (string.IsNullOrWhiteSpace(serving.Name) || serving.Name.Length > 200 ||
-            !double.IsFinite(serving.Weight) || serving.Weight <= 0 ||
-            serving.FoodId.HasValue == serving.RecipeId.HasValue)
-        {
-            throw new ArgumentException("Enter a serving name, a positive weight in grams, and one available source.");
-        }
+        ServingRules.Validate(serving.Name, serving.Weight, serving.FoodId.HasValue != serving.RecipeId.HasValue);
 
         if (serving.FoodId is long foodId && _repository.Foods(id: foodId).SingleOrDefault() is { Unit: "g" } food)
         {
@@ -280,22 +275,9 @@ public sealed class FoodLibraryService
     private static ServingNutrition Scale(SaveServing serving, double referenceWeight, double kcal, double protein,
         double carbs, double fat, double? fiber)
     {
-        if (!double.IsFinite(referenceWeight) || referenceWeight <= 0)
-        {
-            throw new ArgumentException("The selected source must have a valid weight in grams.");
-        }
-
-        var nutrients = new Nutrients(kcal, protein, carbs, fat, fiber).Scale(serving.Weight / referenceWeight);
-        var result = new ServingNutrition(serving.Name.Trim(), serving.Weight, nutrients.Kcal!.Value,
-            nutrients.Protein!.Value,
-            nutrients.Carbs!.Value, nutrients.Fat!.Value, nutrients.Fiber);
-        if (!double.IsFinite(result.Kcal) || !double.IsFinite(result.Protein) || !double.IsFinite(result.Carbs) ||
-            !double.IsFinite(result.Fat) || result.Fiber is double fibre && !double.IsFinite(fibre))
-        {
-            throw new ArgumentException("The weight produces nutrition values outside the supported range.");
-        }
-
-        return result;
+        var nutrients = ServingRules.Scale(new Nutrients(kcal, protein, carbs, fat, fiber), referenceWeight, serving.Weight);
+        return new ServingNutrition(serving.Name.Trim(), serving.Weight, nutrients.Kcal!.Value,
+            nutrients.Protein!.Value, nutrients.Carbs!.Value, nutrients.Fat!.Value, nutrients.Fiber);
     }
 
     /// <summary>

@@ -2,7 +2,7 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal enum NutritionSymbol
 {
-    Training, Food, Calories, Settings, Recipe, Serving, Protein, Carbs, Fat, Fibre, Search, Chevron, Back, Refresh, Queue, Calculator, Plus, Health, More, Barcode
+    Training, Food, Calories, Settings, Recipe, Serving, Protein, Carbs, Fat, Fibre, Search, Chevron, Back, Refresh, Queue, Calculator, Plus, Health, More, Barcode, Camera
 }
 
 internal sealed class NutritionIcon : GraphicsView
@@ -70,6 +70,11 @@ internal sealed class NutritionIcon : GraphicsView
                     canvas.FillCircle(5, 12, 2);
                     canvas.FillCircle(12, 12, 2);
                     canvas.FillCircle(19, 12, 2);
+                    break;
+                case NutritionSymbol.Camera:
+                    canvas.DrawRoundedRectangle(2, 6, 20, 14, 3);
+                    canvas.DrawRoundedRectangle(8, 3, 8, 3, 1);
+                    canvas.DrawCircle(12, 13, 4);
                     break;
                 case NutritionSymbol.Barcode:
                     foreach (var x in new[] { 3, 6, 8, 12, 16, 18, 21 })

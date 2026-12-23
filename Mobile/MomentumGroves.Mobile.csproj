@@ -16,6 +16,9 @@
     </PropertyGroup>
     <ItemGroup>
         <AndroidAsset Include="Distribution\Public.txt" LogicalName="distribution.txt" />
+        <AndroidJavaSource Remove="Platforms\Android\LabelReader.java" />
+        <AndroidJavaSource Include="Platforms\Android\LabelReader.java" Bind="false" />
+        <ProguardConfiguration Include="Platforms\Android\label-reader.pro" />
         <Compile Remove="tests\**" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
@@ -37,6 +40,7 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
         <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.4.0" />
+        <PackageReference Include="Xamarin.Google.MLKit.TextRecognition" Version="116.0.1.8" />
         <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\Images\momentum_groves_logo.png" ForegroundScale="0.72" />
         <MauiImage Include="Resources\Images\momentum_groves_logo.png" />
         <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#286E58" BaseSize="128,128" />

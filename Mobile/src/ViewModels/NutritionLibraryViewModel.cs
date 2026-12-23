@@ -4,6 +4,8 @@ using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Local;
 using MomentumGroves.Mobile.DTO;
 using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
+using MomentumGroves.Models;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
 
@@ -46,10 +48,15 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>The page rows and next cursor.</returns>
     public async Task<(NutritionChoice[] Items, long? Cursor)> ReadAsync(CancellationToken token)
     {
-        if (!_provider.IsCloud && Kind == NutritionLibraryKind.Foods)
+        if (!_provider.IsCloud && Kind is NutritionLibraryKind.Foods or NutritionLibraryKind.Servings)
         {
             var query = Query;
             var saved = await _foods.GetFoodsAsync(token).ConfigureAwait(false);
+            if (Kind == NutritionLibraryKind.Servings)
+            {
+                var rows = saved.SelectMany(food => (food.Servings ?? []).Select(item => LocalServing(food, item)));
+                return (rows.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).OrderBy(row => row.Name).ToArray(), null);
+            }
             return (saved.Where(food => food.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(food => food.Name).Select(LocalChoice).ToArray(), null);
         }
@@ -73,6 +80,17 @@ internal sealed class NutritionLibraryViewModel
                 var foods = await store.ReadFoodsAsync(NextCursor, token).ConfigureAwait(false);
                 return (foods.Select(FoodChoice).ToArray(), foods.Count == 100 ? foods[^1].Id : null);
         }
+    }
+
+    /// <summary>Displays pending servings from their actual source without a second nutrition record.</summary>
+    /// <param name="food">The pending gram-based source.</param>
+    /// <param name="serving">The attached request.</param>
+    /// <returns>A local serving row for the existing browser.</returns>
+    private static NutritionChoice LocalServing(FoodDto food, ServingRequest serving)
+    {
+        var nutrients = ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, serving.Weight);
+        var line = NutritionLine(nutrients, $"{serving.Weight:0.##} g · {food.Name} · Pending sync");
+        return new NutritionChoice(0, serving.Name, line, serving);
     }
 
     /// <summary>Shows locally pending foods in the same list without inventing a cloud identity.</summary>
@@ -246,7 +264,7 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>The exact recipe, serving or already loaded food.</returns>
     public async Task<object?> ReadDetailAsync(NutritionChoice choice, CancellationToken token)
     {
-        if (Kind == NutritionLibraryKind.Foods)
+        if (Kind == NutritionLibraryKind.Foods || !_provider.IsCloud && Kind == NutritionLibraryKind.Servings)
         {
             return choice.Source;
         }

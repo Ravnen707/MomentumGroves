@@ -11,4 +11,6 @@ public sealed class FoodSyncDto
     public double Carbs { get; set; }
     public double Fat { get; set; }
     public double? Fiber { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<ServingRequest>? Servings { get; set; }
 }
