@@ -1,9 +1,6 @@
 name: CI
 # Identify full runs even for forks where the Actions API omits pull_requests.
-run-name: >-
-  ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from)
-      && format('Build PR #{0} into {1} at {2}', github.event.number, github.base_ref, github.event.pull_request.head.sha)
-      || format('CI {0} {1}', github.event_name, github.event.action) }}
+run-name: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) && format('Build PR #{0} into {1} at {2}', github.event.number, github.base_ref, github.event.pull_request.head.sha) || format('CI {0} {1}', github.event_name, github.event.action) }}
 
 on:
   pull_request:
@@ -175,16 +172,9 @@ jobs:
 
   required:
     # A skipped job must never reuse the required check context for metadata edits.
-    name: >-
-      ${{ ((github.event.action == 'edited' && !github.event.changes.base.ref.from) ||
-           ((github.event.action == 'labeled' || github.event.action == 'unlabeled') &&
-            !contains(fromJSON('["release:web","release:mobile","release:shared"]'), github.event.label.name)))
-          && 'CI / Metadata edit' || 'CI / Required' }}
+    name: CI / ${{ (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared') && 'Required' || 'Metadata edit' }}
     needs: [web, android]
-    if: >-
-      ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) &&
-          ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
-           contains(fromJSON('["release:web","release:mobile","release:shared"]'), github.event.label.name)) }}
+    if: ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared') }}
     permissions:
       actions: read
       contents: read
