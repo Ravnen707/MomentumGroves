@@ -143,15 +143,19 @@ public sealed class HomePage : Shell
         return new ScrollView { Content = foods };
     }
 
-    /// <summary>Opens a manual consumption editor directly for the selected date.</summary>
-    /// <returns>The choice and editor navigation task.</returns>
+    /// <summary>Opens library search and explicit manual intake for the selected date.</summary>
+    /// <returns>The registration navigation task.</returns>
     private Task ChooseConsumptionAsync()
     {
-        return OpenAsync(async () =>
-        {
-            var choice = await DisplayActionSheet("Log food or drink", "Cancel", null, "Food", "Drink");
-            return choice is "Food" or "Drink" ? _nutrition!.CreateConsumption(choice == "Drink") : null;
-        });
+        return OpenAsync(() => Task.FromResult<Page?>(_nutrition!.CreateRegistration(NewLibrary, _services.GetRequiredService<Service.SyncService>())));
+    }
+
+    /// <summary>Gives each browser or intake query an independent provider-scoped cursor.</summary>
+    /// <param name="kind">The requested library.</param>
+    /// <returns>The library reader for this account.</returns>
+    private NutritionLibraryViewModel NewLibrary(NutritionLibraryKind kind)
+    {
+        return new NutritionLibraryViewModel(_services.GetService<SupabaseNutritionStore>(), kind, _services.GetRequiredService<IFoodStore>(), _provider);
     }
 
     /// <summary>Builds a single searchable library using only the active provider.</summary>
@@ -159,9 +163,9 @@ public sealed class HomePage : Shell
     /// <returns>The browser for this library.</returns>
     private Page CreateLibrary(NutritionLibraryKind kind)
     {
-        var model = new NutritionLibraryViewModel(_services.GetService<SupabaseNutritionStore>(), kind, _services.GetRequiredService<IFoodStore>(), _provider);
+        var model = NewLibrary(kind);
         var diary = _nutrition;
-        return new NutritionLibraryPage(model, diary == null ? null : source => diary.CreateConsumption(false, source), _services.GetRequiredService<MainPage>);
+        return new NutritionLibraryPage(model, diary == null ? null : source => diary.CreateRegistration(NewLibrary, _services.GetRequiredService<Service.SyncService>(), source), _services.GetRequiredService<MainPage>);
     }
 
     /// <summary>Groups programme access and the dated calculator.</summary>

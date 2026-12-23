@@ -21,6 +21,34 @@ public sealed class MobileFoodSyncController : ControllerBase
         _service = service;
     }
 
+    /// <summary>Exposes only the selected public catalogue through the authenticated mobile connection.</summary>
+    /// <param name="query">The search text in the request body.</param>
+    /// <param name="drinks">Whether the user explicitly selected Open Food Facts instead of Frida.</param>
+    /// <param name="foods">The Web Frida search service.</param>
+    /// <param name="beverages">The Web beverage search service.</param>
+    /// <param name="token">Cancels superseded queries.</param>
+    /// <returns>Web catalogue results or an authentication, validation or availability error.</returns>
+    [HttpPost("catalogue")]
+    public async Task<IActionResult> Catalogue([FromBody] string query, [FromQuery] bool drinks, [FromServices] FoodService foods,
+        [FromServices] DrinkService beverages, CancellationToken token)
+    {
+        if (!_service.IsAuthorized(Request.Headers["X-Momentum-Sync-Key"].ToString()))
+        {
+            return Unauthorized();
+        }
+        if (string.IsNullOrWhiteSpace(query) || query.Trim().Length is < 2 or > 80)
+        {
+            return BadRequest();
+        }
+        if (drinks)
+        {
+            var result = await beverages.SearchAsync(query.Trim(), token);
+            return result.Success ? Ok(result.Drinks) : StatusCode(503);
+        }
+        var matches = await foods.SearchAsync(query.Trim(), token);
+        return matches.Success ? Ok(matches.Results) : StatusCode(503);
+    }
+
     /// <summary>
     /// Imports new foods and acknowledges existing names without modifying them.
     /// </summary>

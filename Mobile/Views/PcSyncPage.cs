@@ -42,8 +42,10 @@ public sealed class PcSyncPage : ContentPage
         if (!_canSync)
         {
             _sync.Text = "Save PC settings";
+            _key.Placeholder = "Optional sync key for catalogue search";
+            _address.TextChanged += (_, _) => _key.Text = "";
+            _fingerprint.TextChanged += (_, _) => _key.Text = "";
         }
-        _key.IsVisible = _canSync;
         SemanticProperties.SetDescription(_address, "PC HTTPS address");
         SemanticProperties.SetDescription(_key, "Sync key");
         SemanticProperties.SetDescription(_fingerprint, "PC certificate SHA-256 fingerprint");
@@ -56,7 +58,7 @@ public sealed class PcSyncPage : ContentPage
                 Children =
                 {
                     new Label { Text = "PC HTTPS address" }, _address,
-                    new Label { Text = "Sync key", IsVisible = _canSync }, _key,
+                    new Label { Text = _canSync ? "Sync key" : "Catalogue sync key (optional)" }, _key,
                     new Label
                     {
                         Text = "Certificate fingerprint (for a private certificate)",
@@ -83,15 +85,10 @@ public sealed class PcSyncPage : ContentPage
         _fingerprint.Text = _foodSync.CertificateFingerprint;
         _key.Text = "";
         _status.Text = "";
-        if (!_canSync)
-        {
-            return;
-        }
-
-        _key.IsEnabled = _sync.IsEnabled = false;
+        _address.IsEnabled = _fingerprint.IsEnabled = _key.IsEnabled = _sync.IsEnabled = false;
         try
         {
-            _key.Text = await _foodSync.GetSecretAsync();
+            _key.Text = _canSync ? await _foodSync.GetSecretAsync() : await _foodSync.CatalogueKeyAsync();
         }
         catch (Exception)
         {
@@ -99,7 +96,7 @@ public sealed class PcSyncPage : ContentPage
         }
         finally
         {
-            _key.IsEnabled = _sync.IsEnabled = true;
+            _address.IsEnabled = _fingerprint.IsEnabled = _key.IsEnabled = _sync.IsEnabled = true;
         }
     }
 
@@ -151,6 +148,10 @@ public sealed class PcSyncPage : ContentPage
             if (_canSync)
             {
                 await _foodSync.SaveSecretAsync(key);
+            }
+            else
+            {
+                await _foodSync.SaveCatalogueKeyAsync(address, fingerprint, key);
             }
 
             _foodSync.Address = address;
@@ -211,11 +212,11 @@ public sealed class PcSyncPage : ContentPage
     /// <returns>True when the settings can be saved.</returns>
     private bool ValidateSettings(string address, string key, string fingerprint)
     {
-        if (!SyncService.IsHttpsAddress(address) || (_canSync && key.Length < 16))
+        if (!SyncService.IsHttpsAddress(address) || (_canSync && key.Length < 16) || (key.Length is > 0 and < 16))
         {
             _status.Text = _canSync
                 ? "Enter your PC's HTTPS address and a sync key of at least 16 characters."
-                : "Enter your PC's HTTPS address.";
+                : "Enter your PC's HTTPS address and leave the key blank or enter at least 16 characters.";
             return false;
         }
 

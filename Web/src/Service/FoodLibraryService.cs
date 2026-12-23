@@ -131,17 +131,9 @@ public sealed class FoodLibraryService
         {
             var (id, name, weight, createdUtc, items) = recipe;
 
-            double? Total(Func<RecipeIngredientDetail, double?> selector)
-            {
-                return items.Any(x => selector(x).HasValue)
-                    ? items.Sum(x => (selector(x) ?? 0) * x.Amount / 100)
-                    : null;
-            }
-
-            return new LibraryRecipe(id, name, weight, items, Total(x => x.Kcal),
-                Total(x => x.Protein),
-                Total(x => x.Carbs), Total(x => x.Fat),
-                Total(x => x.Fiber), createdUtc);
+            var totals = RecipeNutrition.Calculate(items.Select(item => (item.Amount,
+                new Nutrients(item.Kcal, item.Protein, item.Carbs, item.Fat, item.Fiber))));
+            return new LibraryRecipe(id, name, weight, items, totals.Kcal, totals.Protein, totals.Carbs, totals.Fat, totals.Fiber, createdUtc);
         }).ToList();
     }
 

@@ -24,6 +24,7 @@ internal sealed class NutritionLibraryViewModel
     public string Query { get; private set; } = "";
     public long? NextCursor { get; private set; }
     public bool Loaded { get; private set; }
+    public bool Cached { get; private set; }
 
     /// <summary>
     /// Holds cursor state for one paginated library browser.
@@ -65,6 +66,7 @@ internal sealed class NutritionLibraryViewModel
         if (Query.Length > 0)
         {
             var results = await store.SearchAsync(Kind, Query, NextCursor, token).ConfigureAwait(false);
+            Cached = results.IsCached;
             return (results.Items.Select(SearchChoice).ToArray(), results.NextAfterId);
         }
 
@@ -256,6 +258,25 @@ internal sealed class NutritionLibraryViewModel
         return details.Length == 0 ? main : $"{main}\n{details}";
     }
 
+    /// <summary>Resolves the current record before snapshotting a new consumption.</summary>
+    /// <param name="choice">The search result selected for intake.</param>
+    /// <param name="token">Cancels obsolete lookups.</param>
+    /// <returns>The complete record or null when the source disappeared.</returns>
+    public async Task<object?> ReadIntakeAsync(NutritionChoice choice, CancellationToken token)
+    {
+        if (!CurrentAccount || _store == null || choice.Id <= 0)
+        {
+            return null;
+        }
+        if (Kind != NutritionLibraryKind.Foods)
+        {
+            return await ReadDetailAsync(choice, token);
+        }
+        Cached = false;
+        var page = await _store.ReadFoodsAsync(choice.Id - 1, token, () => Cached = true);
+        return page.FirstOrDefault(food => food.Id == choice.Id);
+    }
+
     /// <summary>
     /// Loads the exact source when detail fields are required.
     /// </summary>
@@ -272,11 +293,69 @@ internal sealed class NutritionLibraryViewModel
         switch (Kind)
         {
             case NutritionLibraryKind.Recipes:
-                return (await store.ReadRecipesAsync(choice.Id, null, token)).Items.SingleOrDefault();
+                Cached = false;
+                return await ReadRecipeAsync(store, choice.Id, token);
             case NutritionLibraryKind.Servings:
-                return (await store.ReadServingsAsync(choice.Id, null, token)).Items.SingleOrDefault();
+                var servings = await store.ReadServingsAsync(choice.Id, null, token);
+                Cached = servings.IsCached;
+                var serving = servings.Items.SingleOrDefault();
+                if (serving?.Nutrition == null || serving.RecipeId == null || Cached)
+                {
+                    return serving;
+                }
+                var recipe = await ReadRecipeAsync(store, serving.RecipeId.Value, token);
+                if (Cached)
+                {
+                    return serving;
+                }
+                return RecipeServing(serving, recipe);
             default:
                 return choice.Source;
         }
+    }
+
+    /// <summary>Uses the same ordered ingredient arithmetic as the Web recipe library.</summary>
+    /// <param name="store">The active account's library.</param>
+    /// <param name="id">The selected recipe identifier.</param>
+    /// <param name="token">Cancels obsolete reads.</param>
+    /// <returns>The recipe including its unrounded nutrition and measured weight.</returns>
+    private async Task<NutritionRecipe?> ReadRecipeAsync(SupabaseNutritionStore store, long id, CancellationToken token)
+    {
+        var page = await store.ReadRecipesAsync(id, null, token);
+        Cached = page.IsCached;
+        var recipe = page.Items.SingleOrDefault();
+        if (recipe?.Ingredients is not { Count: > 0 } ingredients)
+        {
+            return recipe;
+        }
+        var totals = RecipeNutrition.Calculate(ingredients.Select(item => (item.Amount,
+            new Nutrients(item.Kcal, item.Protein, item.Carbs, item.Fat, item.Fiber))));
+        var weight = recipe.FinishedWeight is > 0 ? recipe.FinishedWeight :
+            ingredients.All(item => item.Unit == "g") ? ingredients.Sum(item => item.Amount) : (double?)null;
+        return recipe with
+        {
+            MealWeightInGrams = weight, Kcal = totals.Kcal, Protein = totals.Protein,
+            Carbs = totals.Carbs, Fat = totals.Fat, Fiber = totals.Fiber
+        };
+    }
+
+    /// <summary>Scales the selected recipe in the same precision as a Web serving.</summary>
+    /// <param name="serving">The authorized serving definition.</param>
+    /// <param name="recipe">The current associated recipe.</param>
+    /// <returns>The reviewed basis or an unavailable serving when its source disappeared.</returns>
+    private static NutritionServing RecipeServing(NutritionServing serving, NutritionRecipe? recipe)
+    {
+        if (recipe?.MealWeightInGrams is not > 0 || recipe.Ingredients is not { Count: > 0 } ||
+            recipe.Kcal == null || recipe.Protein == null || recipe.Carbs == null || recipe.Fat == null)
+        {
+            return serving with { Nutrition = null };
+        }
+        var basis = new Nutrients(recipe.Kcal, recipe.Protein, recipe.Carbs, recipe.Fat, recipe.Fiber);
+        var scaled = ServingRules.Scale(basis, recipe.MealWeightInGrams.Value, serving.Weight);
+        return serving with
+        {
+            Nutrition = new ServingBasis(serving.Name.Trim(), serving.Weight, scaled.Kcal, scaled.Protein,
+                scaled.Carbs, scaled.Fat, scaled.Fiber)
+        };
     }
 }

@@ -110,7 +110,7 @@ internal static class MiddlewareExtension
     {
         var path = request.Path;
         var method = request.Method;
-        return (HttpMethods.IsPost(method) && path == "/api/mobile/foods/import") ||
+        return (HttpMethods.IsPost(method) && (path == "/api/mobile/foods/import" || path == "/api/mobile/foods/catalogue")) ||
             ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) &&
              path == "/api/mobile/training/sync") ||
             (HttpMethods.IsGet(method) && path.StartsWithSegments("/TrainingImages"));

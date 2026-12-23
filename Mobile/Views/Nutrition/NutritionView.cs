@@ -408,13 +408,16 @@ internal sealed class NutritionView : ContentView
         return page;
     }
 
-    /// <summary>Creates a manual consumption editor for the current diary date.</summary>
-    /// <param name="drink">Whether to register a drink.</param>
-    /// <param name="source">An optional food, recipe or serving from the library.</param>
-    /// <returns>The dated editor.</returns>
-    public Page CreateConsumption(bool drink, object? source = null)
+    /// <summary>Captures the selected date for the lifetime of a searchable registration.</summary>
+    /// <param name="library">Creates an account-bound cursor for each source.</param>
+    /// <param name="pc">The authorized PC catalogue connection.</param>
+    /// <param name="source">Optional initial selection from a library shortcut.</param>
+    /// <returns>The registration page.</returns>
+    public Page CreateRegistration(Func<NutritionLibraryKind, NutritionLibraryViewModel> library, SyncService pc, object? source = null)
     {
-        return BuildEditor(Date, null, drink, source);
+        var date = Date;
+        return new DiaryEditorPage(_store, date, DiaryPortions.Create(date, false, source), null,
+            saved => ApplyEntry(date, saved), ApplyDay, library, pc, source);
     }
 
     /// <summary>
@@ -424,7 +427,7 @@ internal sealed class NutritionView : ContentView
     /// <returns>The navigation task.</returns>
     private Task OpenEditorAsync(DiaryEntry entry)
     {
-        return OpenAsync(() => BuildEditor(Date, entry, false, null));
+        return OpenAsync(() => BuildEditor(Date, entry));
     }
 
     /// <summary>
@@ -432,13 +435,10 @@ internal sealed class NutritionView : ContentView
     /// </summary>
     /// <param name="date">The selected date.</param>
     /// <param name="entry">The original entry, if any.</param>
-    /// <param name="drink">Whether a manual entry is a drink.</param>
-    /// <param name="source">The optional library source.</param>
-    /// <returns>The new editor page.</returns>
-    private DiaryEditorPage BuildEditor(DateOnly date, DiaryEntry? entry, bool drink, object? source)
+    /// <returns>The historical entry editor.</returns>
+    private DiaryEditorPage BuildEditor(DateOnly date, DiaryEntry entry)
     {
-        var original = entry?.Entry ?? DiaryPortions.Create(date, drink, source);
-        return new DiaryEditorPage(_store, date, original, entry?.Version, saved => ApplyEntry(date, saved), ApplyDay);
+        return new DiaryEditorPage(_store, date, entry.Entry, entry.Version, saved => ApplyEntry(date, saved), ApplyDay);
     }
 
     /// <summary>

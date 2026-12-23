@@ -350,6 +350,8 @@ To connect the two apps on a **trusted private Wi-Fi network**:
 
 The mobile food and training endpoints use the `X-Momentum-Sync-Key` header. Enter the PC's network address in the Android app because `localhost` points to the phone.
 
+The optional Android catalogue search uses the same key over HTTPS for `POST /api/mobile/foods/catalogue`. When **Search external catalogues** is checked, the PC searches its Frida dataset and sends the query to Open Food Facts. Personal library searches use Supabase directly.
+
 The import logic is designed to skip existing food names and acknowledge processed items rather than overwrite desktop foods. Keep mobile and web DTO JSON fields compatible when changing either repository.
 
 ---
@@ -964,6 +966,8 @@ Sådan forbinder du de to apps på et **privat Wi-Fi-netværk, du har tillid til
 5. Tryk på **Sync now** for at gemme indstillingerne, sende ventende madvarer og træningsvægte og hente de seneste programmer. Ændringer, du foretager offline, bliver på telefonen, indtil synkroniseringen lykkes.
 
 Mobilens endpoints til madvarer og træning bruger headeren `X-Momentum-Sync-Key`. Angiv computerens netværksadresse i Android-appen, da `localhost` henviser til telefonen.
+
+Den valgfrie katalogsøgning på Android bruger samme nøgle via HTTPS til `POST /api/mobile/foods/catalogue`. Når **Search external catalogues** er markeret, søger pc'en i Frida og sender søgeteksten til Open Food Facts. Søgninger i dit eget bibliotek går direkte til Supabase.
 
 Importen springer eksisterende madvarenavne over og kvitterer for behandlede poster, så madvarerne på computeren bevares. Sørg for, at DTO'ernes JSON-felter fortsat er kompatible, når du ændrer et af de to repositories.
 
