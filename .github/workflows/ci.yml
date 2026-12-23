@@ -1,6 +1,6 @@
 name: CI
 # Identify full runs even for forks where the Actions API omits pull_requests.
-run-name: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) && format('Build PR #{0} into {1} at {2}', github.event.number, github.base_ref, github.event.pull_request.head.sha) || format('CI {0} {1}', github.event_name, github.event.action) }}
+run-name: "${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) && format('Build PR #{0} into {1} at {2}', github.event.number, github.base_ref, github.event.pull_request.head.sha) || format('CI {0} {1}', github.event_name, github.event.action) }}"
 
 on:
   pull_request:
