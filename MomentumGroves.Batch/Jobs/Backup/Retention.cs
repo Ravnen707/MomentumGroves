@@ -124,6 +124,19 @@ internal sealed class Retention(string folder, string registry, string run)
     }
 
     /// <summary>
+    /// Checks access to publication inputs without requiring an existing generation
+    /// or advancing any interrupted registry transitions.
+    /// </summary>
+    internal void ProbePublishedInputs(CancellationToken token)
+    {
+        foreach (string entry in Entries())
+        {
+            token.ThrowIfCancellationRequested();
+            Manifest.ProbeInput(Path.Combine(folder, Path.GetFileNameWithoutExtension(entry)), entry);
+        }
+    }
+
+    /// <summary>
     /// Checks every registered generation and reports failures by newest-first position.
     /// </summary>
     internal string ValidateHistory()

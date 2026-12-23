@@ -51,4 +51,4 @@ To suspend cloud uploads, remove the web-only Storage key and restart the web ap
 
 Install the updated APK. If **Active data provider** already says **Supabase**, keep your existing URL, publishable key and sign-in. There is no new key or bucket setting on the phone.
 
-With the web app off, open **Training** or tap **Refresh programmes**. The app downloads new references and missing files, then reuses existing cached files. Verify a replacement appears after refresh and a removed reference disappears. In standalone mode, use the existing **Sync to PC** workflow.
+With the web app off, open **Training → My programmes** or expand the programme dropdown. The app downloads new references and missing files, then reuses existing cached files. Verify a replacement appears after refresh and a removed reference disappears. In standalone mode, use the existing **Sync to PC** workflow.

@@ -165,7 +165,7 @@ internal sealed partial class SupabaseNutritionStore
                     library = kind.ToString().ToLowerInvariant(), search_text = query, after_id = cursor ?? 0,
                     page_size = 25
                 }, "ok", token, account),
-            token);
+            token, page => page with { IsCached = true });
     }
 
     /// <summary>
@@ -173,15 +173,20 @@ internal sealed partial class SupabaseNutritionStore
     /// </summary>
     /// <param name="cursor">The last food ID, if any.</param>
     /// <param name="token">Cancels obsolete reads.</param>
+    /// <param name="cached">Optional notification when only cached rows were available.</param>
     /// <returns>The food page in cursor order.</returns>
-    public Task<List<NutritionFood>> ReadFoodsAsync(long? cursor, CancellationToken token)
+    public Task<List<NutritionFood>> ReadFoodsAsync(long? cursor, CancellationToken token, Action? cached = null)
     {
         return ReadWithCacheAsync($"foods-{cursor ?? 0}.json", async account =>
         {
             var json = await _session.RpcJsonAsync("mobile_foods", new { after_id = cursor }, token, account)
                 .ConfigureAwait(false);
             return SupabaseJson.ReadNutrition<List<NutritionFood>>(json);
-        }, token);
+        }, token, rows =>
+        {
+            cached?.Invoke();
+            return rows;
+        });
     }
 
     /// <summary>
@@ -195,7 +200,8 @@ internal sealed partial class SupabaseNutritionStore
     {
         return ReadWithCacheAsync($"recipes-{id}-{cursor ?? 0}.json",
             account => _session.CallNutritionAsync<LibraryPage<NutritionRecipe>>("mobile_recipes",
-                new { recipe_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token);
+                new { recipe_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token,
+            page => page with { IsCached = true });
     }
 
     /// <summary>
@@ -209,6 +215,7 @@ internal sealed partial class SupabaseNutritionStore
     {
         return ReadWithCacheAsync($"servings-{id}-{cursor ?? 0}.json",
             account => _session.CallNutritionAsync<LibraryPage<NutritionServing>>("mobile_servings",
-                new { serving_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token);
+                new { serving_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token,
+            page => page with { IsCached = true });
     }
 }

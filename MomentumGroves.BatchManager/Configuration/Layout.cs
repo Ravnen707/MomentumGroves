@@ -15,7 +15,7 @@ internal static class Layout
 #endif
 
     /// <summary>
-    /// Supports a standalone manager pointing at a trusted automation checkout.
+    /// Locates the trusted automation checkout for the Rider project.
     /// </summary>
     private static string FindWorkspace()
     {

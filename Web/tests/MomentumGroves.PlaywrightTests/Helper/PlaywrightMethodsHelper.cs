@@ -71,7 +71,8 @@ public static class PlaywrightMethodsHelper
     /// <param name="value">The value to enter.</param>
     /// <param name="role">The field's accessibility role. Defaults to a textbox.</param>
     /// <returns>A task that completes after the field is filled.</returns>
-    public static async Task WriteDialogAsync(IPage page, string fieldName, string value, AriaRole role = AriaRole.Textbox)
+    public static async Task WriteDialogAsync(IPage page, string fieldName, string value,
+        AriaRole role = AriaRole.Textbox)
     {
         await page.GetByRole(role, new()
         {
@@ -112,7 +113,8 @@ public static class PlaywrightMethodsHelper
     /// <returns>A task that completes when the heading is visible.</returns>
     public static async Task VerifyHeadingAsync(IPage page, string headingName)
     {
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = headingName, Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = headingName, Exact = true }))
+            .ToBeVisibleAsync();
     }
 
     /// <summary>
@@ -123,7 +125,8 @@ public static class PlaywrightMethodsHelper
     /// <returns>A task that completes when the dialog is visible.</returns>
     public static async Task VerifyDialogAsync(IPage page, string dialogName)
     {
-        await Assertions.Expect(page.GetByRole(AriaRole.Dialog, new() { Name = dialogName, Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Dialog, new() { Name = dialogName, Exact = true }))
+            .ToBeVisibleAsync();
     }
 
     /// <summary>

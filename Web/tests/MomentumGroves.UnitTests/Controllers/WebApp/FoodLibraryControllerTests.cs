@@ -66,6 +66,7 @@ public sealed class FoodLibraryControllerTests : DatabaseServiceTests
         {
             _controller.ModelState.AddModelError("body", "Invalid request");
         }
+
         var food = scenario == "missing body" ? null : Apple with { Name = "" };
         var recipe = scenario == "missing body" ? null : new SaveRecipe("", 100, []);
         var serving = scenario == "missing body" ? null : new SaveServing("", 0, null, null);
@@ -88,7 +89,8 @@ public sealed class FoodLibraryControllerTests : DatabaseServiceTests
 
         Assert.That(_controller.UpdateFood(999, Apple, null), Is.TypeOf<NotFoundResult>());
         Assert.That(_controller.UpdateRecipe(999, new("Recipe", 100, [new(foodId, 50)])), Is.TypeOf<NotFoundResult>());
-        Assert.That(_controller.UpdateServing(999, new("Serving", 40, foodId, null)), Is.TypeOf<NotFoundObjectResult>());
+        Assert.That(_controller.UpdateServing(999, new("Serving", 40, foodId, null)),
+            Is.TypeOf<NotFoundObjectResult>());
         Assert.That(_controller.ServingNutrition(999), Is.TypeOf<NotFoundObjectResult>());
     }
 

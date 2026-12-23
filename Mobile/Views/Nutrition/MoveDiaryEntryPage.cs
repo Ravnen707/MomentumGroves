@@ -5,7 +5,7 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal sealed class MoveDiaryEntryPage : ContentPage
 {
-    private readonly DatePicker _destination = new() { TextColor = Colors.White };
+    private readonly DatePicker _destination = new();
     private readonly Label _status = Text("", true);
     private readonly Func<DateOnly, Task> _move;
     private readonly Button _submit;
@@ -21,17 +21,21 @@ internal sealed class MoveDiaryEntryPage : ContentPage
     {
         _move = move;
         Title = "Move diary entry";
-        BackgroundColor = Color.FromArgb("#101417");
         _destination.MinimumDate = DateTime.MinValue;
         _destination.MaximumDate = DateTime.MaxValue.Date;
         _destination.Date = date.ToDateTime(TimeOnly.MinValue);
         SemanticProperties.SetDescription(_destination, "Destination date");
         _submit = Action("Move entry", SaveAsync, true);
-        Content = new VerticalStackLayout
+        var form = new VerticalStackLayout
         {
             Padding = 16, Spacing = 12,
-            Children = { Text(name), Text($"Current date {date:d}", true), Text("Destination date"), _destination, _submit, _status }
+            Children =
+            {
+                Text(name), Text($"Current date {date:d}", true), Text("Destination date"), _destination, _submit,
+                _status
+            }
         };
+        Content = new ScrollView { Content = form };
     }
 
     /// <summary>
@@ -53,6 +57,7 @@ internal sealed class MoveDiaryEntryPage : ContentPage
         {
             return;
         }
+
         _busy = true;
         _submit.IsEnabled = _destination.IsEnabled = false;
         NavigationPage.SetHasBackButton(this, false);
@@ -67,7 +72,7 @@ internal sealed class MoveDiaryEntryPage : ContentPage
         }
         catch (Exception exception)
         {
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
         }
         finally
         {

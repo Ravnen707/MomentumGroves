@@ -44,7 +44,7 @@ public class CalculatorTestModeTests : PageTest
         await Expect(testForm).ToBeVisibleAsync();
         await Expect(Page.Locator("#saved-calculator")).ToBeHiddenAsync();
         await Expect(Page.Locator("#calculation-test-toggle")).ToHaveAttributeAsync("aria-expanded", "true");
-      
+
         await Expect(testForm.GetByRole(AriaRole.Textbox, new()
         {
             Name = "Current weight (kg)"
@@ -87,9 +87,9 @@ public class CalculatorTestModeTests : PageTest
         })).ToHaveValueAsync("1.6");
 
         await Expect(testForm.GetByRole(AriaRole.Textbox, new()
-            {
-                Name = "Calories from fat (%)"
-            })).ToHaveValueAsync("30");
+        {
+            Name = "Calories from fat (%)"
+        })).ToHaveValueAsync("30");
 
         // Verify the example results appear without submitting the form.
         await Expect(Page.Locator("#test-calc-bmr")).ToHaveTextAsync("1,980 kcal");
@@ -218,7 +218,8 @@ public class CalculatorTestModeTests : PageTest
         // Hold body fat constant so every case can show its weekly weight change.
         var testForm = Page.Locator("#test-calculator-form");
         await testForm.GetByRole(AriaRole.Spinbutton, new() { Name = "Body fat (%)" }).FillAsync("25");
-        await testForm.GetByRole(AriaRole.Spinbutton, new() { Name = "Daily calorie deficit (kcal)" }).FillAsync(deficit);
+        await testForm.GetByRole(AriaRole.Spinbutton, new() { Name = "Daily calorie deficit (kcal)" })
+            .FillAsync(deficit);
         await Expect(Page.Locator("#test-calc-maintenance")).ToHaveTextAsync("2,673 kcal");
         await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync(target);
         await Expect(Page.Locator("#test-calc-loss")).ToHaveTextAsync(weeklyLoss);
@@ -322,9 +323,9 @@ public class CalculatorTestModeTests : PageTest
         await Expect(Page.Locator("#home-workouts")).Not.ToBeEmptyAsync();
         await PlaywrightMethodsHelper.ClickLinkAsync(Page, "Adjust my targets");
         await Expect(Page.GetByRole(AriaRole.Heading, new()
-        {
-            Name = "Calculate your daily targets"
-        }))
+            {
+                Name = "Calculate your daily targets"
+            }))
             .ToBeVisibleAsync();
         await Expect(Page.Locator("#calc-explanation")).Not.ToBeEmptyAsync();
         await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,673 kcal");

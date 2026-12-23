@@ -24,14 +24,15 @@ public sealed class WebUpdateCleanupTests
         {
             var executable = Path.Combine(copy, WebDistribution.Executable);
             File.WriteAllText(executable, "original");
-            var script = Path.Combine(Directory.CreateDirectory(Path.Combine(copy, "wwwroot", "js")).FullName, "app.js");
+            var script = Path.Combine(Directory.CreateDirectory(Path.Combine(copy, "wwwroot", "js")).FullName,
+                "app.js");
             File.WriteAllText(script, "script");
             File.WriteAllLines(Path.Combine(copy, WebDistribution.Inventory),
-            new[]
-            {
-                $"{WebDistribution.Hash(executable)} MomentumGroves.exe",
-                $"{WebDistribution.Hash(script)} wwwroot/js/app.js"
-            });
+                new[]
+                {
+                    $"{WebDistribution.Hash(executable)} MomentumGroves.exe",
+                    $"{WebDistribution.Hash(script)} wwwroot/js/app.js"
+                });
         }
 
         _fingerprint = WebDistribution.Hash(Path.Combine(_worker, WebDistribution.Inventory));
@@ -206,7 +207,8 @@ public sealed class WebUpdateCleanupTests
 
         WebInstaller.ValidateBeforeLaunch(_root, copy, receipt, !beforeHandoff);
         File.WriteAllText(Path.Combine(_root, signal), "");
-        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateBeforeLaunch(_root, copy, receipt, !beforeHandoff));
+        Assert.Throws<InvalidDataException>(() =>
+            WebInstaller.ValidateBeforeLaunch(_root, copy, receipt, !beforeHandoff));
         Assert.That(File.Exists(Path.Combine(_worker, WebDistribution.Executable)), Is.True);
     }
 
@@ -298,5 +300,87 @@ public sealed class WebUpdateCleanupTests
         File.AppendAllText(Path.Combine(_worker, WebDistribution.Inventory), "changed");
         Assert.Throws<InvalidDataException>(() => WebUpdateCleanup.Retire(_previous, _worker, _fingerprint));
         Assert.That(File.Exists(Path.Combine(_previous, WebDistribution.Executable)), Is.True);
+    }
+
+    /// <summary>Cancellation preserves injected and modified files, including unlisted empty directories.</summary>
+    /// <param name="collision">Kind of unrelated entry added after extraction.</param>
+    [TestCase("file")]
+    [TestCase("directory")]
+    [TestCase("overwrite")]
+    public void DiscardStage_UnexpectedEntry_LeavesTreeIntact(string collision)
+    {
+        var workspace = Directory.CreateDirectory(Path.Combine(_root, "stage")).FullName;
+        var candidate = Directory.CreateDirectory(Path.Combine(workspace, "candidate")).FullName;
+        var script = Path.Combine(candidate, "app.js");
+        File.WriteAllText(script, "original");
+        var tracked = new Dictionary<string, string> { [script] = WebDistribution.Hash(script) };
+        var extra = collision == "overwrite" ? script : Path.Combine(candidate, "personal");
+        if (collision == "directory")
+        {
+            Directory.CreateDirectory(extra);
+        }
+        else
+        {
+            File.WriteAllText(extra, "personal");
+        }
+
+        Assert.Throws<InvalidDataException>(() => WebUpdateCleanup.DiscardStage(workspace, tracked));
+        Assert.That(File.Exists(script), Is.True);
+        Assert.That(Path.Exists(extra), Is.True);
+    }
+
+    /// <summary>A temporary Windows sharing violation during retirement can clear without a restart.</summary>
+    /// <returns>A task completed after releasing the simulated file lock.</returns>
+    [Test]
+    [Platform("Win")]
+    public async Task Retry_LockedPrevious_ResumesAfterRelease()
+    {
+        using var locked = File.Open(Path.Combine(_previous, WebDistribution.Executable), FileMode.Open,
+            FileAccess.Read, FileShare.None);
+        var cleanup = Task.Run(() =>
+            WebUpdateCleanup.Retry(() => WebUpdateCleanup.Retire(_previous, _worker, _fingerprint)));
+        await Task.Delay(250);
+        Assert.That(Directory.Exists(_previous), Is.True);
+        locked.Dispose();
+        await cleanup;
+        Assert.That(Directory.Exists(_previous), Is.False);
+        Assert.That(Directory.Exists(_worker), Is.True);
+    }
+
+    /// <summary>Verified read-only payloads and inventories can be removed after acknowledgement.</summary>
+    [Test]
+    [NetPlatform("windows")]
+    public void Retire_ReadOnlyPayloadAndInventory_PreservesWorker()
+    {
+        foreach (var name in new[] { WebDistribution.Executable, WebDistribution.Inventory })
+        {
+            File.SetAttributes(Path.Combine(_previous, name), FileAttributes.ReadOnly);
+        }
+
+        WebUpdateCleanup.Retire(_previous, _worker, _fingerprint);
+
+        Assert.That(Directory.Exists(_previous), Is.False);
+        Assert.That(WebDistribution.Hash(Path.Combine(_worker, WebDistribution.Inventory)), Is.EqualTo(_fingerprint));
+    }
+
+    /// <summary>Cancellation removes only the files recorded by extraction and leaves siblings unchanged.</summary>
+    [Test]
+    public void DiscardStage_TrackedArchive_RemovesOnlyStagedTree()
+    {
+        var workspace = Directory.CreateDirectory(Path.Combine(_root, "stage")).FullName;
+        var candidate = Directory.CreateDirectory(Path.Combine(workspace, "candidate")).FullName;
+        var tracked = new Dictionary<string, string>();
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("wwwroot/js/app.js").Open());
+            writer.Write("script");
+        }
+
+        WebDistribution.Extract(stream, candidate, tracked);
+        WebUpdateCleanup.DiscardStage(workspace, tracked);
+
+        Assert.That(Directory.Exists(workspace), Is.False);
+        Assert.That(WebDistribution.Hash(Path.Combine(_previous, WebDistribution.Inventory)), Is.EqualTo(_fingerprint));
     }
 }

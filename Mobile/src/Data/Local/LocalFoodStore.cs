@@ -1,4 +1,6 @@
 using System.Text.Json;
+using MomentumGroves.Core.Nutrition;
+using MomentumGroves.Models;
 using MomentumGroves.Mobile.DTO;
 
 namespace MomentumGroves.Mobile.Data.Local;
@@ -41,6 +43,8 @@ public sealed class LocalFoodStore : IFoodStore
     /// <summary>
     /// Saves a food locally.
     /// </summary>
+    /// <param name="food">The new or edited food.</param>
+    /// <returns>The saved pending food including any attached servings.</returns>
     public async Task<FoodDto?> SaveAsync(FoodDto food)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -50,6 +54,12 @@ public sealed class LocalFoodStore : IFoodStore
             var index = foods.FindIndex(item => item.Id == food.Id);
             if (index >= 0)
             {
+                food.Servings = foods[index].Servings;
+                foreach (var serving in food.Servings ?? [])
+                {
+                    ValidateServing(food, serving);
+                }
+
                 foods[index] = food;
             }
             else
@@ -75,18 +85,110 @@ public sealed class LocalFoodStore : IFoodStore
 
     public Task DeleteBatchAsync(IEnumerable<Guid> ids) => DeleteCoreAsync(ids, fromSync: true);
 
-    private async Task DeleteCoreAsync(IEnumerable<Guid> ids, bool fromSync)
+    /// <summary>Attaches a serving to its pending food under the same atomic JSON write lock.</summary>
+    /// <param name="source">The food reviewed on the serving form.</param>
+    /// <param name="serving">The stable serving request.</param>
+    /// <returns>The local persistence task.</returns>
+    /// <exception cref="DataStoreException">The food was synchronized, changed or removed.</exception>
+    public async Task SaveServingAsync(FoodDto source, ServingRequest serving)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var foods = await ReadAsync().ConfigureAwait(false);
+            var food = foods.SingleOrDefault(item => item.Id == source.Id);
+            if (food == null || !SameFood(food, source))
+            {
+                throw new DataStoreException(
+                    "This food changed or synced. Select a pending food or create the serving on the PC.");
+            }
+
+            ValidateServing(food, serving);
+            food.Servings ??= [];
+            if (food.Servings.Any(item => item.Id == serving.Id))
+            {
+                return;
+            }
+
+            food.Servings.Add(serving);
+            await WriteAsync(foods).ConfigureAwait(false);
+            Interlocked.Increment(ref _syncRevision);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Checks that an attached serving remains valid for the source.</summary>
+    /// <param name="food">The pending food.</param>
+    /// <param name="serving">The attached definition.</param>
+    /// <exception cref="DataStoreException">A serving would lose its gram-based source.</exception>
+    private static void ValidateServing(FoodDto food, ServingRequest serving)
+    {
+        if (food.Unit != "g")
+        {
+            throw new DataStoreException("Foods with pending servings must use grams.");
+        }
+
+        ServingRules.Validate(serving.Name, serving.Weight, true);
+        ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, serving.Weight);
+    }
+
+    /// <summary>Compares the persisted source fields independently of attached serving requests.</summary>
+    /// <param name="current">The current pending food.</param>
+    /// <param name="original">The reviewed or sent food.</param>
+    /// <returns>Whether both describe the same food.</returns>
+    private static bool SameFood(FoodDto current, FoodDto original)
+    {
+        return current.Id == original.Id && current.Name == original.Name && current.Unit == original.Unit &&
+               current.Kcal == original.Kcal && current.Protein == original.Protein &&
+               current.Carbs == original.Carbs &&
+               current.Fat == original.Fat && current.Fiber == original.Fiber;
+    }
+
+    /// <summary>Removes only the exact food and serving batch confirmed by the PC.</summary>
+    /// <param name="batch">The dispatched snapshot.</param>
+    /// <returns>The acknowledgement task.</returns>
+    public Task AcknowledgeAsync(FoodDto[] batch)
+    {
+        return DeleteCoreAsync(batch.Select(food => food.Id), true, batch.ToDictionary(food => food.Id));
+    }
+
+    /// <summary>Protects pending definitions from deletion and stale acknowledgements.</summary>
+    /// <param name="ids">The target identities.</param>
+    /// <param name="fromSync">Whether the PC acknowledged the request.</param>
+    /// <param name="sent">The corresponding transfer snapshot.</param>
+    /// <returns>The atomic removal task.</returns>
+    /// <exception cref="DataStoreException">Pending changes prevent removal.</exception>
+    private async Task DeleteCoreAsync(IEnumerable<Guid> ids, bool fromSync, Dictionary<Guid, FoodDto>? sent = null)
     {
         var acknowledgedIds = ids.ToHashSet();
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             var foods = await ReadAsync().ConfigureAwait(false);
+            foreach (var food in foods.Where(item => acknowledgedIds.Contains(item.Id)))
+            {
+                if (sent == null && food.Servings is { Count: > 0 })
+                {
+                    throw new DataStoreException("Sync pending servings before removing this food.");
+                }
+
+                if (sent != null && (!SameFood(food, sent[food.Id]) ||
+                                     !(food.Servings ?? []).SequenceEqual(sent[food.Id].Servings ?? [])))
+                {
+                    throw new DataStoreException("Pending changes were made during transfer. Sync again.");
+                }
+            }
+
             if (foods.RemoveAll(item => acknowledgedIds.Contains(item.Id)) > 0)
             {
                 await WriteAsync(foods).ConfigureAwait(false);
                 if (fromSync)
+                {
                     Interlocked.Increment(ref _syncRevision);
+                }
             }
         }
         finally

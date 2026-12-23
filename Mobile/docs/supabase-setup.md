@@ -54,7 +54,7 @@ dotnet workload restore .\MomentumGroves.Mobile.csproj
 dotnet build .\MomentumGroves.Mobile.csproj -c Debug
 ```
 
-Install or update the app with your usual deploy method. Open **Settings**, enter the project URL and publishable key, and tap **Use Supabase after restart**. Force stop the app from Android's **App info** screen, then reopen it. Confirm **Active data provider: Supabase** in Settings, then sign in with the email and password of the account from step 2. The phone saves the session in MAUI Secure Storage.
+Install or update the app with your usual deploy method. Open **More → Settings**, enter the project URL and publishable key, and tap **Use Supabase after restart**. Force stop the app from Android's **App info** screen, then reopen it. Confirm **Active data provider: Supabase** in Settings, then sign in with the email and password of the account from step 2. The phone saves the session in MAUI Secure Storage.
 
 - **Food** reads and updates the shared custom food library. Barcode lookup still reaches Open Food Facts.
 - **Training** reads shared programmes and saves weights. Explicit refresh and opening the screen fetch the latest cloud data. A conflict means another client changed the weight. Refresh to review the stored value before saving again.

@@ -79,7 +79,8 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
         var database = services.GetRequiredService<PersonalDatabase>();
         if (!database.UsesPostgres)
         {
-            await Console.Error.WriteLineAsync("Configure the web project's Supabase database before copying exercise images.");
+            await Console.Error.WriteLineAsync(
+                "Configure the web project's Supabase database before copying exercise images.");
             return 2;
         }
 
@@ -96,7 +97,7 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
             var keys = (await store.ListAsync(token)).ToHashSet(StringComparer.Ordinal);
             keys.UnionWith(paths.Select(Path.GetFileName).OfType<string>()
                 .Where(TrainingImageService.IsImageName));
-            
+
             var missing = await MissingReferencesAsync(database, keys, token);
             foreach (var image in missing)
             {
@@ -116,7 +117,8 @@ public sealed class TrainingImageMigration(ITrainingImageStore cloud)
         catch (Exception exception) when (exception is TrainingImageStorageException or IOException or
                                               HttpRequestException or System.Data.Common.DbException or JsonException)
         {
-            await Console.Error.WriteLineAsync($"Image copy stopped ({exception.GetType().Name}). Local files were retained.");
+            await Console.Error.WriteLineAsync(
+                $"Image copy stopped ({exception.GetType().Name}). Local files were retained.");
             return 1;
         }
     }

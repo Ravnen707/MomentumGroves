@@ -1,13 +1,10 @@
-﻿
-# AI Directions for MomentumGroves
+# AI Directions for MomentumGroves Web
+
+**Before answering any `git text` request, read and execute the [repository shortcut instructions](../AGENTS.md#repository-wide-command-shortcuts) in full.** Retrieve any truncated instructions in smaller ranges through the end of the file.
 
 ## Mandatory Project Rules
 
-These instructions are mandatory and apply whenever an AI agent reads, creates, modifies, refactors, moves or removes code or files within the MomentumGroves project.
-
-These are project requirements, not suggestions or optional preferences.
-
-The AI MUST follow these instructions throughout every task, regardless of its size or complexity. Existing code that does not follow these rules is not permission to introduce additional violations.
+These rules apply to every task involving files under `Web/`, including reading, creating, modifying, refactoring, moving and removing files. Existing violations do not authorize new ones.
 
 Explicit instructions provided by the project owner for a specific task take precedence over these general project rules.
 
@@ -130,82 +127,9 @@ These formatting requirements also apply to test projects, helper classes, repos
 
 ## 4. XML Documentation
 
-Every newly created C# method and constructor MUST include XML documentation.
+Document every new C# method and constructor, even when self-explanatory. This includes all access levels, controller actions, service, repository and helper methods, asynchronous methods and tests. Add missing XML documentation when modifying existing methods and update it whenever behaviour, parameters or return values change.
 
-This requirement applies to:
-
-- Public methods.
-- Private methods.
-- Protected methods.
-- Internal methods.
-- Constructors.
-- Controller actions.
-- Service methods.
-- Repository methods.
-- Helper methods.
-- Asynchronous methods.
-- Test methods.
-
-Every method MUST include a meaningful `<summary>` describing its purpose.
-
-Every method parameter MUST have a corresponding `<param>` documentation entry.
-
-Every method that returns a value MUST have a meaningful `<returns>` documentation entry.
-
-Generic type parameters MUST be documented using `<typeparam>` where applicable.
-
-Use `<exception>` documentation where relevant to the method's intended behaviour.
-
-Example of a constructor:
-
-```csharp
-/// <summary>
-/// Initializes the administration controller.
-/// </summary>
-/// <param name="updates">The service responsible for managing FRIDA updates.</param>
-public AdminController(FridaUpdateService updates)
-{
-    _updates = updates;
-}
-```
-
-Example of a method:
-
-```csharp
-/// <summary>
-/// Retrieves a recipe by its unique identifier.
-/// </summary>
-/// <param name="id">The unique identifier of the recipe.</param>
-/// <returns>The matching recipe, or null if no recipe exists.</returns>
-public Recipe? GetRecipe(int id)
-{
-    return _repository.GetRecipe(id);
-}
-```
-
-Example of a private method:
-
-```csharp
-/// <summary>
-/// Determines whether the supplied recipe name is valid.
-/// </summary>
-/// <param name="name">The recipe name to validate.</param>
-/// <returns>True when the name contains a valid value; otherwise, false.</returns>
-private bool IsValidName(string name)
-{
-    return !string.IsNullOrWhiteSpace(name);
-}
-```
-
-XML documentation MUST describe what the method actually does.
-
-Do not generate empty documentation entries, meaningless summaries or placeholder comments.
-
-When modifying an existing method, update its documentation if its behaviour, parameters or return value changes.
-
-If an existing method being modified has no XML documentation, add it.
-
-XML documentation is mandatory even when the method appears self-explanatory.
+Describe actual behaviour without placeholders or empty entries. Include a meaningful `<summary>`, a `<param>` for every parameter, a `<typeparam>` for each generic parameter, meaningful `<returns>` for returned values and `<exception>` where relevant.
 
 ---
 
@@ -243,7 +167,7 @@ const string defaultProvider = "SQLite";
 
 Do not introduce unnecessary line breaks simply to make code appear more structured.
 
-Long expressions and method calls MAY be split across multiple lines when doing so genuinely improves readability.
+When wrapping is required under **Line Length and Unnecessary Line Wrapping**, split long expressions and calls for readability.
 
 Additional requirements:
 
@@ -644,7 +568,7 @@ When asked to provide a test foundation, skeleton or example:
 
 Do not turn a request for a small testing example into hundreds of generated tests.
 
-When modifying existing functionality, identify relevant existing tests and update them where necessary.
+When modifying functionality, identify relevant tests. Update them where necessary only with explicit owner permission.
 
 If a change introduces new behaviour that is not covered by tests, identify the missing coverage in the task summary.
 
@@ -739,38 +663,7 @@ Do not assume that an existing feature is unused simply because its usage is not
 
 Do not create Git commits or push changes unless explicitly requested.
 
-When asked to create a commit message, provide a meaningful and explanatory commit message.
-
-Commit messages MUST explain the purpose of the change and its relevant implementation details.
-
-Do not provide short, generic or non-explanatory commit messages.
-
-Incorrect:
-
-```text
-Fix stuff
-```
-
-Incorrect:
-
-```text
-Update tests
-```
-
-Correct:
-
-```text
-Improve recipe validation and automated test coverage
-
-- Move recipe validation into the appropriate service.
-- Add parameterized NUnit tests for invalid and boundary inputs.
-- Preserve existing recipe creation and editing behaviour.
-- Update XML documentation for affected service methods.
-```
-
-Commit messages MUST accurately reflect the changes that were actually implemented.
-
-Do not claim that functionality was implemented, tested or verified when it was not.
+Suggested commit messages must explain the purpose and relevant implementation details. Avoid short, generic or unexplained summaries. Accurately describe actual changes. Claim only implementation, tests and verification actually completed.
 
 Do not modify Git history, force-push, reset branches or discard existing changes without explicit authorization.
 
@@ -829,7 +722,7 @@ Verify the following where applicable:
 - No credentials or sensitive information have been introduced.
 - No unrelated files have been modified.
 
-Run relevant build commands when the environment permits. Obtain explicit owner permission before performing any testing under Section 25.
+Run relevant build commands when the environment permits. Obtain explicit owner permission before performing any testing under **All Testing Requires Explicit Owner Permission**.
 
 If verification cannot be performed, explicitly state what could not be verified and why.
 
@@ -876,103 +769,21 @@ Authorization to implement a change, write tests or build the project does not i
 
 If a change potentially affects existing tests, report the affected functionality and any relevant coverage gaps. When testing has not been authorized, state that it was not performed. Educational guidance is permitted when explicitly requested.
 
-This restriction takes precedence over all testing, refactoring, verification and task completion requirements in this document, including Sections 14 through 17 and Section 23.
+This restriction takes precedence over all testing, refactoring, verification and task completion requirements in this document.
 
 
 ---
 
 ## 26. Line Length and Unnecessary Line Wrapping
 
-The coding agent MUST respect the project's configured right margin (hard wrap guide).
+Inspect `.editorconfig` and Rider settings for the configured right margin. Never change the margin or formatting configuration without explicit authorization.
 
-Code MUST remain on a single line when the entire statement or declaration fits within the configured right margin and remains readable.
+- Keep every readable statement or declaration that fits on one line. This includes classes, constructors (including primary constructors), signatures, calls, parameters, arguments, variables, constants, returns, attributes, conditions and LINQ.
+- Use available horizontal space. Never expand code just because it has multiple arguments or expressions, place each item on its own line when the call fits, or shorten meaningful names to fit.
+- Wrap only when the margin is exceeded or another mandatory formatting rule requires it. Break at syntactic boundaries with consistent indentation. Preserve explicit braces, block bodies, explicit returns and XML documentation.
 
-The coding agent MUST NOT introduce unnecessary line breaks or vertically expand code simply because a statement contains multiple parameters, arguments or expressions.
-
-This requirement applies to:
-
-- Class declarations.
-- Primary constructors.
-- Constructor declarations.
-- Method signatures.
-- Method calls.
-- Parameter and argument lists.
-- Variable and constant declarations.
-- Return statements.
-- Attributes.
-- Conditional expressions.
-- LINQ expressions.
-
-### Correct — when within the right margin
-
-```csharp
-public class DatabaseInitializationController(DatabaseInitializationService initialization, ILogger<DatabaseInitializationController> logger) : Controller
-{
-}
-```
-
-### Incorrect — when the declaration fits on a single line
-
-```csharp
-public class DatabaseInitializationController(
-    DatabaseInitializationService initialization,
-    ILogger<DatabaseInitializationController> logger) : Controller
-{
-}
-```
-
-### Correct
-
-```csharp
-return new DrinkSearchResult(true, Combine(local, cached));
-```
-
-### Incorrect
-
-```csharp
-return new DrinkSearchResult(
-    true,
-    Combine(local, cached)
-);
-```
-
-### Mandatory Formatting Requirements
-
-- ALWAYS use the available horizontal space before introducing line breaks.
-- ONLY wrap a statement or declaration when it exceeds the configured right margin or when required by another mandatory formatting rule.
-- NEVER place each parameter or argument on a separate line when the complete declaration or call fits within the right margin.
-- NEVER shorten meaningful variable, method or class names merely to avoid exceeding the right margin.
-- NEVER vertically expand existing code without a valid formatting requirement.
-- NEVER change the project's right margin or formatting configuration without explicit authorization.
-- Inspect existing `.editorconfig` and Rider formatting settings to determine the configured line length.
-
-When a line exceeds the configured right margin, split it at appropriate syntactical boundaries and maintain consistent indentation.
-
-The objective is to maximize readable horizontal space while avoiding unnecessary vertical expansion.
-
-This requirement reinforces Section 5 and MUST be followed throughout the entire project, including production code and test code.
-
-The mandatory curly brace, explicit return and XML documentation requirements remain unchanged. This rule does not authorize single-line control-flow blocks or expression-bodied methods.
-
-This is a mandatory formatting requirement, not a stylistic suggestion.
-
-
+These rules are mandatory throughout the project, including production and test code.
 
 ## Final Requirement
 
-Every change MUST contribute to maintaining or improving the following qualities:
-
-- Readability.
-- Maintainability.
-- Reliability.
-- Testability.
-- Performance.
-- Scalability.
-- Security.
-- Consistency.
-
-These qualities apply equally to production code, test code, configuration, documentation and project structure.
-
-The AI MUST follow these project rules throughout every task.
-
-Do not treat these instructions as optional recommendations.
+Every change must contribute to improving readability, maintainability, reliability, testability, performance, scalability, security and consistency. These mandatory requirements apply to production code, tests, configuration, documentation and project structure.

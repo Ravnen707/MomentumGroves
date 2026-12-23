@@ -9,6 +9,7 @@ public class TrainingImageServiceTests : DatabaseServiceTests
 {
     private readonly byte[] _png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6yQAAAAASUVORK5CYII=");
+
     private TrainingImageService _service = null!;
     private string _directory = null!;
 
@@ -62,7 +63,8 @@ public class TrainingImageServiceTests : DatabaseServiceTests
     [Test]
     public async Task Upload_RejectsNonImageBytes()
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync("picture.png", "text"u8.ToArray(), default));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.SaveAsync("picture.png", "text"u8.ToArray(), default));
         Assert.That(Directory.Exists(_directory), Is.False);
     }
 

@@ -19,7 +19,8 @@ public sealed class MomentumDataControllerTests : DatabaseServiceTests
     [Test]
     public async Task PutAndImport_ValidData_PersistsValuesWithoutReplacingExistingKeys()
     {
-        var controller = new MomentumDataController(new MomentumDataService(Environment, NullLogger<MomentumDataService>.Instance));
+        var controller =
+            new MomentumDataController(new MomentumDataService(Environment, NullLogger<MomentumDataService>.Instance));
         var diary = Json("[{\"name\":\"Apple\"}]");
 
         Assert.That(await controller.Put(DiaryKey, diary, CancellationToken.None), Is.TypeOf<NoContentResult>());
@@ -31,7 +32,8 @@ public sealed class MomentumDataControllerTests : DatabaseServiceTests
         var saved = (OkObjectResult)await controller.Get(CancellationToken.None);
         var values = (Dictionary<string, JsonElement>)saved.Value!;
 
-        Assert.That(JsonSerializer.SerializeToElement(imported.Value).GetProperty("imported").GetInt32(), Is.EqualTo(1));
+        Assert.That(JsonSerializer.SerializeToElement(imported.Value).GetProperty("imported").GetInt32(),
+            Is.EqualTo(1));
         Assert.That(JsonElement.DeepEquals(values[DiaryKey], diary), Is.True);
         Assert.That(values.ContainsKey("sunhed.profile.v1"), Is.True);
     }
@@ -43,9 +45,11 @@ public sealed class MomentumDataControllerTests : DatabaseServiceTests
     [Test]
     public async Task PutAndImport_UnknownKey_ReturnsBadRequest()
     {
-        var controller = new MomentumDataController(new MomentumDataService(Environment, NullLogger<MomentumDataService>.Instance));
+        var controller =
+            new MomentumDataController(new MomentumDataService(Environment, NullLogger<MomentumDataService>.Instance));
 
-        Assert.That(await controller.Put("unknown", Json("[]"), CancellationToken.None), Is.TypeOf<BadRequestObjectResult>());
+        Assert.That(await controller.Put("unknown", Json("[]"), CancellationToken.None),
+            Is.TypeOf<BadRequestObjectResult>());
         Assert.That(await controller.Import(new() { ["unknown"] = Json("[]") }, CancellationToken.None),
             Is.TypeOf<BadRequestObjectResult>());
     }
@@ -65,10 +69,13 @@ public sealed class MomentumDataControllerTests : DatabaseServiceTests
 
         Assert.That(await controller.PutNutrition(new() { [DiaryKey] = new(original, saved) }, CancellationToken.None),
             Is.TypeOf<NoContentResult>());
-        Assert.That(await controller.PutNutrition(new() { [DiaryKey] = new(original, Json("[1]")) }, CancellationToken.None),
+        Assert.That(
+            await controller.PutNutrition(new() { [DiaryKey] = new(original, Json("[1]")) }, CancellationToken.None),
             Is.TypeOf<ConflictObjectResult>());
-        Assert.That(await controller.PutNutrition(new() { [DiaryKey] = new(saved, Json("{}")) }, CancellationToken.None),
+        Assert.That(
+            await controller.PutNutrition(new() { [DiaryKey] = new(saved, Json("{}")) }, CancellationToken.None),
             Is.TypeOf<BadRequestObjectResult>());
-        Assert.That(JsonElement.DeepEquals((await service.ReadAllAsync(CancellationToken.None))[DiaryKey], saved), Is.True);
+        Assert.That(JsonElement.DeepEquals((await service.ReadAllAsync(CancellationToken.None))[DiaryKey], saved),
+            Is.True);
     }
 }

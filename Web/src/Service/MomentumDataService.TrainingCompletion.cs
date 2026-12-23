@@ -61,10 +61,10 @@ public sealed partial class MomentumDataService
             }
 
             var keys = snapshot.Done.Where(entry => IsCompletionTruthy(entry.Value) &&
-                                     CompletionDatePrefix.IsMatch(entry.Key) &&
-                                     entry.Key.AsSpan(11).SequenceEqual(id.AsSpan()) &&
-                                     entry.Key.AsSpan(0, 10).SequenceCompareTo(start.AsSpan()) >= 0 &&
-                                     entry.Key.AsSpan(0, 10).SequenceCompareTo(end.AsSpan()) <= 0)
+                                                    CompletionDatePrefix.IsMatch(entry.Key) &&
+                                                    entry.Key.AsSpan(11).SequenceEqual(id.AsSpan()) &&
+                                                    entry.Key.AsSpan(0, 10).SequenceCompareTo(start.AsSpan()) >= 0 &&
+                                                    entry.Key.AsSpan(0, 10).SequenceCompareTo(end.AsSpan()) <= 0)
                 .Select(entry => entry.Key).ToArray();
             if (completed == (keys.Length > 0))
             {

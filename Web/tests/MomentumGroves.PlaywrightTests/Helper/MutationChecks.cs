@@ -11,16 +11,16 @@ public static class MutationChecks
     public static async Task MarkDocumentAsync(IPage page)
     {
         await page.EvaluateAsync("""
-            () => {
-                const root = document.documentElement;
-                root.dataset.playwrightOriginal = location.href;
-                const invalidate = () => delete root.dataset.playwrightOriginal;
-                for (const event of ['pagehide', 'popstate', 'hashchange']) {
-                    window.addEventListener(event, invalidate, {once: true});
-                }
-                window.navigation?.addEventListener('navigate', invalidate, {once: true});
-            }
-            """);
+                                 () => {
+                                     const root = document.documentElement;
+                                     root.dataset.playwrightOriginal = location.href;
+                                     const invalidate = () => delete root.dataset.playwrightOriginal;
+                                     for (const event of ['pagehide', 'popstate', 'hashchange']) {
+                                         window.addEventListener(event, invalidate, {once: true});
+                                     }
+                                     window.navigation?.addEventListener('navigate', invalidate, {once: true});
+                                 }
+                                 """);
     }
 
     /// <summary>Checks that the browser updated the original document.</summary>
@@ -60,7 +60,8 @@ public static class MutationChecks
     /// <param name="field">The draft field to check.</param>
     /// <param name="value">The value entered before submitting.</param>
     /// <returns>A task completed after the rejected save has been handled.</returns>
-    public static async Task RejectAsync(ILocator dialog, ILocator button, string endpoint, ILocator error, ILocator field, string value)
+    public static async Task RejectAsync(ILocator dialog, ILocator button, string endpoint, ILocator error,
+        ILocator field, string value)
     {
         await dialog.Page.RouteAsync(endpoint, route => route.FulfillAsync(new()
         {
@@ -69,7 +70,9 @@ public static class MutationChecks
             Body = """{"message":"Rejected draft"}"""
         }), new() { Times = 1 });
         await button.ClickAsync();
-        var expected = endpoint.EndsWith("/training/programmes", StringComparison.Ordinal) ? "Could not save the programme group" : "Rejected draft";
+        var expected = endpoint.EndsWith("/training/programmes", StringComparison.Ordinal)
+            ? "Could not save the programme group"
+            : "Rejected draft";
         await Expect(error).ToContainTextAsync(expected);
         await Expect(error).ToBeVisibleAsync();
         await Expect(dialog).ToBeVisibleAsync();

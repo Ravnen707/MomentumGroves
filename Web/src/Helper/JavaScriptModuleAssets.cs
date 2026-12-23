@@ -22,7 +22,7 @@ public sealed class JavaScriptModuleAssets
         var directory = Path.Combine(environment.WebRootPath, "js");
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var file in Directory.EnumerateFiles(directory, "*.js",
-                         SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+                     SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var path = "/" + Path.GetRelativePath(directory, file).Replace('\\', '/');
             var bytes = File.ReadAllBytes(file);

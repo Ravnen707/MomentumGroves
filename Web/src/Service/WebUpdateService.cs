@@ -28,7 +28,8 @@ internal sealed class WebUpdateService
     /// <param name="installer">Installer initialized before loading dotenv.</param>
     /// <param name="lifetime">Graceful shutdown coordinator.</param>
     /// <param name="environment">Standalone profile location.</param>
-    public WebUpdateService(WebReleaseSource source, WebInstaller installer, IHostApplicationLifetime lifetime, IWebHostEnvironment environment)
+    public WebUpdateService(WebReleaseSource source, WebInstaller installer, IHostApplicationLifetime lifetime,
+        IWebHostEnvironment environment)
     {
         _source = source;
         _installer = installer;
@@ -77,7 +78,11 @@ internal sealed class WebUpdateService
                     var cached = File.ReadAllText(stamp);
                     if (Version.TryParse(cached, out var version) && version.Build == -1 && version > _current)
                     {
-                        _status = _status with { Message = "Previously found an update. Check again to confirm.", Available = version.ToString() };
+                        _status = _status with
+                        {
+                            Message = "Previously found an update. Check again to confirm.",
+                            Available = version.ToString()
+                        };
                     }
                     else
                     {
@@ -180,6 +185,7 @@ internal sealed class WebUpdateService
     private async Task ExecuteAsync(string action)
     {
         var handingOff = false;
+        (string State, string Message)? completed = null;
         var stage = "release check";
         try
         {
@@ -193,17 +199,19 @@ internal sealed class WebUpdateService
                 SaveCheck(stamp, _release?.Version.ToString() ?? "");
                 if (_release is not null && _release.Version > _current)
                 {
-                    Set("available", $"Web {_release.Version} is available.");
+                    completed = ("available", $"Web {_release.Version} is available.");
                 }
                 else
                 {
-                    Set("current", "Web is up to date.");
+                    completed = ("current", "Web is up to date.");
                 }
             }
             else if (action == "download")
             {
                 timeout.CancelAfter(TimeSpan.FromMinutes(15));
                 await DownloadAsync(timeout.Token, value => stage = value);
+                completed = (ReadyState,
+                    $"Web {_release!.Version} is ready. Save work in every tab before installing.");
             }
             else
             {
@@ -229,7 +237,12 @@ internal sealed class WebUpdateService
 
                 lock (_sync)
                 {
+                    // Publish actionable states only after the archive closes and commands can be accepted.
                     _busy = false;
+                    if (completed is { } result)
+                    {
+                        Set(result.State, result.Message);
+                    }
                 }
             }
         }
@@ -244,13 +257,13 @@ internal sealed class WebUpdateService
         reportStage("installed validation");
         await using var file = _installer.Begin(_profile);
         reportStage("download verification");
-        await _source.DownloadAsync(_release!, file, percent => Set("downloading", $"Downloading… {percent}%", percent), token);
+        await _source.DownloadAsync(_release!, file, percent => Set("downloading", $"Downloading… {percent}%", percent),
+            token);
         Set("validating", "Validating archive, application version and files…");
         reportStage("archive validation");
-        WebDistribution.Extract(file, _installer.Candidate);
+        _installer.Extract(file);
         reportStage("candidate and worker validation");
         _installer.Validate(_release!);
-        Set(ReadyState, $"Web {_release!.Version} is ready. Save work in every tab before installing.");
     }
 
     /// <summary>
@@ -280,7 +293,10 @@ internal sealed class WebUpdateService
         {
             lock (_sync)
             {
-                _status = _status with { Installation = "Installation failed before restart.", InstallationSeverity = "error" };
+                _status = _status with
+                {
+                    Installation = "Installation failed before restart.", InstallationSeverity = "error"
+                };
             }
         }
 
@@ -323,7 +339,8 @@ internal sealed class WebUpdateService
         lock (_sync)
         {
             var available = state is "available" or "downloading" or "validating" or ReadyState or "installing"
-                ? _release?.Version.ToString() : null;
+                ? _release?.Version.ToString()
+                : null;
             _status = new WebUpdateStatus(_current.ToString(), state, message, available, progress,
                 _status.Installation, _status.InstallationSeverity, _status.RecoveryRequired);
         }

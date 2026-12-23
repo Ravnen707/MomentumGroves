@@ -7,7 +7,7 @@ DO $prerequisites$
 BEGIN
     IF EXISTS (
         SELECT FROM pg_class WHERE oid IN ('appstate'::regclass, 'customfoods'::regclass, 'recipes'::regclass,
-            'recipeingredients'::regclass, 'manualrecipeingredients'::regclass, 'servings'::regclass)
+            'recipeingredients'::regclass, 'manualrecipeingredients'::regclass, 'servings'::regclass, 'mobilefoodimports'::regclass)
             AND NOT relrowsecurity
     ) THEN
         RAISE EXCEPTION 'Enable the existing web schema row-level security before installing mobile nutrition';
@@ -25,6 +25,17 @@ DROP POLICY IF EXISTS mobile_nutrition_manual_ingredients ON manualrecipeingredi
 CREATE POLICY mobile_nutrition_manual_ingredients ON manualrecipeingredients FOR SELECT TO momentum_mobile_rpc USING (true);
 DROP POLICY IF EXISTS mobile_nutrition_servings ON servings;
 CREATE POLICY mobile_nutrition_servings ON servings FOR SELECT TO momentum_mobile_rpc USING (true);
+GRANT INSERT (name, weight, foodid) ON servings TO momentum_mobile_rpc;
+DROP POLICY IF EXISTS mobile_create_serving ON servings;
+CREATE POLICY mobile_create_serving ON servings FOR INSERT TO momentum_mobile_rpc
+    WITH CHECK (foodid IS NOT NULL AND recipeid IS NULL AND weight > 0 AND weight < 'Infinity'::double precision
+        AND EXISTS (SELECT FROM customfoods f WHERE f.id = foodid AND f.unit = 'g'));
+DO $sequence$
+BEGIN
+    EXECUTE format('GRANT USAGE ON SEQUENCE %s TO momentum_mobile_rpc',
+        pg_get_serial_sequence('momentum_groves.servings', 'id'));
+END
+$sequence$;
 
 DROP POLICY IF EXISTS mobile_nutrition_state_read ON appstate;
 CREATE POLICY mobile_nutrition_state_read ON appstate FOR SELECT TO momentum_mobile_rpc
@@ -160,6 +171,51 @@ BEGIN
         serving := serving || '{"nutrition":null}'::jsonb;
     END IF;
     RETURN jsonb_set(result, '{items,0}', serving);
+END
+$$;
+
+-- The existing personal import ledger stores only request identities and source links.
+-- Serialized with food edits/deletes. A replay must match the original serving exactly.
+CREATE OR REPLACE FUNCTION momentum_groves.mobile_create_serving(request_id uuid, source_id bigint,
+    expected_version text, serving_name text, grams double precision)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, momentum_groves, pg_temp AS $$
+DECLARE
+    prefix text := 'mobile-serving:' || request_id::text || ':';
+    saved_id bigint;
+    source customfoods%ROWTYPE;
+    amount double precision;
+BEGIN
+    PERFORM mobile_require_account();
+    IF request_id IS NULL OR request_id = '00000000-0000-0000-0000-000000000000'::uuid
+        OR source_id IS NULL OR source_id <= 0 OR expected_version IS NULL
+        OR serving_name IS NULL OR length(serving_name) > 200 OR serving_name !~ '[^[:space:]]'
+        OR grams IS NULL OR grams <= 0 OR grams >= 'Infinity'::double precision THEN
+        RETURN jsonb_build_object('status', 'invalid');
+    END IF;
+    LOCK TABLE customfoods, mobilefoodimports IN SHARE ROW EXCLUSIVE MODE;
+    SELECT substring(mobileid FROM length(prefix) + 1)::bigint INTO saved_id
+        FROM mobilefoodimports WHERE starts_with(mobileid, prefix);
+    IF FOUND THEN
+        IF EXISTS (SELECT FROM servings WHERE id = saved_id AND foodid = source_id
+            AND name = btrim(serving_name) AND weight = grams) THEN
+            RETURN jsonb_build_object('status', 'saved', 'id', saved_id);
+        END IF;
+        RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    SELECT * INTO source FROM customfoods WHERE id = source_id AND unit = 'g';
+    IF NOT FOUND OR md5(to_jsonb(source)::text) IS DISTINCT FROM expected_version THEN
+        RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    FOREACH amount IN ARRAY ARRAY[source.kcal, source.protein, source.carbs, source.fat, coalesce(source.fiber, 0)] LOOP
+        IF amount IS NULL OR abs(amount * (grams / 100)) >= 'Infinity'::double precision THEN
+            RETURN jsonb_build_object('status', 'invalid');
+        END IF;
+    END LOOP;
+    INSERT INTO servings(name, weight, foodid) VALUES (btrim(serving_name), grams, source_id) RETURNING id INTO saved_id;
+    INSERT INTO mobilefoodimports(mobileid, foodid) VALUES (prefix || saved_id::text, source_id);
+    RETURN jsonb_build_object('status', 'saved', 'id', saved_id);
+EXCEPTION WHEN numeric_value_out_of_range THEN
+    RETURN jsonb_build_object('status', 'invalid');
 END
 $$;
 
@@ -484,6 +540,7 @@ BEGIN
         'mobile_nutrition_change_entry(date,text,text,jsonb,boolean)', 'mobile_nutrition_snapshot(jsonb)',
         'mobile_nutrition_history(jsonb,jsonb)', 'mobile_nutrition_selection(text,jsonb,jsonb)',
         'mobile_recipes(bigint,bigint,integer)', 'mobile_servings(bigint,bigint,integer)', 'mobile_food_diary(date)',
+        'mobile_create_serving(uuid,bigint,text,text,double precision)',
         'mobile_save_food_diary_entry(date,jsonb,text)', 'mobile_delete_food_diary_entry(date,text,text)',
         'mobile_nutrition_settings(date)', 'mobile_save_nutrition_settings(date,jsonb,text)'
     ] LOOP
@@ -495,6 +552,7 @@ END
 $permissions$;
 
 GRANT EXECUTE ON FUNCTION momentum_groves.mobile_recipes(bigint,bigint,integer),
+    momentum_groves.mobile_create_serving(uuid,bigint,text,text,double precision),
     momentum_groves.mobile_servings(bigint,bigint,integer), momentum_groves.mobile_food_diary(date),
     momentum_groves.mobile_save_food_diary_entry(date,jsonb,text), momentum_groves.mobile_delete_food_diary_entry(date,text,text),
     momentum_groves.mobile_nutrition_settings(date), momentum_groves.mobile_save_nutrition_settings(date,jsonb,text)

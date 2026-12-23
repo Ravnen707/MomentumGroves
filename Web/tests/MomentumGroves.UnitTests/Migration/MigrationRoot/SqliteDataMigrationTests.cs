@@ -60,7 +60,8 @@ public sealed class SqliteDataMigrationTests : DatabaseServiceTests
     /// <returns>The migration command's exit code.</returns>
     private static int Run(string[] args, IConfiguration configuration)
     {
-        var command = typeof(HomeController).Assembly.GetType("MomentumGroves.Data.SqliteDataMigration", throwOnError: true)!;
+        var command =
+            typeof(HomeController).Assembly.GetType("MomentumGroves.Data.SqliteDataMigration", throwOnError: true)!;
         var run = command.GetMethod("Run", BindingFlags.Static | BindingFlags.NonPublic)!;
         return (int)run.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [args, configuration], null)!;
     }

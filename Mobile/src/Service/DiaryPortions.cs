@@ -107,19 +107,20 @@ internal static class DiaryPortions
 
         if (source is NutritionFood food)
         {
+            entry["type"] = drink && food.Unit == "ml" ? "drink" : "food";
             entry["name"] = food.Name;
             entry["unit"] = food.Unit;
             var basis = new Nutrients(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber);
-            if (food.Unit == "ml")
+            if (food.Unit == "ml" && drink)
             {
-                entry["type"] = "drink";
                 entry["ml"] = 100;
                 entry[DrinkBasisKey] = Encode(basis);
                 PutTotals(entry, Encode(basis), 1);
             }
             else
             {
-                AddIngredient(entry, "My Foods", "search", 100, food.Unit, basis, Encode(basis));
+                var item = AddIngredient(entry, "My Foods", "search", 100, food.Unit, basis, Encode(basis));
+                item["measurementUnit"] = food.Unit;
             }
         }
         else if (source is NutritionRecipe recipe)
@@ -128,6 +129,11 @@ internal static class DiaryPortions
         }
         else if (source is NutritionServing serving)
         {
+            if (serving.Weight <= 0 || !double.IsFinite(serving.Weight))
+            {
+                throw new DataStoreException("This serving has no valid weight.");
+            }
+
             var basis = serving.Nutrition ??
                         throw new DataStoreException("This serving no longer has a gram-based food or recipe.");
             entry["name"] = serving.Name;
@@ -147,7 +153,23 @@ internal static class DiaryPortions
             }
         }
 
+        ValidateTotals(entry);
         return entry;
+    }
+
+    /// <summary>Matches Web's two-decimal nutrition input formatting before saving a portion.</summary>
+    /// <param name="values">The recipe portion shown in Web's fields.</param>
+    private static void RoundInput(JsonObject values)
+    {
+        foreach (var key in NutrientKeys)
+        {
+            if (Number(values[key]) is double value && decimal.TryParse(
+                    value.ToString("R", CultureInfo.InvariantCulture),
+                    NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            {
+                values[key] = (double)Math.Round(number, 2, MidpointRounding.AwayFromZero);
+            }
+        }
     }
 
     /// <summary>
@@ -165,14 +187,15 @@ internal static class DiaryPortions
         var homogeneous = ingredients.All(item => item.Unit == ingredients[0].Unit);
         var ingredientUnit = homogeneous ? ingredients[0].Unit : "pc";
         var unit = recipe.MealWeightInGrams is > 0 ? "g" : ingredientUnit;
-        var size = unit == "pc" ? 1 : recipe.MealWeightInGrams ?? ingredients.Sum(item => item.Amount);
+        var size = unit == "pc" ? 1 :
+            recipe.MealWeightInGrams is > 0 ? recipe.MealWeightInGrams.Value : ingredients.Sum(item => item.Amount);
         if (size <= 0 || unit is not ("g" or "ml" or "pc"))
         {
             throw new DataStoreException("This recipe has no usable measurement.");
         }
 
         entry["name"] = recipe.Name;
-        var item = AddIngredient(entry, "Recipes", "recipe", size, unit,
+        var item = AddIngredient(entry, "My Recipes", "recipe", size, unit,
             new(recipe.Kcal, recipe.Protein, recipe.Carbs, recipe.Fat, recipe.Fiber));
         item["recipeFinishedWeight"] = unit == "pc" ? null : size;
         item["recipeMeasurementUnit"] = unit;
@@ -188,9 +211,11 @@ internal static class DiaryPortions
     /// <param name="amount">The quantity, serving count, or mixed-meal multiplier.</param>
     /// <param name="unit">The selected measurement unit.</param>
     /// <param name="nutrition">Optional entered totals for manual food or per-100 values for other editable sources.</param>
+    /// <param name="registration">Applies Web input precision only to new registrations.</param>
+    /// <param name="pieceSize">Measured amount represented by one piece of a selected food.</param>
     /// <returns>A full entry suitable for the single-entry RPC.</returns>
     public static JsonObject Edit(JsonObject original, string name, string notes, double amount, string? unit,
-        Nutrients? nutrition)
+        Nutrients? nutrition, bool registration = false, double? pieceSize = null)
     {
         name = name.Trim();
         if (name.Length is < 1 or > 200 || !double.IsFinite(amount) || amount <= 0 || amount > 1e100)
@@ -213,7 +238,8 @@ internal static class DiaryPortions
         var drink = original["type"]?.ToString() == "drink";
         var item = (entry[IngredientsKey] as JsonArray)?.OfType<JsonObject>().FirstOrDefault();
         var serving = entry[IngredientsKey] is JsonArray { Count: 1 } ? item?[ServingBasisKey] as JsonObject : null;
-        if (nutrition is null && CanReuseTotals(entry, amount, unit, originalAmount, drink, serving, item))
+        if (!registration && nutrition is null &&
+            CanReuseTotals(entry, amount, unit, originalAmount, drink, serving, item))
         {
             return entry;
         }
@@ -226,7 +252,7 @@ internal static class DiaryPortions
             entry[GramsKey] = amount;
             entry["ml"] = amount;
             entry[DrinkBasisKey] = basis.DeepClone();
-            PutTotals(entry, basis, amount / 100);
+            PutTotals(entry, basis, amount, perHundred: true);
         }
         else if (IsManualFood(original))
         {
@@ -234,7 +260,12 @@ internal static class DiaryPortions
         }
         else if (entry[IngredientsKey] is JsonArray { Count: > 0 } items)
         {
-            ScaleMeal(entry, items, item, serving, amount, unit, originalAmount);
+            if (pieceSize != null && item != null)
+            {
+                UsePieces(entry, item, pieceSize.Value);
+            }
+
+            ScaleMeal(entry, items, item, serving, amount, unit, originalAmount, registration);
         }
         else
         {
@@ -268,11 +299,12 @@ internal static class DiaryPortions
         }
 
         return amount == unchangedAmount &&
-            (drink ? Number(entry["ml"]) == originalAmount && entry[DrinkBasisKey] is JsonObject
-                : unit == originalUnit) &&
-            Number(entry[GramsKey]) is double storedAmount &&
-            (storedAmount > 0 || mixed) &&
-            NutrientKeys.Take(4).All(key => entry[key]?.GetValueKind() == JsonValueKind.Number);
+               (drink
+                   ? Number(entry["ml"]) == originalAmount && entry[DrinkBasisKey] is JsonObject
+                   : unit == originalUnit) &&
+               Number(entry[GramsKey]) is double storedAmount &&
+               (storedAmount > 0 || mixed) &&
+               NutrientKeys.Take(4).All(key => entry[key]?.GetValueKind() == JsonValueKind.Number);
     }
 
     /// <summary>
@@ -316,6 +348,26 @@ internal static class DiaryPortions
         }
     }
 
+    /// <summary>Uses the measured food quantity as one piece, preserving the original unit for Web.</summary>
+    /// <param name="entry">The new food snapshot.</param>
+    /// <param name="item">The selected measured food.</param>
+    /// <param name="size">The user-selected amount per piece.</param>
+    private static void UsePieces(JsonObject entry, JsonObject item, double size)
+    {
+        if (!double.IsFinite(size) || size <= 0 || item[FoodBasisKey] is not JsonObject basis)
+        {
+            throw new DataStoreException("Enter a positive amount per piece.");
+        }
+
+        item["measurementUnit"] = item["unit"]?.DeepClone();
+        item["pieceAmount"] = size;
+        item["unit"] = "pc";
+        entry["unit"] = "pc";
+        var converted = new JsonObject();
+        PutTotals(converted, basis, size, round: false);
+        item[FoodBasisKey] = converted;
+    }
+
     /// <summary>
     /// Scales ingredient quantities and converts recipe measurements before rebuilding totals.
     /// </summary>
@@ -326,8 +378,9 @@ internal static class DiaryPortions
     /// <param name="amount">The requested quantity or multiplier.</param>
     /// <param name="unit">The selected unit.</param>
     /// <param name="originalAmount">The original amount in the stored unit.</param>
+    /// <param name="registration">Whether Web input formatting applies to the new portion.</param>
     private static void ScaleMeal(JsonObject entry, JsonArray items, JsonObject? item, JsonObject? serving,
-        double amount, string? unit, double originalAmount)
+        double amount, string? unit, double originalAmount, bool registration)
     {
         var originalUnit = entry["unit"]?.ToString();
         var mixed = originalUnit is null;
@@ -348,7 +401,7 @@ internal static class DiaryPortions
 
         if (serving is not null && item is not null)
         {
-            if (amount != Math.Truncate(amount))
+            if (amount != Math.Truncate(amount) || amount > 9007199254740991d)
             {
                 throw new DataStoreException("Enter a whole number of servings.");
             }
@@ -358,7 +411,11 @@ internal static class DiaryPortions
 
         foreach (var ingredient in items.OfType<JsonObject>())
         {
-            ScaleIngredient(ingredient, factor);
+            ScaleIngredient(ingredient, factor, items.Count == 1 && !mixed ? amount : null);
+            if (registration && ingredient["entryMode"]?.ToString() == "recipe")
+            {
+                RoundInput(ingredient);
+            }
         }
 
         if (convertRecipe && item is not null)
@@ -379,7 +436,8 @@ internal static class DiaryPortions
     /// <param name="unit">The requested measurement unit.</param>
     /// <param name="recipeSize">The positive finished weight or volume per recipe.</param>
     /// <returns>The ingredient multiplier, or one when the original portion count is nonpositive.</returns>
-    private static double RecipeScaleFactor(double originalAmount, string? originalUnit, double amount, string? unit, double recipeSize)
+    private static double RecipeScaleFactor(double originalAmount, string? originalUnit, double amount, string? unit,
+        double recipeSize)
     {
         var oldPortions = originalUnit == "pc" ? originalAmount : originalAmount / recipeSize;
         var newPortions = unit == "pc" ? amount : amount / recipeSize;
@@ -409,15 +467,20 @@ internal static class DiaryPortions
         }
 
         entry["ingredients"] = DescribeIngredients(items);
+        var basis = new JsonObject();
+        var weight = Number(entry[GramsKey]) ?? 0;
         foreach (var key in NutrientKeys)
         {
             var values = items.OfType<JsonObject>().Select(value => Number(value[key])).OfType<double>().ToArray();
-            entry[key] = key == FiberKey && values.Length == 0 ? null : RoundPortion(values.Sum());
+            var total = values.Sum();
+            var unknown = values.Length == 0 || key != FiberKey && values.Length != items.Count;
+            entry[key] = unknown ? null : RoundPortion(total);
+            basis[key] = unknown || weight <= 0 ? null : total * 100 / weight;
         }
 
         if (!mixed && unit != "pc")
         {
-            entry[FoodBasisKey] = BasisFromTotals(entry, Number(entry[GramsKey]) ?? 0);
+            entry[FoodBasisKey] = basis;
         }
         else
         {
@@ -442,7 +505,7 @@ internal static class DiaryPortions
             : entry[FoodBasisKey] as JsonObject ?? BasisFromTotals(original, originalAmount);
         entry["unit"] = unit ?? "g";
         entry[GramsKey] = amount;
-        PutTotals(entry, basis, amount / 100);
+        PutTotals(entry, basis, amount, perHundred: true);
         if (entry["unit"]?.ToString() == "pc")
         {
             entry.Remove(FoodBasisKey);
@@ -524,9 +587,10 @@ internal static class DiaryPortions
     /// </summary>
     /// <param name="item">The ingredient snapshot to update.</param>
     /// <param name="factor">The ratio of new to old quantity.</param>
-    private static void ScaleIngredient(JsonObject item, double factor)
+    /// <param name="requested">Exact single-item quantity before scaling nested ingredients.</param>
+    private static void ScaleIngredient(JsonObject item, double factor, double? requested = null)
     {
-        var amount = (Number(item[GramsKey]) ?? 0) * factor;
+        var amount = requested ?? (Number(item[GramsKey]) ?? 0) * factor;
         item[GramsKey] = amount;
         if (item[ServingBasisKey] is JsonObject serving)
         {
@@ -543,7 +607,7 @@ internal static class DiaryPortions
         }
         else if (item[FoodBasisKey] is JsonObject basis)
         {
-            PutTotals(item, basis, amount / 100, round: false);
+            PutTotals(item, basis, amount, round: false, perHundred: true);
         }
         else
         {
@@ -590,11 +654,12 @@ internal static class DiaryPortions
     /// <param name="basis">The source values.</param>
     /// <param name="factor">The scale factor.</param>
     /// <param name="round">Whether to round stored totals.</param>
-    private static void PutTotals(JsonObject destination, JsonObject basis, double factor, bool round = true)
+    /// <param name="perHundred">Divides after multiplication for Web measured portions.</param>
+    private static void PutTotals(JsonObject destination, JsonObject basis, double factor, bool round = true,
+        bool perHundred = false)
     {
-        var nutrients = new Nutrients(Number(basis["kcal"]) ?? 0, Number(basis["protein"]) ?? 0,
-            Number(basis["carbs"]) ?? 0,
-            Number(basis["fat"]) ?? 0, Number(basis[FiberKey])).Scale(factor);
+        var nutrients = new Nutrients(Number(basis["kcal"]), Number(basis["protein"]), Number(basis["carbs"]),
+            Number(basis["fat"]), Number(basis[FiberKey])).Scale(factor);
         double?[] values = [nutrients.Kcal, nutrients.Protein, nutrients.Carbs, nutrients.Fat, nutrients.Fiber];
         for (var index = 0; index < NutrientKeys.Length; index++)
         {
@@ -603,6 +668,11 @@ internal static class DiaryPortions
             {
                 destination[key] = null;
                 continue;
+            }
+
+            if (perHundred)
+            {
+                scaled /= 100;
             }
 
             if (!NutrientValue.IsNonNegative(scaled) || scaled > 1e100)
@@ -614,19 +684,27 @@ internal static class DiaryPortions
         }
     }
 
+    /// <summary>Rounds displayed nutrients like the Web diary's single-decimal formatter.</summary>
+    /// <param name="value">A stored nutrient amount or unknown.</param>
+    /// <returns>The rounded display amount, preserving missing fibre.</returns>
+    public static double? DisplayAmount(double? value)
+    {
+        return value is double number ? RoundPortion(number, 10) : null;
+    }
+
     /// <summary>
-    /// Rounds a portion total to three decimal places.
+    /// Rounds a portion using the exact fractional part of the scaled binary value.
     /// </summary>
     /// <param name="value">The unrounded total.</param>
-    /// <returns>The stored portion total.</returns>
-    private static double RoundPortion(double value)
+    /// <param name="precision">The decimal scale for storage or display.</param>
+    /// <returns>The rounded portion total.</returns>
+    private static double RoundPortion(double value, int precision = 1000)
     {
         if (value >= 1e13)
         {
             return value;
         }
 
-        const int precision = 1000;
         var floor = Math.Floor(value * precision);
         var fractional = Math.FusedMultiplyAdd(value, precision, -floor);
         return (fractional >= .5 ? floor + 1 : floor) / precision;

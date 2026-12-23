@@ -48,7 +48,6 @@ public static class MauiProgram
                 services.GetRequiredService<HttpClient>()));
             builder.Services.AddSingleton<NutritionOfflineStorage>();
             builder.Services.AddSingleton<SupabaseNutritionStore>();
-            builder.Services.AddTransient<NutritionPage>();
             builder.Services.AddSingleton<ITrainingImageCache>(services => new SupabaseTrainingImageCache(
                 services.GetRequiredService<SupabaseConfiguration>(),
                 services.GetRequiredService<SupabaseSessionService>(),
@@ -72,14 +71,12 @@ public static class MauiProgram
         builder.Services.AddSingleton<Service.SyncService>();
         builder.Services.AddSingleton<Service.TrainingSyncService>();
         builder.Services.AddSingleton<Service.OpenFoodFactsService>();
-        builder.Services.AddSingleton<MainPage>();
-        builder.Services.AddSingleton<OfflineTrainingPage>();
-        builder.Services.AddSingleton<PcSyncPage>();
-        builder.Services.AddTransient<SettingsMenuPage>();
-        builder.Services.AddSingleton<GitHubUpdateSource>();
-        builder.Services.AddSingleton<UpdateService>();
-        builder.Services.AddSingleton<ViewModels.UpdateViewModel>();
-        builder.Services.AddTransient<UpdatesPage>();
+        builder.Services.AddTransient<MainPage>();
+        builder.Services.AddTransient<ViewModels.ServingCreationViewModel>();
+        builder.Services.AddTransient<ServingCreationPage>();
+        builder.Services.AddTransient<OfflineTrainingPage>();
+        builder.Services.AddTransient<PcSyncPage>();
+        App.RegisterUpdates(builder.Services);
         builder.Services.AddSingleton<HomePage>();
         return builder.Build();
     }

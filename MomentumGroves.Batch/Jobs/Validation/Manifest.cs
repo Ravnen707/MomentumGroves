@@ -121,30 +121,70 @@ internal sealed record Manifest(string Id, string Hash, string Schema, Dictionar
     }
 
     /// <summary>
+    /// Checks the registered input and format without restoring or scanning the saved data.
+    /// Full checksum and row verification belong to the separate integrity action.
+    /// </summary>
+    internal static void ProbeInput(string path, string record)
+    {
+        CheckPaths(path, record);
+        using var input = File.OpenRead(path);
+        var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(record)) ?? throw new InvalidDataException();
+        Span<byte> header = stackalloc byte[100];
+        input.ReadExactly(header);
+        if (Identity(input.SafeFileHandle) != manifest.Id || !header[..16].SequenceEqual("SQLite format 3\0"u8) ||
+            manifest.Schema != Expected() || manifest.Hash is not { Length: 64 } ||
+            manifest.Counts == null || manifest.Counts.Count != SupabaseBackupRepository.Tables.Count ||
+            SupabaseBackupRepository.Tables.Any(table => !manifest.Counts.TryGetValue(table, out long count) || count < 0))
+        {
+            throw new InvalidDataException();
+        }
+    }
+
+    /// <summary>
     /// Verifies the independently recorded source counts, expected schema and SQLite invariants.
     /// </summary>
-    internal static Manifest Verify(string path, string record)
+    internal static Manifest Verify(string path, string record, Action<string>? checking = null)
+    {
+        CheckPaths(path, record);
+        using var input = File.OpenRead(path);
+        var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(record)) ?? throw new InvalidDataException();
+        manifest.Check(input);
+        using var db = Snapshot.Open(path, SqliteOpenMode.ReadOnly);
+        manifest.VerifyDatabase(db, checking);
+        return manifest;
+    }
+
+    /// <summary>
+    /// Rejects reparse points and unexpected SQLite sidecars before opening either file.
+    /// </summary>
+    private static void CheckPaths(string path, string record)
     {
         if ((File.GetAttributes(path) | File.GetAttributes(record)).HasFlag(FileAttributes.ReparsePoint) ||
             File.Exists(path + "-wal") || File.Exists(path + "-journal") || File.Exists(path + "-shm"))
         {
             throw new InvalidDataException();
         }
-        using var input = File.OpenRead(path);
-        var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(record)) ?? throw new InvalidDataException();
-        manifest.Check(input);
-        using var db = Snapshot.Open(path, SqliteOpenMode.ReadOnly);
-        if (manifest.Schema != Expected() || Fingerprint(db) != manifest.Schema ||
-            manifest.Counts.Count != SupabaseBackupRepository.Tables.Count)
+    }
+
+    /// <summary>
+    /// Checks either the original or the independently restored database against publication metadata.
+    /// </summary>
+    internal void VerifyDatabase(SqliteConnection db, Action<string>? checking = null)
+    {
+        checking?.Invoke("Check schema compatibility and table definitions.");
+        if (Schema != Expected() || Fingerprint(db) != Schema ||
+            Counts.Count != SupabaseBackupRepository.Tables.Count)
         {
             throw new InvalidDataException();
         }
         using var command = db.CreateCommand();
+        checking?.Invoke("Check SQLite integrity and constraints.");
         command.CommandText = "PRAGMA integrity_check";
         if (!Equals(command.ExecuteScalar(), "ok"))
         {
             throw new InvalidDataException();
         }
+        checking?.Invoke("Check foreign key relationships.");
         command.CommandText = "PRAGMA foreign_key_check";
         if (command.ExecuteScalar() != null)
         {
@@ -152,12 +192,12 @@ internal sealed record Manifest(string Id, string Hash, string Schema, Dictionar
         }
         foreach (string table in SupabaseBackupRepository.Tables)
         {
+            checking?.Invoke($"Check published count for {table}.");
             command.CommandText = $"SELECT COUNT(*) FROM [{table}]";
-            if (!manifest.Counts.TryGetValue(table, out long count) || !Equals(command.ExecuteScalar(), count))
+            if (!Counts.TryGetValue(table, out long count) || !Equals(command.ExecuteScalar(), count))
             {
                 throw new InvalidDataException();
             }
         }
-        return manifest;
     }
 }

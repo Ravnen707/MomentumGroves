@@ -92,6 +92,7 @@ public class RecipeTests : IsolatedPageTest
         {
             await check.CloseAsync();
         }
+
         await ExpectOriginalAsync(Page);
     }
 
@@ -170,16 +171,18 @@ public class RecipeTests : IsolatedPageTest
     private async Task<string> VerifyCreationAsync(ILocator row, DateTimeOffset before, DateTimeOffset after)
     {
         var time = row.Locator("time");
-        var timestamp = await time.GetAttributeAsync("datetime") ?? throw new AssertionException("Missing recipe timestamp.");
+        var timestamp = await time.GetAttributeAsync("datetime") ??
+                        throw new AssertionException("Missing recipe timestamp.");
         var instant = DateTimeOffset.Parse(timestamp, System.Globalization.CultureInfo.InvariantCulture);
         Assert.That(instant, Is.InRange(before.AddMinutes(-1), after.AddMinutes(1)));
         var local = TimeZoneInfo.ConvertTime(instant, TimeZoneInfo.FindSystemTimeZoneById("Europe/Copenhagen"));
         // Use the browser's Danish punctuation, with the wall clock already converted by .NET.
         var display = await time.EvaluateAsync<string>("""
-            (_, date) => new Intl.DateTimeFormat('da-DK', {
-                dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC'
-            }).format(new Date(date))
-            """, local.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture));
+                                                       (_, date) => new Intl.DateTimeFormat('da-DK', {
+                                                           dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC'
+                                                       }).format(new Date(date))
+                                                       """,
+            local.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture));
         await Expect(time).ToHaveTextAsync(display);
         await Expect(row).ToContainTextAsync($"Created {display} Copenhagen time");
         return timestamp;

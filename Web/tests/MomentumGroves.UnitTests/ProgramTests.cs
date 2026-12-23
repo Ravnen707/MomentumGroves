@@ -101,7 +101,8 @@ public sealed class ProgramTests : DatabaseServiceTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("text/javascript"));
-        Assert.That(response.Headers.CacheControl?.Extensions.Select(extension => extension.Name), Does.Contain("immutable"));
+        Assert.That(response.Headers.CacheControl?.Extensions.Select(extension => extension.Name),
+            Does.Contain("immutable"));
         Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo(Module));
     }
 
@@ -115,7 +116,8 @@ public sealed class ProgramTests : DatabaseServiceTests
             "Host=127.0.0.1;Port=1;Database=unused_test;Username=unused_test;Timeout=1");
 
         Assert.That(() => application.CreateClient(),
-            Throws.TypeOf<InvalidOperationException>().With.Message.EqualTo("The Testing environment requires local SQLite storage."));
+            Throws.TypeOf<InvalidOperationException>().With.Message
+                .EqualTo("The Testing environment requires local SQLite storage."));
         Assert.That(Directory.EnumerateFiles(DataPath("")), Is.Empty);
     }
 
@@ -141,7 +143,8 @@ public sealed class ProgramTests : DatabaseServiceTests
     /// </summary>
     /// <param name="contentRoot">The temporary directory that contains all startup test data.</param>
     /// <param name="connectionString">A test-only connection string used to check the startup guard.</param>
-    private sealed class StartupFactory(string contentRoot, string? connectionString = null) : WebApplicationFactory<HomeController>
+    private sealed class StartupFactory(string contentRoot, string? connectionString = null)
+        : WebApplicationFactory<HomeController>
     {
         /// <summary>
         /// Sets the environment before the entry point builds the host to suppress browser launch.
@@ -163,7 +166,8 @@ public sealed class ProgramTests : DatabaseServiceTests
             builder.UseContentRoot(contentRoot);
             builder.UseWebRoot(Path.Combine(contentRoot, "wwwroot"));
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["ConnectionStrings:Supabase"] = connectionString, ["MobileSync:Port"] = null }));
+                new Dictionary<string, string?>
+                    { ["ConnectionStrings:Supabase"] = connectionString, ["MobileSync:Port"] = null }));
         }
     }
 }

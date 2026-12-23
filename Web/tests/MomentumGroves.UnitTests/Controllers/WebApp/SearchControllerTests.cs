@@ -66,6 +66,7 @@ public sealed class SearchControllerTests : DatabaseServiceTests
             CreateFrida();
             Sql("frida.db", "INSERT INTO Foods (Id, NameDanish, NameEnglish) VALUES (1, 'Æble', 'Apple')");
         }
+
         var controller = new FoodsController(new FoodService(Environment, NullLogger<FoodService>.Instance));
 
         var result = await controller.Search("  Apple  ", CancellationToken.None);
@@ -90,8 +91,8 @@ public sealed class SearchControllerTests : DatabaseServiceTests
     public async Task DrinksSearch_ValidQuery_ReportsProviderOutcome(HttpStatusCode status)
     {
         using var http = new TestHttp(_ => TestHttp.Response("""
-            {"products":[{"product_name":"Water","nutriments":{"energy-kcal_100ml":0}}]}
-            """, status));
+                                                             {"products":[{"product_name":"Water","nutriments":{"energy-kcal_100ml":0}}]}
+                                                             """, status));
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var controller = new DrinksController(new DrinkService(http, cache, NullLogger<DrinkService>.Instance));
 

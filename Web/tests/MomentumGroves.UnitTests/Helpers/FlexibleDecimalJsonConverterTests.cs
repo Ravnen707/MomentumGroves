@@ -6,7 +6,8 @@ namespace MomentumGroves.Tests.Helpers;
 [TestFixture]
 public sealed class FlexibleDecimalJsonConverterTests
 {
-    private static readonly JsonSerializerOptions Options = new() { Converters = { new FlexibleDecimalJsonConverter() } };
+    private static readonly JsonSerializerOptions Options = new()
+        { Converters = { new FlexibleDecimalJsonConverter() } };
 
     /// <summary>
     /// Verifies that JSON numbers and supported numeric strings deserialize to the expected value.
@@ -43,7 +44,8 @@ public sealed class FlexibleDecimalJsonConverterTests
     [TestCase("{}", "Expected a valid numeric value.")]
     public void Read_RejectsUnsupportedValues(string json, string message)
     {
-        Assert.That(() => JsonSerializer.Deserialize<double>(json, Options), Throws.TypeOf<JsonException>().With.Message.Contains(message));
+        Assert.That(() => JsonSerializer.Deserialize<double>(json, Options),
+            Throws.TypeOf<JsonException>().With.Message.Contains(message));
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 using MomentumGroves.Mobile.Views.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
 using MomentumGroves.Mobile.Views;
+
 namespace MomentumGroves.Mobile;
 
 /// <summary>
@@ -8,69 +9,65 @@ namespace MomentumGroves.Mobile;
 /// </summary>
 public partial class App : Application
 {
-    private readonly HomePage _homePage;
+    public const string LightPreference = "Appearance.Light";
     private readonly IServiceProvider _services;
+    private string _dayAccent = NutritionLayout.Normal;
 
     /// <summary>
     /// Initializes the application.
     /// </summary>
-    /// <param name="homePage">The app home page.</param>
     /// <param name="services">Services for cloud synchronization and mandatory updates.</param>
-    public App(HomePage homePage, IServiceProvider services)
+    public App(IServiceProvider services)
     {
         InitializeComponent();
-        _homePage = homePage;
         _services = services;
+        SelectTheme(Preferences.Default.Get(LightPreference, false));
+    }
+
+    /// <summary>Applies an explicit app theme independently of Android's system preference.</summary>
+    /// <param name="light">Whether the user selected light mode.</param>
+    public void SelectTheme(bool light)
+    {
+        NutritionLayout.ApplyTheme(Resources, light, _dayAccent);
+        UserAppTheme = light ? AppTheme.Light : AppTheme.Dark;
+    }
+
+    /// <summary>Updates the session's visual resources for the confirmed diary selection.</summary>
+    /// <param name="sick">Whether the selected day is sick.</param>
+    /// <param name="cheat">Whether the selected day is a cheat day.</param>
+    public void SelectDay(bool sick, bool cheat)
+    {
+        var accent = NutritionLayout.DayAccent(sick, cheat);
+        if (_dayAccent == accent)
+        {
+            return;
+        }
+
+        _dayAccent = accent;
+        NutritionLayout.ApplyDay(Resources, UserAppTheme == AppTheme.Light, accent);
     }
 
     /// <summary>
-    /// Restricts navigation to required updates and schedules cloud replay and GitHub checks on launch and resume.
+    /// Creates navigation for the build configuration and schedules cloud replay on launch and resume.
     /// </summary>
     /// <param name="activationState">The platform activation state.</param>
     /// <returns>The application window.</returns>
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        var updates = _services.GetRequiredService<ViewModels.UpdateViewModel>();
-        var navigation = NutritionLayout.Navigation(_homePage);
-        var window = new Window(navigation);
-        Action enforceUpdate = () =>
-        {
-            if (updates.Required && window.Page == navigation)
-            {
-                window.Page = NutritionLayout.Navigation(_services.GetRequiredService<UpdatesPage>());
-            }
-            else if (!updates.Required && window.Page != navigation)
-            {
-                window.Page = navigation;
-            }
-        };
-        enforceUpdate();
-        updates.Changed += enforceUpdate;
-        window.Destroying += (_, _) => updates.Changed -= enforceUpdate;
-        window.Created += (_, _) => StartNutritionSync();
-        window.Resumed += (_, _) => StartNutritionSync();
-        window.Resumed += (_, _) =>
-        {
-            updates.Resume();
-            _ = updates.CheckAutomaticallyAsync();
-        };
-        window.Activated += async (_, _) =>
-        {
-            if (!_updatesStarted)
-            {
-                _updatesStarted = true;
-                var notice = updates.Start();
-                _ = updates.CheckAutomaticallyAsync();
-                if (notice != null)
-                {
-                    await _homePage.DisplayAlert("Application Updates", notice, "OK");
-                }
-            }
-        };
-        return window;
+        var homePage = _services.GetRequiredService<HomePage>();
+        return CreateNavigationWindow(homePage);
     }
 
-    private bool _updatesStarted;
+    /// <summary>Registers nutrition replay independently of the production update lifecycle.</summary>
+    /// <param name="navigation">The shell retaining the application's section stacks.</param>
+    /// <returns>The window with launch and foreground synchronization enabled.</returns>
+    private Window CreateSyncWindow(HomePage navigation)
+    {
+        var window = new Window(navigation);
+        window.Created += (_, _) => StartNutritionSync();
+        window.Resumed += (_, _) => StartNutritionSync();
+        return window;
+    }
 
     /// <summary>
     /// Defers cloud queue replay until after the window becomes active.

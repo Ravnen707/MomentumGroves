@@ -40,10 +40,12 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
             {
                 return _download();
             }
+
             if (request.Method == HttpMethod.Post)
             {
                 return TestHttp.Response("[{\"id\":32312844},{}]");
             }
+
             return request.RequestUri.AbsolutePath.EndsWith(ArticleId.ToString())
                 ? TestHttp.Response(JsonSerializer.Serialize(_article))
                 : TestHttp.Response("", HttpStatusCode.NotFound);
@@ -93,11 +95,11 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
         string? downloadUrl = DownloadUrl)
     {
         return new
-    {
-        title,
-        files = new[]
-            { new { name = fileName ?? "FCDB_" + version.Replace('.', '_') + ".xlsx", download_url = downloadUrl } }
-    };
+        {
+            title,
+            files = new[]
+                { new { name = fileName ?? "FCDB_" + version.Replace('.', '_') + ".xlsx", download_url = downloadUrl } }
+        };
     }
 
     /// <summary>
@@ -454,8 +456,10 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
         Assert.That(result.Success, Is.False);
         Assert.That(await service.GetInstalledAsync(default), Is.EqualTo(installed));
         Assert.That(_logger.Entries.Any(entry => entry.Level == LogLevel.Warning &&
-            entry.Message.Contains("Could not remove a temporary Frida file", StringComparison.Ordinal) &&
-            entry.Exception is IOException or UnauthorizedAccessException), Is.True);
+                                                 entry.Message.Contains("Could not remove a temporary Frida file",
+                                                     StringComparison.Ordinal) &&
+                                                 entry.Exception is IOException or UnauthorizedAccessException),
+            Is.True);
     }
 
     /// <summary>
@@ -504,6 +508,7 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
             {
                 response.Content.Headers.ContentLength = 100_000_001;
             }
+
             return response;
         };
         var result = await Create().InstallAsync(InstallRequest, default);
@@ -655,6 +660,7 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
         {
             throw new NotSupportedException();
         }
+
         /// <summary>
         /// Rejects length changes on the read-only test stream.
         /// </summary>
@@ -663,6 +669,7 @@ public class FridaUpdateServiceTests : DatabaseServiceTests
         {
             throw new NotSupportedException();
         }
+
         /// <summary>
         /// Rejects writes to the read-only test stream.
         /// </summary>

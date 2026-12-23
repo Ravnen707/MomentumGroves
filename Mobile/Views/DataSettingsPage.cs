@@ -12,12 +12,12 @@ public sealed class DataSettingsPage : ContentPage
     private readonly DataProvider _provider;
     private readonly Action _startNutritionSync;
     private bool _signedOut;
-    private readonly Label _account = new() { TextColor = Colors.White };
-    private readonly Label _status = new() { TextColor = Color.FromArgb("#ecd08c") };
+    private readonly Label _account = new();
+    private readonly Label _status = new();
     private readonly VerticalStackLayout _actions = new() { Spacing = 12 };
 
     /// <summary>
-    /// Builds the existing provider configuration and authorized account sign-in screen.
+    /// Builds theme selection, provider configuration and authorized account sign-in.
     /// </summary>
     /// <param name="provider">The active data provider.</param>
     /// <param name="preferences">The app connection preferences.</param>
@@ -30,7 +30,19 @@ public sealed class DataSettingsPage : ContentPage
         _session = session;
         _startNutritionSync = startNutritionSync;
         Title = "Settings";
-        BackgroundColor = Color.FromArgb("#101417");
+        _status.SetDynamicResource(Label.TextColorProperty, Nutrition.NutritionLayout.Warning);
+        var theme = new ToolbarItem { Order = ToolbarItemOrder.Secondary, Text = "Theme" };
+        theme.Clicked += async (_, _) =>
+        {
+            var choice = await DisplayActionSheet("Theme", "Cancel", null, "Dark", "Light");
+            if ((choice is "Dark" or "Light") && Application.Current is App app)
+            {
+                var light = choice == "Light";
+                preferences.Set(App.LightPreference, light);
+                app.SelectTheme(light);
+            }
+        };
+        ToolbarItems.Add(theme);
         var url = Input("Supabase project URL", preferences.Get(ProjectUrlKey, ""));
         var key = Input("Supabase publishable key", preferences.Get(PublishableKey, ""));
         var email = Input("Email");
@@ -38,12 +50,11 @@ public sealed class DataSettingsPage : ContentPage
         var password = Input("Password");
         password.IsPassword = true;
 
-        _actions.Children.Add(new Label { Text = $"Active data provider: {provider.Name}", TextColor = Colors.White });
+        _actions.Children.Add(new Label { Text = $"Active data provider: {provider.Name}" });
         _actions.Children.Add(new Label
         {
             Text =
-                "The full training editor requires the PC. Cloud training refreshes exercise images from Supabase. Manual PC sync is available in standalone mode.",
-            TextColor = Colors.White
+                "The full training editor requires the PC. Cloud training refreshes exercise images from Supabase. Manual PC sync is available in standalone mode."
         });
         _actions.Children.Add(url);
         _actions.Children.Add(key);
@@ -53,7 +64,9 @@ public sealed class DataSettingsPage : ContentPage
             if (provider.IsCloud && !string.Equals(config.Url, preferences.Get(ProjectUrlKey, ""),
                                      StringComparison.Ordinal)
                                  && !_signedOut)
+            {
                 throw new DataStoreException("Sign out before switching Supabase projects.");
+            }
 
             preferences.Set(ProjectUrlKey, config.Url);
             preferences.Set(PublishableKey, config.Key);
@@ -65,7 +78,10 @@ public sealed class DataSettingsPage : ContentPage
         {
             preferences.Set(CloudEnabledKey, false);
             if (provider.IsCloud)
+            {
                 await SignOutAsync();
+            }
+
             _status.Text = "Force stop the app in Android App info, then reopen it to return to standalone storage.";
         });
 
@@ -83,7 +99,7 @@ public sealed class DataSettingsPage : ContentPage
                     _provider.AccountRevision++;
                     _startNutritionSync();
                     await UpdateAccountAsync();
-                    _status.Text = "Signed in. Open Food, Training or Nutrition to refresh shared data.";
+                    _status.Text = "Signed in. Open Foods, Training or Nutrition to refresh shared data.";
                 }
                 finally
                 {
@@ -127,15 +143,21 @@ public sealed class DataSettingsPage : ContentPage
         }
     }
 
+    /// <summary>Adds an account action with shared validation feedback.</summary>
+    /// <param name="text">The button label.</param>
+    /// <param name="action">The settings operation.</param>
     private void AddAction(string text, Func<Task> action)
     {
-        var button = new Button { Text = text };
-        button.Clicked += async (_, _) => await RunAsync(action);
+        var button = Nutrition.NutritionControls.Action(text, () => RunAsync(action));
         _actions.Children.Add(button);
     }
 
+    /// <summary>Keeps the active account stable until the settings operation has finished.</summary>
+    /// <param name="action">The account or configuration operation.</param>
+    /// <returns>The guarded operation and status update.</returns>
     private async Task RunAsync(Func<Task> action)
     {
+        NavigationPage.SetHasBackButton(this, false);
         _actions.IsEnabled = false;
         try
         {
@@ -152,9 +174,16 @@ public sealed class DataSettingsPage : ContentPage
         finally
         {
             _actions.IsEnabled = true;
+            NavigationPage.SetHasBackButton(this, true);
         }
     }
 
-    private static Entry Input(string label, string value = "") =>
-        new() { Placeholder = label, Text = value, TextColor = Colors.White };
+    /// <summary>Creates a themed connection or account field.</summary>
+    /// <param name="label">The field hint.</param>
+    /// <param name="value">The existing setting.</param>
+    /// <returns>The editable field.</returns>
+    private static Entry Input(string label, string value = "")
+    {
+        return new Entry { Placeholder = label, Text = value };
+    }
 }

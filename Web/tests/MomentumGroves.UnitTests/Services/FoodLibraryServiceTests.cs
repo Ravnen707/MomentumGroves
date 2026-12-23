@@ -12,6 +12,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
 {
     private FoodLibraryService _service = null!;
     private TestLogger<FoodLibraryService> _logger = null!;
+
     /// <summary>
     /// Builds a valid library food for save tests.
     /// </summary>
@@ -22,6 +23,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
     {
         return new(name, unit, 100, 2, 20, 3, 4);
     }
+
     /// <summary>
     /// Builds a recipe that contains one food.
     /// </summary>
@@ -202,7 +204,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
     {
         Sql("food_and_recipes.db",
             "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<251) INSERT INTO CustomFoods(Name," +
-                "Unit,Kcal,Protein,Carbs,Fat) SELECT printf('Food%03d',x),'g',0,0,0,0 FROM n");
+            "Unit,Kcal,Protein,Carbs,Fat) SELECT printf('Food%03d',x),'g',0,0,0,0 FROM n");
         Assert.That(_service.Foods(), Has.Count.EqualTo(250));
     }
 
@@ -226,6 +228,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
         {
             _service.SaveFood(null, Food(name));
         }
+
         var result = JsonSerializer.SerializeToElement(_service.PagedFoods(null, page, size));
         Assert.That(result.GetProperty("items").GetArrayLength(), Is.EqualTo(count));
         Assert.That(result.GetProperty("total").GetInt32(), Is.EqualTo(3));
@@ -261,9 +264,10 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
         {
             Sql("food_and_recipes.db",
                 "CREATE TABLE MobileFoodImports (MobileId TEXT, FoodId INTEGER); INSERT INTO MobileFoodImports " +
-                    "VALUES ('id',$id)",
+                "VALUES ('id',$id)",
                 ("$id", id));
         }
+
         _service.DeleteFood(id);
         _service.DeleteFood(id); // Idempotent missing delete.
         Assert.That(_service.Foods(), Is.Empty);
@@ -272,7 +276,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
             // An orphan tracking row would make this insert fail.
             Sql("food_and_recipes.db",
                 "CREATE UNIQUE INDEX OneMapping ON MobileFoodImports(MobileId); INSERT INTO MobileFoodImports VALUES " +
-                    "('id',999)");
+                "('id',999)");
         }
     }
 
@@ -380,10 +384,12 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
         {
             yield return new TestCaseData(valid with { Name = name! });
         }
+
         foreach (var weight in new[] { 0d, -1, double.NaN, double.PositiveInfinity })
         {
             yield return new TestCaseData(valid with { FinishedWeight = weight });
         }
+
         yield return new TestCaseData(valid with { Ingredients = null! });
         yield return new TestCaseData(valid with { Ingredients = new() });
         yield return new TestCaseData(valid with { Ingredients = new() { null! } });
@@ -391,6 +397,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
         {
             yield return new TestCaseData(valid with { Ingredients = new() { new(1, amount) } });
         }
+
         yield return new TestCaseData(valid with { Ingredients = new() { new(0, 10) } });
         yield return new TestCaseData(valid with { Ingredients = new() { new(1, 10), new(1, 20) } });
     }

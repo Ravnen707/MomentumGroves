@@ -30,6 +30,7 @@ public abstract class DatabaseServiceTests
 {
     private string _workspaceRoot = null!;
     protected TestEnvironment Environment { get; private set; } = null!;
+
     /// <summary>
     /// Resolves the requested data file inside the temporary workspace.
     /// </summary>
@@ -42,6 +43,7 @@ public abstract class DatabaseServiceTests
         {
             throw new InvalidOperationException("Test data paths must stay inside the temporary workspace.");
         }
+
         return path;
     }
 
@@ -71,6 +73,7 @@ public abstract class DatabaseServiceTests
         {
             throw new InvalidOperationException("Refusing to delete a path outside the temporary test workspace.");
         }
+
         if (Directory.Exists(_workspaceRoot))
         {
             Directory.Delete(_workspaceRoot, true);
@@ -94,6 +97,7 @@ public abstract class DatabaseServiceTests
         {
             command.Parameters.AddWithValue(name, value ?? DBNull.Value);
         }
+
         command.ExecuteNonQuery();
     }
 
@@ -105,7 +109,7 @@ public abstract class DatabaseServiceTests
     {
         Sql("frida.db",
             "CREATE TABLE Foods (Id INTEGER PRIMARY KEY, NameDanish TEXT, NameEnglish TEXT, Kcal REAL, Protein REAL, " +
-                "Carbs REAL, Fat REAL)");
+            "Carbs REAL, Fat REAL)");
         if (version is not null)
         {
             Sql("frida.db", "CREATE TABLE FridaMetadata (Version TEXT); INSERT INTO FridaMetadata VALUES ($version)",
@@ -138,6 +142,7 @@ public sealed class TestEnvironment : IWebHostEnvironment
 internal sealed class TestLogger<T> : ILogger<T>
 {
     public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = new();
+
     /// <summary>
     /// Accepts a logging scope without retaining scope state.
     /// </summary>
@@ -148,6 +153,7 @@ internal sealed class TestLogger<T> : ILogger<T>
     {
         return null;
     }
+
     /// <summary>
     /// Enables capture of every log level in the fixture.
     /// </summary>
@@ -227,7 +233,8 @@ internal sealed class TestHttp : HttpMessageHandler, IHttpClientFactory
     /// <param name="request">The outgoing request to record.</param>
     /// <param name="cancellationToken">The token used to cancel the test operation.</param>
     /// <returns>The response supplied by the test callback.</returns>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Requests.Add(new CapturedRequest(request.Method, request.RequestUri!,

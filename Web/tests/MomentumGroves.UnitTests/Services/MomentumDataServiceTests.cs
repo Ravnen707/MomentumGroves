@@ -63,8 +63,8 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     {
         const string exerciseId = "exercise-1";
         var programmes = Json("""
-            {"groups":[{"id":"group-1","programmes":[{"id":"programme-1","exercises":[{"id":"exercise-1","kg":10}]}]}]}
-            """);
+                              {"groups":[{"id":"group-1","programmes":[{"id":"programme-1","exercises":[{"id":"exercise-1","kg":10}]}]}]}
+                              """);
         await _service.SaveTrainingAsync(new TrainingSave(programmes, new()), default);
 
         var edit = new TrainingWeightEdit(Guid.NewGuid(), exerciseId, 10, 12);
@@ -78,8 +78,11 @@ public class MomentumDataServiceTests : DatabaseServiceTests
 
         Assert.That(saved.Results, Is.EqualTo(new[] { new TrainingWeightResult(edit.ChangeId, "saved") }));
         Assert.That(replayed.Results, Is.EqualTo(saved.Results));
-        Assert.That(conflict.Results, Is.EqualTo(new[] { new TrainingWeightResult(conflictingEdit.ChangeId,
-            "conflict") }));
+        Assert.That(conflict.Results, Is.EqualTo(new[]
+        {
+            new TrainingWeightResult(conflictingEdit.ChangeId,
+                "conflict")
+        }));
         Assert.That(weight, Is.EqualTo(12m));
     }
 
@@ -92,8 +95,8 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     {
         const string strengthId = "legacy:full:strength:1";
         var legacy = Json("""
-            {"full":[{"id":"strength","exercises":[null,{"kg":"invalid"},{"id":"run","type":"cardio"}]},{}]}
-            """);
+                          {"full":[{"id":"strength","exercises":[null,{"kg":"invalid"},{"id":"run","type":"cardio"}]},{}]}
+                          """);
         await _service.SaveAsync("sunhed.training-programs.v2", legacy, default);
         var strength = new TrainingWeightEdit(Guid.NewGuid(), strengthId, 0, 12);
         var cardio = new TrainingWeightEdit(Guid.NewGuid(), "run", 0, 12);
@@ -153,7 +156,8 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     [TestCase(" ", 0, 0, false)]
     [TestCase("squat", -1, 0, false)]
     [TestCase("squat", 0, -1, false)]
-    public void IsValidTrainingEditBatch_ValidatesExerciseAndBothWeights(string exerciseId, int baseKg, int kg, bool expected)
+    public void IsValidTrainingEditBatch_ValidatesExerciseAndBothWeights(string exerciseId, int baseKg, int kg,
+        bool expected)
     {
         var edit = new TrainingWeightEdit(Guid.NewGuid(), exerciseId, baseKg, kg);
 
@@ -218,8 +222,8 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     {
         const string exerciseId = "squat";
         var programmes = Json("""
-            {"groups":[{},{"programmes":[{"exercises":[{"id":"squat","kg":10}]}]}]}
-            """);
+                              {"groups":[{},{"programmes":[{"exercises":[{"id":"squat","kg":10}]}]}]}
+                              """);
         await _service.SaveTrainingAsync(new TrainingSave(programmes, new()), default);
         await _service.SyncTrainingAsync([new TrainingWeightEdit(Guid.NewGuid(), exerciseId, 10, 15)], default);
 
@@ -280,9 +284,11 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     [TestCase("sunhed.training-programs.v2")]
     public async Task SaveAsync_CloudTrainingKey_RequiresTrainingEndpoint(string key)
     {
-        using var database = new PersonalDatabase(DataPath(""), "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Timeout=1");
+        using var database = new PersonalDatabase(DataPath(""),
+            "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Timeout=1");
         // Simulate completed schema initialization so this validation test requires no PostgreSQL connection.
-        var schema = typeof(PersonalDatabase).GetField("_postgresSchema", BindingFlags.Instance | BindingFlags.NonPublic);
+        var schema =
+            typeof(PersonalDatabase).GetField("_postgresSchema", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(schema, Is.Not.Null);
         schema!.SetValue(database, new Lazy<bool>(() => true));
         var service = new MomentumDataService(database, _logger);
@@ -441,10 +447,10 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     private Task Execute(string operation, CancellationToken token)
     {
         return operation switch
-    {
-        "read" => _service.ReadAllAsync(token),
-        "save" => _service.SaveAsync("sunhed.profile.v1", Json("{}"), token),
-        _ => _service.ImportMissingAsync(new() { ["sunhed.profile.v1"] = Json("{}") }, token)
-    };
+        {
+            "read" => _service.ReadAllAsync(token),
+            "save" => _service.SaveAsync("sunhed.profile.v1", Json("{}"), token),
+            _ => _service.ImportMissingAsync(new() { ["sunhed.profile.v1"] = Json("{}") }, token)
+        };
     }
 }

@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Net.Security;
 using System.Security.Cryptography;
 using MomentumGroves.Infrastructure.Serialization;
+using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Local;
 using FoodSyncDto = MomentumGroves.Models.FoodSyncDto;
 
@@ -120,7 +121,7 @@ public sealed class SyncService
             var payload = batch.Select(food => new FoodSyncDto
             {
                 Id = food.Id, Name = food.Name, Unit = food.Unit, Kcal = food.Kcal,
-                Protein = food.Protein, Carbs = food.Carbs, Fat = food.Fat, Fiber = food.Fiber
+                Protein = food.Protein, Carbs = food.Carbs, Fat = food.Fat, Fiber = food.Fiber, Servings = food.Servings
             }).ToList();
             using var request = new HttpRequestMessage(HttpMethod.Post, address + "/api/mobile/foods/import")
             {
@@ -144,8 +145,13 @@ public sealed class SyncService
                     "The PC didn't confirm every food in this batch. The batch is still saved on this phone.");
             }
 
-            // The server commits the batch before acknowledging it. Retrying is safe.
-            await _storage.DeleteBatchAsync(result.AcknowledgedIds);
+            var servings = batch.SelectMany(food => food.Servings ?? []).Select(item => item.Id).ToHashSet();
+            if (!servings.SetEquals(result.AcknowledgedServingIds ?? []))
+            {
+                throw new DataStoreException("The PC did not confirm the servings. Update the PC and sync again.");
+            }
+
+            await _storage.AcknowledgeAsync(batch);
 
             imported += result.Imported;
             skipped += result.Skipped;
@@ -159,5 +165,6 @@ public sealed class SyncService
         public int Imported { get; set; }
         public int Skipped { get; set; }
         public List<Guid>? AcknowledgedIds { get; set; }
+        public List<Guid>? AcknowledgedServingIds { get; set; }
     }
 }

@@ -1,17 +1,30 @@
 # Local Ansible practice
 
-## Manual batch workflows
+## Batch workflows
 
 Use the [BatchManager guide](../../MomentumGroves.Batch/README.md) for graphical launch and isolated exercises.
 The manager starts batch.py in the configured WSL distribution from this directory.
-The launcher reserves the Windows category, sets ANSIBLE_CONFIG and ANSIBLE_ROLES_PATH
+The launcher reserves the Windows category for backup and restore processing, sets ANSIBLE_CONFIG and ANSIBLE_ROLES_PATH
 and converts the Windows .NET host path with wslpath. The existing inventory selects localhost.
 Playbooks/batch.yml loads the ordered lists from GroupVars/batch.yml. Each include_role
 iteration evaluates the process exit and JSON job result. Once blocked, the role records
 skips without starting dependent executables. The always section reports the outcome
 before the final assertion returns control to Windows.
 
-The Python adapter passes absolute Windows DLL and checkout paths, captures process streams and
+Validate uses the probe plans without acquiring a lease. Its temporary events and cancellation
+markers use WSL memory under /dev/shm. Batch Manager receives structured results through the
+controller pipe. Check integrity remains a separate action with its own journal.
+
+The desktop owns schedule claims, recovery limits and workflow graph traversal. Each predecessor
+ID is checked by the playbook against a successful controller and report in the current chain
+before any dependent stages run. Unrelated journals cannot satisfy these dependencies.
+
+The live health, integrity, audit and export actions use independent probes and separate execution histories.
+Their Run plans require a successful probe before processing. They use read-only connections or
+private export staging, so they do not reserve or recover the backup category. The role checks the
+transport status, job identity and assessment. The execution journal retains structured findings.
+
+For persistent runs the Python adapter passes absolute Windows DLL and checkout paths, captures process streams and
 writes sanitized events under ignored practice/. It does not choose job dependencies.
 Closing the adapter's input pipe to the Windows lease holder releases the reservation
 after active job handles close. Cancellation signals use the same execution ID.

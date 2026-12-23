@@ -1,5 +1,6 @@
 using System.Net;
 using MomentumGroves.Mobile.Configuration;
+using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Service;
 
 namespace MomentumGroves.Mobile.Views;
@@ -11,32 +12,39 @@ public sealed class PcSyncPage : ContentPage
 
     private readonly Entry _address = new()
     {
-        Placeholder = "https://pc.example.com:5443", Keyboard = Keyboard.Url, TextColor = Colors.White
+        Placeholder = "https://pc.example.com:5443", Keyboard = Keyboard.Url,
     };
 
-    private readonly Entry _key = new() { IsPassword = true, TextColor = Colors.White };
-    private readonly Entry _fingerprint = new() { TextColor = Colors.White, IsSpellCheckEnabled = false };
+    private readonly Entry _key = new() { IsPassword = true };
+    private readonly Entry _fingerprint = new() { IsSpellCheckEnabled = false };
 
     private readonly Button _sync = new()
     {
-        Text = "Sync now", BackgroundColor = Color.FromArgb("#a6da7e"), TextColor = Color.FromArgb("#101417")
+        Text = "Sync now"
     };
 
-    private readonly Label _status = new() { TextColor = Color.FromArgb("#9ba9ac") };
+    private readonly Label _status = Nutrition.NutritionControls.Text("", true);
     private CancellationTokenSource? _activeSync;
-    private int _appearance;
+    private bool _initialized;
     private readonly bool _canSync;
 
+    /// <summary>Displays the paired PC connection and available sync actions.</summary>
+    /// <param name="foodSync">The service for transferring saved foods.</param>
+    /// <param name="trainingSync">The service for synchronizing training data.</param>
+    /// <param name="provider">The active data provider.</param>
     public PcSyncPage(SyncService foodSync, TrainingSyncService trainingSync, DataProvider provider)
     {
+        Nutrition.NutritionLayout.StyleAction(_sync, primary: true);
         _foodSync = foodSync;
         _trainingSync = trainingSync;
         _canSync = !provider.IsCloud;
         Title = _canSync ? "Sync to PC" : "PC settings";
         if (!_canSync)
+        {
             _sync.Text = "Save PC settings";
+        }
+
         _key.IsVisible = _canSync;
-        BackgroundColor = Color.FromArgb("#101417");
         SemanticProperties.SetDescription(_address, "PC HTTPS address");
         SemanticProperties.SetDescription(_key, "Sync key");
         SemanticProperties.SetDescription(_fingerprint, "PC certificate SHA-256 fingerprint");
@@ -48,11 +56,11 @@ public sealed class PcSyncPage : ContentPage
                 Padding = 24, Spacing = 12,
                 Children =
                 {
-                    new Label { Text = "PC HTTPS address", TextColor = Colors.White }, _address,
-                    new Label { Text = "Sync key", TextColor = Colors.White, IsVisible = _canSync }, _key,
+                    new Label { Text = "PC HTTPS address" }, _address,
+                    new Label { Text = "Sync key", IsVisible = _canSync }, _key,
                     new Label
                     {
-                        Text = "Certificate fingerprint (for a private certificate)", TextColor = Colors.White
+                        Text = "Certificate fingerprint (for a private certificate)",
                     },
                     _fingerprint, _sync, _status
                 }
@@ -61,17 +69,17 @@ public sealed class PcSyncPage : ContentPage
     }
 
     /// <summary>
-    /// Loads the current PC settings unless a previous transfer is still finishing.
+    /// Loads saved settings once per visit so returning to this stack preserves edited fields.
     /// </summary>
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_activeSync is not null)
+        if (_initialized)
         {
             return;
         }
 
-        var appearance = ++_appearance;
+        _initialized = true;
         _address.Text = _foodSync.Address;
         _fingerprint.Text = _foodSync.CertificateFingerprint;
         _key.Text = "";
@@ -84,34 +92,23 @@ public sealed class PcSyncPage : ContentPage
         _key.IsEnabled = _sync.IsEnabled = false;
         try
         {
-            var secret = await _foodSync.GetSecretAsync();
-            if (appearance == _appearance)
-            {
-                _key.Text = secret;
-            }
+            _key.Text = await _foodSync.GetSecretAsync();
         }
         catch (Exception)
         {
-            if (appearance == _appearance)
-            {
-                _status.Text = "Couldn't read the saved sync key. Enter it again.";
-            }
+            _status.Text = "Couldn't read the saved sync key. Enter it again.";
         }
         finally
         {
-            if (appearance == _appearance)
-            {
-                _key.IsEnabled = _sync.IsEnabled = true;
-            }
+            _key.IsEnabled = _sync.IsEnabled = true;
         }
     }
 
     /// <summary>
-    /// Stops new transfers and invalidates outstanding settings reads when this page leaves the screen.
+    /// Cancels an active transfer when the page leaves the screen.
     /// </summary>
     protected override void OnDisappearing()
     {
-        _appearance++;
         _activeSync?.Cancel();
         base.OnDisappearing();
     }
@@ -167,20 +164,8 @@ public sealed class PcSyncPage : ContentPage
 
             token.ThrowIfCancellationRequested();
             var results = await Task.WhenAll(
-                SyncSectionAsync("Food", token, async () =>
-                {
-                    var result = await _foodSync.TransferAsync(token);
-                    return result.sent == 0
-                        ? "There were no pending foods."
-                        : $"Added {result.imported}. Already on PC: {result.skipped}.";
-                }),
-                SyncSectionAsync("Training", token, async () =>
-                {
-                    var conflicts = await _trainingSync.SyncAsync(token);
-                    return conflicts == 0
-                        ? "Up to date."
-                        : $"Synced. Review {conflicts} unresolved weights in Training.";
-                }));
+                SyncSectionAsync("Food", token, () => TransferFoodsAsync(token)),
+                SyncSectionAsync("Training", token, () => SyncTrainingAsync(token)));
             _status.Text = string.Join(Environment.NewLine, results);
         }
         catch (OperationCanceledException error)
@@ -198,6 +183,26 @@ public sealed class PcSyncPage : ContentPage
             _address.IsEnabled = _key.IsEnabled = _fingerprint.IsEnabled = _sync.IsEnabled = true;
             _activeSync = null;
         }
+    }
+
+    /// <summary>Transfers pending foods and reports the PC acknowledgement.</summary>
+    /// <param name="token">The active sync cancellation token.</param>
+    /// <returns>The food transfer summary.</returns>
+    private async Task<string> TransferFoodsAsync(CancellationToken token)
+    {
+        var result = await _foodSync.TransferAsync(token);
+        return result.sent == 0
+            ? "There were no pending foods."
+            : $"Added {result.imported}. Already on PC: {result.skipped}.";
+    }
+
+    /// <summary>Synchronizes training and reports unresolved weight conflicts.</summary>
+    /// <param name="token">The active sync cancellation token.</param>
+    /// <returns>The training sync summary.</returns>
+    private async Task<string> SyncTrainingAsync(CancellationToken token)
+    {
+        var conflicts = await _trainingSync.SyncAsync(token);
+        return conflicts == 0 ? "Up to date." : $"Synced. Review {conflicts} unresolved weights in Training.";
     }
 
     /// <summary>
@@ -252,6 +257,16 @@ public sealed class PcSyncPage : ContentPage
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
             result = "The PC doesn't have this sync endpoint. Check the web app version.";
+        }
+        catch (HttpRequestException exception) when (section == "Food" &&
+                                                     exception.StatusCode == HttpStatusCode.Conflict)
+        {
+            result =
+                "A serving needs a matching food. Review the food name and nutrition on the phone and PC before retrying.";
+        }
+        catch (DataStoreException exception) when (section == "Food")
+        {
+            result = exception.Message;
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {

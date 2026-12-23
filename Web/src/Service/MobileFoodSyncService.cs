@@ -97,6 +97,7 @@ public sealed class MobileFoodSyncService
             return false;
         }
 
+        var servingIds = new HashSet<Guid>();
         foreach (var food in foods)
         {
             if (food == null || food.Id == Guid.Empty || string.IsNullOrWhiteSpace(food.Name) ||
@@ -114,9 +115,45 @@ public sealed class MobileFoodSyncService
                 _logger.LogWarning("Mobile food batch rejected: nutrition values must be finite and non-negative");
                 return false;
             }
+
+            if (!ValidServings(food) || food.Servings?.Any(item => !servingIds.Add(item.Id)) == true)
+            {
+                return false;
+            }
         }
 
         return true;
+    }
+
+    /// <summary>Validates pending serving definitions against their enclosing food.</summary>
+    /// <param name="food">A validated mobile food.</param>
+    /// <returns>Whether all serving identities, weights and derived amounts are valid.</returns>
+    private static bool ValidServings(FoodSyncDto food)
+    {
+        if (food.Servings is not { Count: > 0 } servings)
+        {
+            return true;
+        }
+
+        if (food.Unit != "g" || servings.Any(item => item == null || item.Id == Guid.Empty))
+        {
+            return false;
+        }
+
+        try
+        {
+            foreach (var item in servings)
+            {
+                ServingRules.Validate(item.Name, item.Weight, true);
+                ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, item.Weight);
+            }
+
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

@@ -10,6 +10,7 @@ namespace MomentumGroves.Service;
 internal sealed class WebInstaller
 {
     private const string Suffix = ".web-update";
+    private const string RecoverySuffix = ".web-recovery";
     private const string Worker = "worker";
     private const string ReceiptName = "receipt";
     private const string LegacyReceiptName = "installed";
@@ -27,6 +28,7 @@ internal sealed class WebInstaller
     private string? _candidateHash;
     private string? _installedHash;
     private bool _ownsStage;
+    private readonly Dictionary<string, string> _staged = new(StringComparer.Ordinal);
     internal string Workspace => _root + Suffix;
     internal string Candidate => Path.Combine(Workspace, "candidate");
     private string Previous => Path.Combine(Workspace, "previous");
@@ -66,23 +68,19 @@ internal sealed class WebInstaller
     {
         CheckLocation(_root, profile);
         _installedHash = WebDistribution.Verify(_root, RunningVersion(), installed: true);
-        if (Directory.Exists(Workspace))
+        if (!CreateDirectoryW(Workspace, IntPtr.Zero))
         {
-            throw new IOException();
+            throw new IOException("Cannot reserve update workspace.", Marshal.GetHRForLastWin32Error());
         }
 
-        var temporary = Directory.CreateDirectory(Workspace + "-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            temporary.MoveTo(Workspace);
-        }
-        catch
-        {
-            temporary.Delete();
-            throw;
-        }
+        _staged.Clear();
         _ownsStage = true;
-        Directory.CreateDirectory(Candidate);
+        if (!CreateDirectoryW(Candidate, IntPtr.Zero))
+        {
+            _ownsStage = false;
+            throw new IOException("Cannot reserve candidate.", Marshal.GetHRForLastWin32Error());
+        }
+
         return new FileStream(Path.Combine(Workspace, "payload.zip"), FileMode.CreateNew, FileAccess.ReadWrite,
             FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
     }
@@ -98,8 +96,11 @@ internal sealed class WebInstaller
         WebDistribution.CheckParents(new DirectoryInfo(profile));
         var data = Path.TrimEndingDirectorySeparator(profile) + "\\";
         var app = root + "\\";
-        if (app.StartsWith(data, StringComparison.OrdinalIgnoreCase) || data.StartsWith(app, StringComparison.OrdinalIgnoreCase) ||
-            data.StartsWith(root + Suffix + "\\", StringComparison.OrdinalIgnoreCase) || root.StartsWith(@"\\", StringComparison.Ordinal))
+        if (app.StartsWith(data, StringComparison.OrdinalIgnoreCase) ||
+            data.StartsWith(app, StringComparison.OrdinalIgnoreCase) ||
+            data.StartsWith(root + Suffix + "\\", StringComparison.OrdinalIgnoreCase) ||
+            data.StartsWith(root + RecoverySuffix + "\\", StringComparison.OrdinalIgnoreCase) ||
+            root.StartsWith(@"\\", StringComparison.Ordinal))
         {
             throw new InvalidDataException();
         }
@@ -117,17 +118,37 @@ internal sealed class WebInstaller
             throw new InvalidDataException();
         }
 
+        if (!CreateDirectoryW(Helper, IntPtr.Zero))
+        {
+            throw new IOException("Cannot reserve worker.", Marshal.GetHRForLastWin32Error());
+        }
+
         foreach (var file in WebDistribution.InstalledFiles(_root))
         {
             var destination = Path.Combine(Helper, Path.GetRelativePath(_root, file));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            WebDistribution.CheckParents(Directory.GetParent(destination)!);
+            var fingerprint = WebDistribution.Hash(file);
             File.Copy(file, destination);
+            _staged.Add(destination, fingerprint);
+            var copy = new FileInfo(destination);
+            if (copy.IsReadOnly)
+            {
+                copy.IsReadOnly = false;
+            }
         }
 
         if (WebDistribution.Verify(Helper, RunningVersion()) != _installedHash)
         {
             throw new InvalidDataException();
         }
+    }
+
+    /// <summary>Tracks extracted content so cancellation never recursively deletes an untrusted tree.</summary>
+    /// <param name="archive">Verified package owned by the active download.</param>
+    internal void Extract(Stream archive)
+    {
+        WebDistribution.Extract(archive, Candidate, _staged);
     }
 
     /// <summary>
@@ -137,17 +158,7 @@ internal sealed class WebInstaller
     {
         if (_ownsStage)
         {
-            WebDistribution.CheckParents(new DirectoryInfo(Workspace));
-            // A failed handoff can leave transaction evidence outside the host's disposable staging directories.
-            foreach (var entry in new DirectoryInfo(Workspace).EnumerateFileSystemInfos())
-            {
-                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) || entry is not DirectoryInfo || entry.Name is not (Worker or "candidate"))
-                {
-                    throw new InvalidDataException();
-                }
-            }
-
-            Directory.Delete(Workspace, true);
+            WebUpdateCleanup.DiscardStage(Workspace, _staged);
             _ownsStage = false;
         }
     }
@@ -175,7 +186,8 @@ internal sealed class WebInstaller
             throw new IOException();
         }
 
-        await worker.StandardInput.WriteLineAsync($"{remoteHandle.ToInt64()} {version} {_installedHash} {_candidateHash}");
+        await worker.StandardInput.WriteLineAsync(
+            $"{remoteHandle.ToInt64()} {version} {_installedHash} {_candidateHash}");
         using var timeout = new CancellationTokenSource(HandshakeTimeout);
         while (!File.Exists(Path.Combine(Workspace, ArmedName)))
         {
@@ -193,8 +205,9 @@ internal sealed class WebInstaller
             throw new IOException();
         }
 
-        await worker.StandardInput.WriteLineAsync("commit");
         _ownsStage = false;
+        _staged.Clear();
+        await worker.StandardInput.WriteLineAsync("commit");
     }
 
     /// <summary>
@@ -204,7 +217,8 @@ internal sealed class WebInstaller
     /// <returns>The exclusive gate handle.</returns>
     internal static FileStream Gate(string profile)
     {
-        return File.Open(Path.Combine(profile, "web-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        return File.Open(Path.Combine(profile, "web-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+            FileShare.None);
     }
 
     /// <summary>
@@ -215,7 +229,8 @@ internal sealed class WebInstaller
     {
         var helper = new DirectoryInfo(AppContext.BaseDirectory);
         var workspace = helper.Parent?.FullName;
-        if (!Console.IsInputRedirected || helper.Name != Worker || workspace is null || !workspace.EndsWith(Suffix, StringComparison.Ordinal))
+        if (!Console.IsInputRedirected || helper.Name != Worker || workspace is null ||
+            !workspace.EndsWith(Suffix, StringComparison.Ordinal))
         {
             return 1;
         }
@@ -236,7 +251,8 @@ internal sealed class WebInstaller
             var length = image.Capacity;
             if (fields.Length != 4 || version <= RunningVersion() || version.Build != -1 ||
                 parent.IsInvalid || !QueryFullProcessImageNameW(parent, 0, image, ref length) ||
-                !string.Equals(image.ToString(), executable, StringComparison.OrdinalIgnoreCase) || WaitForSingleObject(parent, 0) != WaitTimeout)
+                !string.Equals(image.ToString(), executable, StringComparison.OrdinalIgnoreCase) ||
+                WaitForSingleObject(parent, 0) != WaitTimeout)
             {
                 return 1;
             }
@@ -257,20 +273,26 @@ internal sealed class WebInstaller
                     throw new IOException();
                 }
 
-                using var instance = File.Open(Path.Combine(profile, "instance.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                failure = "Replacement failed. Check the original folder and .web-update\\previous before reopening. See Windows.md.";
+                using var instance = File.Open(Path.Combine(profile, "instance.lock"), FileMode.Open,
+                    FileAccess.ReadWrite, FileShare.None);
+                failure =
+                    "Replacement failed. Check the original folder and .web-update\\previous before reopening. See Windows.md.";
                 Replace(root, workspace, version, fields[2], fields[3], ref stage);
             }
 
             failure = "Installed files verified but launch failed. Open MomentumGroves.exe manually. See Windows.md.";
             stage = "replacement launch";
-            using var child = Process.Start(new ProcessStartInfo(executable) { WorkingDirectory = root, UseShellExecute = false })
-                ?? throw new IOException();
-            failure = "Startup failed or is still pending. Keep the previous files and check database compatibility. See Windows.md.";
+            using var child = Process.Start(new ProcessStartInfo(executable)
+                                  { WorkingDirectory = root, UseShellExecute = false })
+                              ?? throw new IOException();
+            failure =
+                "Startup failed or is still pending. Keep the previous files and check database compatibility. See Windows.md.";
             stage = "startup acknowledgement";
             for (var attempt = 0; attempt < 1200; attempt++)
             {
-                if (File.Exists(Path.Combine(workspace, StartedName)))
+                var signal = new FileInfo(Path.Combine(workspace, StartedName));
+                if (signal.Exists && signal.Length == 0 && !signal.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
+                    !child.HasExited)
                 {
                     File.Open(Path.Combine(workspace, AcknowledgedName), FileMode.CreateNew).Dispose();
                     return 0;
@@ -297,6 +319,13 @@ internal sealed class WebInstaller
         return 1;
     }
 
+    /// <summary>Reserves the exact sibling without merging a collision or leaving temporary siblings.</summary>
+    /// <param name="path">Absolute workspace path.</param>
+    /// <param name="security">Null to inherit directory permissions.</param>
+    /// <returns>True only for a newly created directory.</returns>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool CreateDirectoryW(string path, IntPtr security);
+
     /// <summary>
     /// Gives the worker a restricted handle to the exact host process before it can shut down.
     /// </summary>
@@ -309,7 +338,8 @@ internal sealed class WebInstaller
     /// <param name="options">Zero to apply the requested rights.</param>
     /// <returns>Whether the worker received the handle.</returns>
     [DllImport("kernel32.dll")]
-    private static extern bool DuplicateHandle(SafeProcessHandle source, SafeProcessHandle handle, SafeProcessHandle target,
+    private static extern bool DuplicateHandle(SafeProcessHandle source, SafeProcessHandle handle,
+        SafeProcessHandle target,
         out IntPtr duplicate, uint access, bool inherit, uint options);
 
     /// <summary>
@@ -321,7 +351,8 @@ internal sealed class WebInstaller
     /// <param name="length">Buffer capacity on entry and character count on success.</param>
     /// <returns>Whether the path was retrieved.</returns>
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, StringBuilder image, ref int length);
+    private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, StringBuilder image,
+        ref int length);
 
     /// <summary>
     /// Checks host liveness or waits for shutdown without resolving a process ID.
@@ -359,7 +390,8 @@ internal sealed class WebInstaller
     /// <param name="caption">Window title.</param>
     /// <param name="style">Windows error dialog flags.</param>
     /// <returns>The selected dialog button.</returns>
-    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "MessageBoxW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "MessageBoxW",
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern int ShowFailure(IntPtr owner, string text, string caption, uint style);
 
     /// <summary>Retries transient Windows rename failures without overwriting an existing destination.</summary>
@@ -371,7 +403,7 @@ internal sealed class WebInstaller
         const int sharingViolation = unchecked((int)0x80070020);
         const int lockViolation = unchecked((int)0x80070021);
         const int retryLimit = 20;
-        for (var attempt = 0; ; attempt++)
+        for (var attempt = 0;; attempt++)
         {
             WebDistribution.CheckParents(new DirectoryInfo(source));
             WebDistribution.CheckParents(Directory.GetParent(destination)!);
@@ -380,7 +412,8 @@ internal sealed class WebInstaller
                 Directory.Move(source, destination);
                 return;
             }
-            catch (Exception error) when (attempt < retryLimit && error.HResult is accessDenied or sharingViolation or lockViolation)
+            catch (Exception error) when (attempt < retryLimit &&
+                                          error.HResult is accessDenied or sharingViolation or lockViolation)
             {
                 Thread.Sleep(250);
             }
@@ -394,12 +427,14 @@ internal sealed class WebInstaller
     /// <param name="oldHash">Original inventory fingerprint.</param>
     /// <param name="newHash">Staged inventory fingerprint.</param>
     /// <param name="stage">Fixed diagnostic step exposed on failure without disclosing paths.</param>
-    private static void Replace(string root, string workspace, Version version, string oldHash, string newHash, ref string stage)
+    private static void Replace(string root, string workspace, Version version, string oldHash, string newHash,
+        ref string stage)
     {
         var previous = Path.Combine(workspace, "previous");
         var candidate = Path.Combine(workspace, "candidate");
         stage = "distribution verification";
-        if (WebDistribution.Verify(root, RunningVersion(), installed: true) != oldHash || WebDistribution.Verify(candidate, version) != newHash)
+        if (WebDistribution.Verify(root, RunningVersion(), installed: true) != oldHash ||
+            WebDistribution.Verify(candidate, version) != newHash)
         {
             throw new InvalidDataException();
         }
@@ -467,7 +502,8 @@ internal sealed class WebInstaller
         {
             CheckLocation(_root, profile);
             WebDistribution.CheckParents(new DirectoryInfo(Workspace));
-            var hasReceipt = File.Exists(Path.Combine(Workspace, ReceiptName)) || File.Exists(Path.Combine(Workspace, LegacyReceiptName));
+            var hasReceipt = File.Exists(Path.Combine(Workspace, ReceiptName)) ||
+                             File.Exists(Path.Combine(Workspace, LegacyReceiptName));
             if (Directory.Exists(Previous) || File.Exists(Path.Combine(Workspace, RetiringName)) ||
                 File.Exists(Path.Combine(Workspace, AcknowledgedName)) || !Directory.Exists(Candidate) && hasReceipt)
             {
@@ -556,7 +592,8 @@ internal sealed class WebInstaller
         var acknowledged = entries.Contains(AcknowledgedName);
         var worker = entries.Contains(Worker);
         var previous = entries.Contains("previous");
-        if (entries.Contains(ReceiptName) == entries.Contains(LegacyReceiptName) || acknowledged && !started || armed && retiring)
+        if (entries.Contains(ReceiptName) == entries.Contains(LegacyReceiptName) || acknowledged && !started ||
+            armed && retiring)
         {
             throw new InvalidDataException();
         }
@@ -640,23 +677,68 @@ internal sealed class WebInstaller
         }
     }
 
-    /// <summary>Preserves a failed pre-launch transaction intact once all three distributions match its receipt.</summary>
+    /// <summary>Archives complete staging only when both the worker and the running original agree.</summary>
     private void PreserveFailedUpdate()
     {
-        var path = ReceiptPath(Workspace);
-        ValidateBeforeLaunch(Workspace, "candidate", Path.GetFileName(path));
-        var fields = File.ReadAllText(path).Split(' ');
         var running = RunningVersion();
-        if (fields.Length != 4 || fields[1] != running.ToString() || !Version.TryParse(fields[0], out var target) ||
-            target.Build != -1 || target <= running || WebDistribution.Verify(_root, running, installed: true) != fields[2] ||
-            WebDistribution.Verify(Helper, running) != fields[2] || WebDistribution.Verify(Candidate, target) != fields[3])
+        var original = WebDistribution.Verify(_root, running, installed: true);
+        if (WebDistribution.Verify(Helper, running) != original)
         {
             throw new InvalidDataException();
         }
 
-        CheckWorkerReleased();
-        // Keep the worker startup guard effective in the archived workspace.
-        MoveDirectory(Workspace, _root + ".failed-" + Guid.NewGuid().ToString("N") + Suffix);
+        var published = File.Exists(Path.Combine(Workspace, ReceiptName)) ||
+                        File.Exists(Path.Combine(Workspace, LegacyReceiptName));
+        var pending = File.Exists(Path.Combine(Workspace, "pending"));
+        if (published || pending)
+        {
+            var path = published ? ReceiptPath(Workspace) : Path.Combine(Workspace, "pending");
+            ValidateBeforeLaunch(Workspace, "candidate", Path.GetFileName(path));
+            var fields = File.ReadAllText(path).Split(' ');
+            if (fields.Length != 4 || fields[1] != running.ToString() || !Version.TryParse(fields[0], out var target) ||
+                target.Build != -1 || target <= running || original != fields[2] ||
+                WebDistribution.Verify(Candidate, target) != fields[3])
+            {
+                throw new InvalidDataException();
+            }
+        }
+        else
+        {
+            // Death before receipt publication cannot authorize promotion or deletion.
+            ValidateBeforeLaunch(Workspace, "candidate", null, File.Exists(Path.Combine(Workspace, ArmedName)));
+            WebDistribution.CheckParents(new DirectoryInfo(Candidate));
+            var assembly = new FileInfo(Path.Combine(Candidate, "MomentumGroves.dll"));
+            if (assembly.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new InvalidDataException();
+            }
+
+            var identity = System.Reflection.AssemblyName.GetAssemblyName(assembly.FullName).Version!;
+            var target = new Version(identity.Major, identity.Minor);
+            if (target <= running)
+            {
+                throw new InvalidDataException();
+            }
+
+            WebDistribution.Verify(Candidate, target);
+        }
+
+        WebUpdateCleanup.Retry(CheckWorkerReleased);
+        // Keep recoverable failures together and retain the startup guard on every archived copy.
+        var recovery = new DirectoryInfo(_root + RecoverySuffix);
+        if (!CreateDirectoryW(recovery.FullName, IntPtr.Zero))
+        {
+            WebDistribution.CheckParents(recovery);
+            if (!recovery.Exists || recovery.EnumerateFileSystemInfos().Any(entry =>
+                    entry is not DirectoryInfo || entry.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                    !entry.Name.EndsWith(Suffix, StringComparison.Ordinal) ||
+                    !Guid.TryParseExact(entry.Name[..^Suffix.Length], "N", out _)))
+            {
+                throw new InvalidDataException();
+            }
+        }
+
+        MoveDirectory(Workspace, Path.Combine(recovery.FullName, Guid.NewGuid().ToString("N") + Suffix));
     }
 
     /// <summary>Preserves verified failed staging or resumes acknowledged cleanup after a successful update.</summary>
@@ -673,23 +755,19 @@ internal sealed class WebInstaller
         try
         {
             WebDistribution.CheckParents(new DirectoryInfo(Workspace));
-            if (!Directory.EnumerateFileSystemEntries(Workspace).Any())
-            {
-                WebUpdateCleanup.RemoveEmpty(Workspace);
-                return (null, null);
-            }
-
-            if (Directory.Exists(Candidate))
+            if (Directory.Exists(Candidate) && !Directory.Exists(Previous))
             {
                 stage = "failed update preservation";
                 PreserveFailedUpdate();
-                return ($"Web {RunningVersion()} is unchanged. The failed update was preserved. Check for updates to retry.", "info");
+                return (
+                    $"Web {RunningVersion()} is unchanged. The failed update was preserved. Check for updates to retry.",
+                    "info");
             }
 
             var receipt = ReceiptPath(Workspace);
             var (old, hash) = ReadReceipt(receipt);
-            ValidateWorkspace(Workspace);
             verified = true;
+            ValidateWorkspace(Workspace);
             stage = "cleanup validation";
             var started = Path.Combine(Workspace, StartedName);
             var acknowledged = Path.Combine(Workspace, AcknowledgedName);
@@ -700,37 +778,44 @@ internal sealed class WebInstaller
             {
                 if (!File.Exists(retiring))
                 {
-                    ConfirmStartup(old, hash, Path.GetFileName(receipt) == LegacyReceiptName);
+                    WebUpdateCleanup.Retry(() =>
+                        ConfirmStartup(old, hash, Path.GetFileName(receipt) == LegacyReceiptName));
                     stage = "worker acknowledgement";
                     WaitForWorker(started, acknowledged);
-                    File.Move(armed, retiring);
+                    ValidateWorkspace(Workspace);
+                    WebUpdateCleanup.Retry(() => File.Move(armed, retiring));
                 }
 
                 stage = "recovery copy cleanup";
-                WebUpdateCleanup.Resume(Workspace, hash);
+                WebUpdateCleanup.Retry(() => WebUpdateCleanup.Resume(Workspace, hash));
             }
 
             stage = "receipt cleanup";
-            File.Delete(acknowledged);
-            File.Delete(started);
-            File.Delete(retiring);
-            File.Delete(receipt);
-            WebUpdateCleanup.RemoveEmpty(Workspace);
+            foreach (var marker in new[] { acknowledged, started, retiring, receipt })
+            {
+                WebUpdateCleanup.Retry(() => File.Delete(marker));
+            }
+
+            WebUpdateCleanup.Retry(() => WebUpdateCleanup.RemoveEmpty(Workspace));
             return ($"Web {RunningVersion()} installed successfully.", "success");
         }
         catch (Exception error)
         {
             WebUpdateCleanup.Log(stage, error);
             return verified
-                ? ($"Web {RunningVersion()} installed. Cleanup pending. Restart Web or see Windows.md before updating again.", "warning")
-                : ("Installation unconfirmed. Preserve .web-update and review Windows.md before updating again.", "error");
+                ? (
+                    $"Web {RunningVersion()} installed. Cleanup pending. Restart Web or see Windows.md before updating again.",
+                    "warning")
+                : ("Installation unconfirmed. Preserve .web-update and review Windows.md before updating again.",
+                    "error");
         }
     }
 
     /// <summary>Probes exclusive worker access and releases the handle before moving or retiring its directory.</summary>
     private void CheckWorkerReleased()
     {
-        using var access = File.Open(Path.Combine(Helper, WebDistribution.Executable), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var access = File.Open(Path.Combine(Helper, WebDistribution.Executable), FileMode.Open,
+            FileAccess.ReadWrite, FileShare.None);
     }
 
     /// <summary>Requires the worker handshake and exclusive access before retiring either copy.</summary>
@@ -752,7 +837,7 @@ internal sealed class WebInstaller
                     CheckWorkerReleased();
                     return;
                 }
-                catch (IOException)
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
                     // The worker may still be releasing its executable.
                 }

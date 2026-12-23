@@ -12,7 +12,7 @@ internal sealed record NutritionSettings(
     string Version,
     bool IsCached = false);
 
-internal sealed record LibraryPage<T>(string Status, List<T> Items, long? NextAfterId);
+internal sealed record LibraryPage<T>(string Status, List<T> Items, long? NextAfterId, bool IsCached = false);
 
 internal sealed record DiaryEntry(JsonObject Entry, string Version);
 

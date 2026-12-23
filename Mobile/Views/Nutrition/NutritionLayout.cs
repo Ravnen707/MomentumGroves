@@ -5,24 +5,165 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal static class NutritionLayout
 {
-    internal static readonly Color Canvas = Color.FromArgb("#101417");
-    internal static readonly Color Accent = Color.FromArgb("#A6DA7E");
-    internal static readonly Color Panel = Color.FromArgb("#182226");
-    internal static readonly Color Header = Color.FromArgb("#182226");
-    internal static readonly Color Line = Color.FromArgb("#37474A");
+    public const string Normal = "BrandColor";
+    public const string Accent = "AccentColor";
+    public const string Sick = "SickColor";
+    public const string Cheat = "CheatColor";
+    public const string Ink = "InkColor";
+    public const string Muted = "MutedColor";
+    public const string Warning = "WarningColor";
+    private const string ZoneWarning = "NutritionZoneWarning";
+    private const string ZoneGood = "NutritionZoneGood";
+    private const string ZoneOver = "NutritionZoneOver";
+    private const string ZonePaused = "NutritionZonePaused";
+
+    /// <summary>Publishes the base palette, then reapplies the current day without changing the canvas.</summary>
+    /// <param name="resources">The application's shared resources.</param>
+    /// <param name="light">Whether light mode was explicitly selected.</param>
+    /// <param name="dayAccent">The active day foreground key.</param>
+    public static void ApplyTheme(ResourceDictionary resources, bool light, string dayAccent)
+    {
+        MainApplication.ApplyPalette(resources, light);
+        resources[Muted] = Color.FromArgb(light ? "#50635A" : "#9BA9AC");
+        resources[Warning] = Color.FromArgb(light ? "#805215" : "#ECD08C");
+        resources["DeleteColor"] = Color.FromArgb("#5A3335");
+        resources["DeleteText"] = Colors.White;
+        resources["ErrorColor"] = light ? (Color)resources["DeleteColor"] : Color.FromArgb("#F08C88");
+        SetFlagResources(resources, Sick, Color.FromArgb("#A8C9E2"), light ? "#176183" : "#4D6C81", light);
+        SetFlagResources(resources, Cheat, Color.FromArgb("#F0A43A"), light ? "#924E00" : "#8A6432", light);
+        ApplyDay(resources, light, dayAccent);
+    }
+
+    /// <summary>Separates the Web tint from the high-contrast foreground and outline.</summary>
+    /// <param name="resources">The shared resource dictionary.</param>
+    /// <param name="key">The flag's accent key.</param>
+    /// <param name="tint">The Web chart accent.</param>
+    /// <param name="outline">The theme-specific border colour.</param>
+    /// <param name="light">Whether to use the darker foreground.</param>
+    private static void SetFlagResources(ResourceDictionary resources, string key, Color tint, string outline,
+        bool light)
+    {
+        var border = Color.FromArgb(outline);
+        resources[key] = light ? border : tint;
+        resources[key + "Tint"] = tint;
+        resources[key + "Active"] = tint.WithAlpha(.34f);
+        resources[key + "Border"] = border;
+    }
+
+    /// <summary>Resolves the daily accent while preserving sick-day precedence.</summary>
+    /// <param name="sick">The selected date's sick flag.</param>
+    /// <param name="cheat">The selected date's cheat flag.</param>
+    /// <returns>The foreground key used to resolve the shared day resources.</returns>
+    public static string DayAccent(bool sick, bool cheat)
+    {
+        return sick ? Sick : cheat ? Cheat : Normal;
+    }
+
+    /// <summary>Publishes concrete colours and brushes under stable keys for existing and newly created controls.</summary>
+    /// <param name="resources">The application resource dictionary.</param>
+    /// <param name="light">Whether light mode is active.</param>
+    /// <param name="key">The confirmed day foreground key.</param>
+    public static void ApplyDay(ResourceDictionary resources, bool light, string key)
+    {
+        var accent = (Color)resources[key];
+        SetDaySurfaces(resources, light, key, accent);
+        SetProgressResources(resources, key, accent);
+    }
+
+    /// <summary>Updates the shared surfaces, outlines and control colours for the selected date.</summary>
+    /// <param name="resources">The application resource dictionary.</param>
+    /// <param name="light">Whether light mode is active.</param>
+    /// <param name="key">The confirmed day foreground key.</param>
+    /// <param name="accent">The resolved day foreground.</param>
+    private static void SetDaySurfaces(ResourceDictionary resources, bool light, string key, Color accent)
+    {
+        var normal = key == Normal;
+        var tint = normal ? accent : (Color)resources[key + "Tint"];
+        var panel = (Color)resources["PanelColor"];
+        var line = normal ? Color.FromArgb(light ? "#C5D2CB" : "#37474A") : accent.WithAlpha(.72f);
+        var card = normal ? panel : tint.WithAlpha(.20f);
+        var button = normal ? (light ? panel : Color.FromArgb("#233631")) : tint.WithAlpha(.24f);
+        var highlight = normal ? (light ? accent.WithAlpha(.12f) : Color.FromArgb("#203529")) : tint.WithAlpha(.30f);
+        var outline = new SolidColorBrush(line);
+
+        resources[Accent] = accent;
+        resources["AccentBrush"] = new SolidColorBrush(accent);
+        resources["ButtonColor"] = button;
+        resources["CardColor"] = card;
+        resources["HighlightColor"] = highlight;
+        resources["DividerColor"] = normal ? line : resources[key + "Border"];
+        resources["LineColor"] = line;
+        resources["LineBrush"] = outline;
+        resources["ChevronColor"] = normal ? resources[Ink] : accent;
+        resources["CheckColor"] = normal && !light ? Color.FromArgb("#67C79C") : accent;
+        resources["TrainingPanel"] = normal && !light ? Color.FromArgb("#1A2025") : card;
+        resources["TrainingLine"] = normal && !light ? new SolidColorBrush(Color.FromArgb("#303A40")) : outline;
+    }
+
+    /// <summary>Applies day-specific tracks and Web assessment colours to progress indicators.</summary>
+    /// <param name="resources">The application resource dictionary.</param>
+    /// <param name="key">The confirmed day foreground key.</param>
+    /// <param name="accent">The day colour used for unfilled tracks.</param>
+    private static void SetProgressResources(ResourceDictionary resources, string key, Color accent)
+    {
+        var normal = key == Normal;
+        resources["ProgressTrack"] = accent.WithAlpha(normal ? .28f : .45f);
+        resources["RingTrack"] = resources["ProgressTrack"];
+
+        // Web nutritionColor overrides the assessed zone on flagged dates, independently of the surface tint.
+        var flagged = key == Sick ? Color.FromArgb("#8FB4CE") : Color.FromArgb("#FFA500");
+        resources[ZonePaused] = normal ? resources[Muted] : flagged;
+        resources[ZoneWarning] = normal ? Color.FromArgb("#F2C94C") : flagged;
+        resources[ZoneGood] = normal ? Color.FromArgb("#A6DA7E") : flagged;
+        resources[ZoneOver] = normal ? Color.FromArgb("#FF1111") : flagged;
+    }
+
+    /// <summary>Applies action colours independently of the button's layout and click handler.</summary>
+    /// <param name="button">The action to theme.</param>
+    /// <param name="primary">Whether this is the main action.</param>
+    /// <param name="destructive">Whether to retain the delete treatment in all states.</param>
+    public static void StyleAction(Button button, bool primary = false, bool destructive = false)
+    {
+        button.BorderWidth = 1;
+        if (destructive)
+        {
+            button.SetDynamicResource(Button.BackgroundColorProperty, "DeleteColor");
+            button.SetDynamicResource(Button.BorderColorProperty, "ErrorColor");
+            button.SetDynamicResource(Button.TextColorProperty, "DeleteText");
+            return;
+        }
+
+        button.SetDynamicResource(Button.BackgroundColorProperty, primary ? Accent : "ButtonColor");
+        button.SetDynamicResource(Button.BorderColorProperty, primary ? Accent : "LineColor");
+        button.SetDynamicResource(Button.TextColorProperty, primary ? "CanvasColor" : Ink);
+    }
+
+    /// <summary>Applies flag styling independently of the day's progress precedence.</summary>
+    /// <param name="button">The flag control.</param>
+    /// <param name="active">Whether the flag is confirmed.</param>
+    /// <param name="accent">The flag resource key.</param>
+    public static void Flag(Button button, bool active, string accent)
+    {
+        button.SetDynamicResource(VisualElement.BackgroundColorProperty, active ? accent + "Active" : "CardColor");
+        button.SetDynamicResource(Button.BorderColorProperty, active ? accent : "LineColor");
+        button.SetDynamicResource(Button.TextColorProperty, active ? accent : Ink);
+    }
 
     /// <summary>
-    /// Creates a navigation stack with consistent dark chrome.
+    /// Creates a navigation stack with theme-aware chrome.
     /// </summary>
     /// <param name="root">The first page in the stack.</param>
     /// <returns>The styled navigation stack.</returns>
     public static NavigationPage Navigation(Page root)
     {
-        return new NavigationPage(root) { BarBackgroundColor = Header, BarTextColor = Colors.White };
+        var navigation = new NavigationPage(root);
+        navigation.SetDynamicResource(NavigationPage.BarBackgroundColorProperty, "PanelColor");
+        navigation.SetDynamicResource(NavigationPage.BarTextColorProperty, Ink);
+        return navigation;
     }
 
     /// <summary>
-    /// Wraps content in a dark rounded surface.
+    /// Wraps content in a rounded surface.
     /// </summary>
     /// <param name="content">The surface content.</param>
     /// <param name="highlight">Whether this is the primary summary.</param>
@@ -30,14 +171,15 @@ internal static class NutritionLayout
     /// <returns>The themed surface.</returns>
     public static Border Surface(View content, bool highlight = false, double padding = 9)
     {
-        return new Border
+        var surface = new Border
         {
-            BackgroundColor = highlight ? Color.FromArgb("#203529") : Panel,
-            Stroke = highlight ? Accent : Line,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 11 },
             Padding = padding,
             Content = content
         };
+        surface.SetDynamicResource(VisualElement.BackgroundColorProperty, highlight ? "HighlightColor" : "CardColor");
+        surface.SetDynamicResource(Border.StrokeProperty, highlight ? "AccentBrush" : "LineBrush");
+        return surface;
     }
 
     /// <summary>
@@ -79,6 +221,7 @@ internal static class NutritionLayout
         {
             layout.Children.Add(child);
         }
+
         return Surface(layout);
     }
 
@@ -109,6 +252,7 @@ internal static class NutritionLayout
             grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             grid.Add(children[index], index);
         }
+
         return grid;
     }
 
@@ -121,6 +265,23 @@ internal static class NutritionLayout
     /// <returns>The styled input group.</returns>
     public static View Input(string label, View input, string? unit = null)
     {
+        ClearPlaceholder(input);
+        var line = InputLine(input, unit);
+        var caption = Caption(label);
+        var field = Surface(line, padding: 8);
+        if (input is Entry or Picker)
+        {
+            input.MinimumHeightRequest = 44;
+            field.Padding = new Thickness(8, 0);
+        }
+
+        return new VerticalStackLayout { Spacing = 2, Children = { caption, field } };
+    }
+
+    /// <summary>Removes the placeholder when a persistent label identifies the input.</summary>
+    /// <param name="input">The native control being labelled.</param>
+    private static void ClearPlaceholder(View input)
+    {
         if (input is Entry entry)
         {
             entry.Placeholder = null;
@@ -129,26 +290,24 @@ internal static class NutritionLayout
         {
             editor.Placeholder = null;
         }
+    }
 
+    /// <summary>Places the optional unit beside the input.</summary>
+    /// <param name="input">The native input control.</param>
+    /// <param name="unit">The measurement suffix, if present.</param>
+    /// <returns>The input row before the border is applied.</returns>
+    private static Grid InputLine(View input, string? unit)
+    {
         var line = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 6 };
         line.Add(input, 0);
         if (!string.IsNullOrEmpty(unit))
         {
-            var suffix = NutritionControls.Text(unit, true);
-            suffix.FontSize = 12;
+            var suffix = Caption(unit);
             suffix.VerticalOptions = LayoutOptions.Center;
             line.Add(suffix, 1);
         }
 
-        var caption = NutritionControls.Text(label, true);
-        caption.FontSize = 12;
-        var field = Surface(line, padding: 8);
-        if (input is Entry or Picker)
-        {
-            input.MinimumHeightRequest = 44;
-            field.Padding = new Thickness(8, 0);
-        }
-        return new VerticalStackLayout { Spacing = 2, Children = { caption, field } };
+        return line;
     }
 
     /// <summary>
@@ -167,20 +326,24 @@ internal static class NutritionLayout
         return settings.EffectiveDate is null ? "Historical baseline target" : $"{prefix} {settings.EffectiveDate}";
     }
 
-    /// <summary>
-    /// Translates an assessed band into the status displayed on the card.
-    /// </summary>
-    /// <param name="band">The assessed nutrient band.</param>
-    /// <returns>The status label, or null when unassessed.</returns>
-    private static string? MetricStatus(NutrientBand band)
+    /// <summary>Maps the shared assessment to Web zone resources, leaving unavailable values muted.</summary>
+    /// <param name="band">The calculated daily assessment.</param>
+    /// <param name="fiberKnown">Whether fibre is active and complete.</param>
+    /// <returns>The resource for both the numeric value and its progress fill.</returns>
+    private static string MetricColor(NutrientBand band, bool fiberKnown)
     {
+        if (band.Target is null || (band.Target <= 0 && band.Name != "Carbohydrates") ||
+            (band.Name == "Fibre" && !fiberKnown))
+        {
+            return Muted;
+        }
+
         return band.Assessment switch
         {
-            "Low" => "Below range",
-            "In range" when band.Name == "Fibre" => "Minimum reached",
-            "In range" => "Within range",
-            "High" or "Above target" => "Above range",
-            _ => null
+            "Low" or "High" => ZoneWarning,
+            "In range" => ZoneGood,
+            "Above target" => ZoneOver,
+            _ => ZonePaused
         };
     }
 
@@ -200,172 +363,259 @@ internal static class NutritionLayout
         return band.Good is double good ? $"{low:0.#}\u2013{good:0.#} {unit}" : $"\u2265 {low:0.#} {unit}";
     }
 
-    /// <summary>
-    /// Formats intake and target values while distinguishing missing data from zero.
-    /// </summary>
-    /// <param name="band">The calculated band.</param>
-    /// <param name="unit">The displayed unit.</param>
-    /// <param name="preview">Whether to show the target alone.</param>
-    /// <returns>The formatted metric value.</returns>
-    private static string MetricAmount(NutrientBand band, string unit, bool preview)
+    /// <summary>Formats the intake beside the calculated goal or the one-sided fibre minimum.</summary>
+    /// <param name="band">The applicable daily band.</param>
+    /// <param name="unit">The measurement unit.</param>
+    /// <returns>The compact daily value, preserving unknown intake.</returns>
+    private static string MetricAmount(NutrientBand band, string unit)
     {
-        if (preview)
+        var intake = band.Actual is double known ? FormatAmount(known) : "Unknown";
+        var minimum = band.Good is null ? band.Low : null;
+        if ((minimum ?? band.Target) is not double target)
         {
-            return $"{band.Target:0.#} {unit}";
+            return band.Actual is null ? intake : $"{intake} {unit}";
         }
 
-        if (band.Actual is double known)
+        var prefix = minimum.HasValue ? "≥" : "";
+        return $"{intake} / {prefix}{FormatAmount(target)} {unit}";
+    }
+
+    /// <summary>Matches Web's one-decimal toFixed rounding followed by en-GB formatting.</summary>
+    /// <param name="value">The unrounded stored amount.</param>
+    /// <returns>The grouped value without an unnecessary decimal zero.</returns>
+    private static string FormatAmount(double value)
+    {
+        // Exact binary midpoints between tenths are odd quarters. Web rounds those away from zero.
+        if (Math.Abs(value % .5) == .25)
         {
-            return band.Target is double goal ? $"{known:0.#} / {goal:0.#} {unit}" : $"{known:0.#} {unit}";
+            value = Math.Round(value, 1, MidpointRounding.AwayFromZero);
         }
 
-        return band.Target is null ? "Unknown" : $"Unknown / {band.Target:0.#} {unit}";
+        var text = value.ToString("N1", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
+        return text.EndsWith(".0", StringComparison.Ordinal) ? text[..^2] : text;
     }
 
     /// <summary>
-    /// Presents one metric with its values, progress and applicable range.
+    /// Builds the section heading and descriptive subtitle.
     /// </summary>
+    /// <param name="title">The section name.</param>
+    /// <param name="description">The section purpose.</param>
+    /// <param name="symbol">The section icon.</param>
+    /// <returns>The heading group.</returns>
+    public static View Banner(string title, string description, NutritionSymbol symbol)
+    {
+        var heading = Heading(title);
+        heading.FontSize = 26;
+        SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level1);
+        var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
+        row.Add(new NutritionIcon(symbol, 42));
+        row.Add(
+            new VerticalStackLayout { Spacing = 2, Children = { heading, NutritionControls.Text(description, true) } },
+            1);
+        var divider = new BoxView { HeightRequest = 1 };
+        divider.SetDynamicResource(BoxView.ColorProperty, "DividerColor");
+        return new VerticalStackLayout { Spacing = 14, Children = { row, divider } };
+    }
+
+    /// <summary>Shows a target-only calculator preview.</summary>
     /// <param name="band">The calculated nutrient band.</param>
-    /// <param name="preview">Whether this is a target-only preview.</param>
-    /// <param name="assessed">Whether intake progress can be assessed.</param>
-    /// <returns>A themed metric card.</returns>
-    public static View Metric(NutrientBand band, bool preview = false, bool assessed = true)
+    /// <returns>The preview card.</returns>
+    public static View TargetMetric(NutrientBand band)
     {
         var primary = band.Name == "Calories";
         var unit = primary ? "kcal" : "g";
-        var status = assessed && !preview ? MetricStatus(band) : null;
-        var (color, tint) = status switch
-        {
-            "Below range" => (Color.FromArgb("#E5B556"), Color.FromArgb("#28241A")),
-            "Within range" or "Minimum reached" => (Accent, Color.FromArgb("#192C22")),
-            "Above range" => (Color.FromArgb("#F08C88"), Color.FromArgb("#302021")),
-            _ => (Accent, Panel)
-        };
-
-        var fraction = assessed && !preview && band.Actual is double actual && band.Target is > 0
-            ? actual / band.Target.Value : (double?)null;
-        var range = MetricRange(band, unit);
-        var remaining = band.Actual is double eaten && band.Target is double target
-            ? Math.Max(0, target - eaten) : (double?)null;
-
-        if (primary && !preview)
-        {
-            return CalorieCard(band, fraction, remaining, range, status, color, tint);
-        }
-
         var layout = new VerticalStackLayout { Spacing = 3 };
-        layout.Children.Add(MetricTitle(band.Name, color));
-        var value = NutritionControls.Text(MetricAmount(band, unit, preview));
-        value.FontAttributes = FontAttributes.Bold;
+        layout.Children.Add(MetricTitle(band.Name, Accent));
+        var value = Heading($"{band.Target:0.#} {unit}");
         value.FontSize = primary ? 23 : 15;
-        if (status is not null)
-        {
-            value.TextColor = color;
-        }
         layout.Children.Add(value);
-
-        if (fraction is double fill)
+        if (MetricRange(band, unit) is { } range)
         {
-            layout.Children.Add(new NutritionProgress(fill, color));
-            layout.Children.Add(Caption($"{fill:P0} \u00b7 {remaining:0.#} {unit} left"));
+            layout.Children.Add(Caption($"Range {range}"));
         }
-        AddMetricRange(layout, range, status, color);
 
-        var card = Surface(layout, primary);
-        if (status is not null)
-        {
-            card.BackgroundColor = tint;
-            card.Stroke = color;
-        }
-        return card;
+        return Surface(layout, primary);
     }
 
-    /// <summary>
-    /// Adds the target range and its assessment when a range is available.
-    /// </summary>
-    /// <param name="layout">The nutrient card content.</param>
-    /// <param name="range">The formatted target range.</param>
-    /// <param name="status">The optional assessment label.</param>
-    /// <param name="color">The foreground for assessed values.</param>
-    private static void AddMetricRange(VerticalStackLayout layout, string? range, string? status, Color color)
+    /// <summary>Displays the calorie ring beside four stacked nutrient cards.</summary>
+    /// <param name="bands">The five calculated nutrient bands.</param>
+    /// <param name="fiberKnown">Whether fibre is active and complete.</param>
+    /// <returns>The two-column daily overview.</returns>
+    public static View DailySummary(IReadOnlyList<NutrientBand> bands, bool fiberKnown)
     {
-        if (range is not null)
+        var calories = bands[0];
+        var (ring, numbers) = CalorieRing(calories, MetricColor(calories, fiberKnown));
+        var nutrients = new VerticalStackLayout { Spacing = 7, VerticalOptions = LayoutOptions.Center };
+        foreach (var band in bands.Skip(1))
         {
-            var label = Caption(status is null ? $"Range {range}" : $"{range} \u00b7 {status}");
-            if (status is not null)
+            nutrients.Children.Add(NutrientCard(band, fiberKnown));
+        }
+
+        return new DailyColumns(ring, numbers, nutrients).Host;
+    }
+
+    /// <summary>Layers the calorie values over the circular progress track.</summary>
+    /// <param name="calories">The daily calorie band.</param>
+    /// <param name="color">The resolved calorie assessment resource key.</param>
+    /// <returns>The ring and its text block for content measurement.</returns>
+    private static (Grid Ring, VerticalStackLayout Numbers) CalorieRing(NutrientBand calories, string color)
+    {
+        var fraction = Fraction(calories);
+        var percent = CalorieLabel(fraction?.ToString("P0") ?? "—", "DailyCaloriePercentage", color);
+        SemanticProperties.SetHeadingLevel(percent, SemanticHeadingLevel.Level2);
+        var amount = CalorieLabel(MetricAmount(calories, "kcal"), "DailyCalorieAmount", color);
+        var numbers = new VerticalStackLayout
+        {
+            Spacing = 3, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center,
+            Children = { percent, amount }
+        };
+        var ring = new Grid
+        {
+            VerticalOptions = LayoutOptions.Center,
+            Children = { new NutritionProgress(fraction ?? 0, color, circular: true), numbers }
+        };
+        return (ring, numbers);
+    }
+
+    /// <summary>Centres an unwrapped value inside the calorie ring.</summary>
+    /// <param name="text">The formatted calorie value or percentage.</param>
+    /// <param name="style">The typography resource key.</param>
+    /// <param name="color">The assessment resource key.</param>
+    /// <returns>The themed single-line label.</returns>
+    private static Label CalorieLabel(string text, string style, string color)
+    {
+        var label = NutritionControls.Text(text);
+        label.SetDynamicResource(VisualElement.StyleProperty, style);
+        label.SetDynamicResource(Label.TextColorProperty, color);
+        label.HorizontalTextAlignment = TextAlignment.Center;
+        label.LineBreakMode = LineBreakMode.NoWrap;
+        return label;
+    }
+
+    /// <summary>Builds a daily nutrient card with matching value and progress colours.</summary>
+    /// <param name="band">The nutrient intake and target.</param>
+    /// <param name="fiberKnown">Whether fibre is active and complete.</param>
+    /// <returns>The themed nutrient card.</returns>
+    private static Border NutrientCard(NutrientBand band, bool fiberKnown)
+    {
+        var key = MetricColor(band, fiberKnown);
+        var value = NutritionControls.Text(MetricAmount(band, "g"));
+        value.SetDynamicResource(VisualElement.StyleProperty, "DailyNutrientValue");
+        value.SetDynamicResource(Label.TextColorProperty, key);
+        var row = new VerticalStackLayout { Spacing = 5 };
+        row.Children.Add(MetricTitle(band.Name, Accent, "DailyNutrientName"));
+        row.Children.Add(value);
+        row.Children.Add(new NutritionProgress(Fraction(band) ?? 0, key) { HeightRequest = 8 });
+        return Surface(row, padding: 10);
+    }
+
+    /// <summary>Coordinates measurement and scrolling for one daily overview.</summary>
+    private class DailyColumns
+    {
+        private const double MinimumDiameter = 166;
+        private const double CardWidth = 158;
+        private const double ColumnGap = 6;
+        private readonly Grid _ring;
+        private readonly VerticalStackLayout _numbers;
+
+        private readonly Grid _columns = new()
+            { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+
+        private ScrollView? _overflow;
+        public Grid Host { get; }
+
+        /// <summary>Positions the two columns and schedules measurement after layout changes.</summary>
+        /// <param name="ring">The circular graphic with centred labels.</param>
+        /// <param name="numbers">The unwrapped percentage and calorie values.</param>
+        /// <param name="nutrients">The four nutrient cards.</param>
+        public DailyColumns(Grid ring, VerticalStackLayout numbers, VerticalStackLayout nutrients)
+        {
+            _ring = ring;
+            _numbers = numbers;
+            _ring.WidthRequest = MinimumDiameter;
+            _ring.HeightRequest = MinimumDiameter;
+            nutrients.WidthRequest = CardWidth;
+            _columns.Add(_ring, 0);
+            _columns.Add(nutrients, 2);
+            Host = new Grid { Children = { _columns } };
+            Host.SizeChanged += (_, _) => Host.Dispatcher.Dispatch(Resize);
+            _numbers.SizeChanged += (_, _) => Host.Dispatcher.Dispatch(Resize);
+            Host.Loaded += (_, _) => Host.Dispatcher.Dispatch(Resize);
+        }
+
+        /// <summary>Sizes the ring and enables scrolling only when the two columns cannot fit.</summary>
+        private void Resize()
+        {
+            if (!Host.IsLoaded || Host.Width <= 0)
             {
-                label.TextColor = color;
+                return;
             }
-            layout.Children.Add(label);
+
+            var diameter = RingDiameter();
+            _ring.WidthRequest = diameter;
+            _ring.HeightRequest = diameter;
+            var minimumWidth = diameter + ColumnGap + CardWidth;
+            if (minimumWidth > Host.Width)
+            {
+                EnableScrolling(minimumWidth);
+            }
+            else
+            {
+                DisableScrolling();
+            }
+        }
+
+        /// <summary>Reserves enough room for the diagonal of the measured calorie text block.</summary>
+        /// <returns>The ring diameter including stroke and clearance.</returns>
+        private double RingDiameter()
+        {
+            const double preferredMaximum = 264;
+            const double clearance = 8;
+            const double preferredGap = 58;
+            var size = ((IView)_numbers).Measure(double.PositiveInfinity, double.PositiveInfinity);
+            var diagonal = Math.Sqrt(size.Width * size.Width + size.Height * size.Height);
+            var required = Math.Ceiling((diagonal + 2 * clearance) / NutritionProgress.InnerDiameterRatio);
+            var preferred = Math.Min(preferredMaximum, Host.Width - CardWidth - preferredGap);
+            return Math.Max(required, Math.Max(MinimumDiameter, preferred));
+        }
+
+        /// <summary>Creates or resizes the horizontal viewport for a narrow layout.</summary>
+        /// <param name="minimumWidth">The combined width of both columns and their minimum gap.</param>
+        private void EnableScrolling(double minimumWidth)
+        {
+            _columns.WidthRequest = minimumWidth;
+            if (_overflow == null)
+            {
+                Host.Children.Remove(_columns);
+                _overflow = new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _columns };
+                Host.Children.Add(_overflow);
+            }
+
+            _overflow.WidthRequest = Host.Width;
+        }
+
+        /// <summary>Restores the flexible centre column when the overview fits again.</summary>
+        private void DisableScrolling()
+        {
+            if (_overflow == null)
+            {
+                return;
+            }
+
+            _overflow.Content = null;
+            Host.Children.Remove(_overflow);
+            _overflow = null;
+            _columns.ClearValue(VisualElement.WidthRequestProperty);
+            Host.Children.Add(_columns);
         }
     }
 
-    /// <summary>
-    /// Places the daily calorie ring next to its target range and remaining intake.
-    /// </summary>
-    /// <param name="band">The calculated calorie band.</param>
-    /// <param name="fraction">The uncapped percentage of target, when assessed.</param>
-    /// <param name="remaining">The nonnegative amount remaining.</param>
-    /// <param name="range">The formatted target range.</param>
-    /// <param name="status">The displayed assessment.</param>
-    /// <param name="color">The status foreground.</param>
-    /// <param name="tint">The status background.</param>
-    /// <returns>The themed calorie summary.</returns>
-    private static View CalorieCard(NutrientBand band, double? fraction, double? remaining, string? range,
-        string? status, Color color, Color tint)
+    /// <summary>Calculates display progress without changing assessment eligibility.</summary>
+    /// <param name="band">The current nutrient values.</param>
+    /// <returns>The uncapped fraction or null if no comparison is possible.</returns>
+    private static double? Fraction(NutrientBand band)
     {
-        var summary = new VerticalStackLayout { Spacing = 3, VerticalOptions = LayoutOptions.Center };
-        summary.Children.Add(MetricTitle("Daily calories", color, NutritionSymbol.Calories));
-        if (fraction is double fill && remaining is double left)
-        {
-            var remainingValue = Heading($"{left:0.#} kcal");
-            remainingValue.TextColor = color;
-            summary.Children.Add(remainingValue);
-            summary.Children.Add(Caption("Remaining"));
-            var ring = new Grid { VerticalOptions = LayoutOptions.Center };
-            ring.Add(new NutritionProgress(fill, color, circular: true));
-            var percent = Heading(fill.ToString("P0"));
-            percent.HorizontalTextAlignment = TextAlignment.Center;
-            var numbers = Caption($"{band.Actual:0.#} / {band.Target:0.#}\nkcal");
-            numbers.HorizontalTextAlignment = TextAlignment.Center;
-            numbers.FontSize = 10;
-            ring.Add(new VerticalStackLayout { HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
-                Children = { percent, numbers } });
-
-            var layout = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
-            layout.Add(ring, 0);
-            layout.Add(summary, 1);
-            AddCalorieStatus(summary, range, status, color);
-            var card = Surface(layout);
-            card.BackgroundColor = tint;
-            card.Stroke = status is null ? Line : color;
-            return card;
-        }
-
-        summary.Children.Add(NutritionControls.Text(MetricAmount(band, "kcal", false)));
-        AddCalorieStatus(summary, range, status, color);
-        return Surface(summary);
-    }
-
-    /// <summary>
-    /// Adds the applicable range and assessment to the calorie summary.
-    /// </summary>
-    /// <param name="summary">The calorie details layout.</param>
-    /// <param name="range">The formatted range, if known.</param>
-    /// <param name="status">The displayed assessment, if enabled.</param>
-    /// <param name="color">The assessment color.</param>
-    private static void AddCalorieStatus(VerticalStackLayout summary, string? range, string? status, Color color)
-    {
-        if (range is not null)
-        {
-            summary.Children.Add(Caption($"Target range {range}"));
-        }
-        if (status is not null)
-        {
-            var label = Caption(status);
-            label.TextColor = color;
-            summary.Children.Add(label);
-        }
+        return band.Target is > 0 ? band.Actual / band.Target.Value : null;
     }
 
     /// <summary>
@@ -373,14 +623,24 @@ internal static class NutritionLayout
     /// </summary>
     /// <param name="name">The nutrient label.</param>
     /// <param name="color">The icon color.</param>
-    /// <param name="symbol">An optional icon override.</param>
+    /// <param name="style">The daily heading style, or null for the existing calculator preview.</param>
     /// <returns>The compact heading row.</returns>
-    private static View MetricTitle(string name, Color color, NutritionSymbol? symbol = null)
+    private static View MetricTitle(string name, string color, string? style = null)
     {
-        var label = Heading(name);
-        label.FontSize = 13;
+        var label = NutritionControls.Text(name);
+        SemanticProperties.SetHeadingLevel(label, SemanticHeadingLevel.Level2);
+        if (style is null)
+        {
+            label.FontAttributes = FontAttributes.Bold;
+            label.FontSize = 13;
+        }
+        else
+        {
+            label.SetDynamicResource(VisualElement.StyleProperty, style);
+        }
+
         var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 5 };
-        row.Add(new NutritionIcon(symbol ?? MetricIcon(name), 15, color), 0);
+        row.Add(new NutritionIcon(MetricIcon(name), 15, color), 0);
         row.Add(label, 1);
         return row;
     }
@@ -410,5 +670,4 @@ internal static class NutritionLayout
             "Carbohydrates" => NutritionSymbol.Carbs, "Fat" => NutritionSymbol.Fat, _ => NutritionSymbol.Fibre
         };
     }
-
 }

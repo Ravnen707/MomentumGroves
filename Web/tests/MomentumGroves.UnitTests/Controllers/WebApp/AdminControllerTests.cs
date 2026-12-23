@@ -24,7 +24,8 @@ public sealed class AdminControllerTests : DatabaseServiceTests
     public async Task AdminActions_RemoteRequest_ReturnForbid(string? address)
     {
         using var database = new PersonalDatabase(DataPath(""));
-        using var http = new TestHttp(_ => throw new AssertionException("Remote requests must not reach the provider."));
+        using var http =
+            new TestHttp(_ => throw new AssertionException("Remote requests must not reach the provider."));
         using var client = http.CreateClient("frida");
         using var controller = CreateController(database, client, address is null ? null : IPAddress.Parse(address));
 
@@ -32,7 +33,8 @@ public sealed class AdminControllerTests : DatabaseServiceTests
         Assert.That(await controller.Status(default), Is.TypeOf<ForbidResult>());
         Assert.That(await controller.Test(default), Is.TypeOf<ForbidResult>());
         Assert.That(await controller.Check(default), Is.TypeOf<ForbidResult>());
-        Assert.That(await controller.Install(new(7, "9"), default), Is.TypeOf<ForbidResult>());
+        Assert.That(await controller.Install(new(7, "9"), default),
+            Is.TypeOf<ForbidResult>());
         Assert.That(http.Requests, Is.Empty);
     }
 
@@ -76,7 +78,8 @@ public sealed class AdminControllerTests : DatabaseServiceTests
     public async Task Install_InvalidRequest_ReturnsBadRequestBeforeCallingProvider(bool invalidModel)
     {
         using var database = new PersonalDatabase(DataPath(""));
-        using var http = new TestHttp(_ => throw new AssertionException("Invalid installs must not reach the provider."));
+        using var http =
+            new TestHttp(_ => throw new AssertionException("Invalid installs must not reach the provider."));
         using var client = http.CreateClient("frida");
         using var controller = CreateController(database, client, IPAddress.Loopback);
         if (invalidModel)
@@ -84,7 +87,8 @@ public sealed class AdminControllerTests : DatabaseServiceTests
             controller.ModelState.AddModelError("version", "Invalid version");
         }
 
-        Assert.That(await controller.Install(invalidModel ? new(7, "9") : null, default), Is.TypeOf<BadRequestResult>());
+        Assert.That(await controller.Install(invalidModel ? new(7, "9") : null, default),
+            Is.TypeOf<BadRequestResult>());
         Assert.That(http.Requests, Is.Empty);
     }
 

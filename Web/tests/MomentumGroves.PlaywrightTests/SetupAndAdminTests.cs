@@ -13,9 +13,11 @@ public class SetupAndAdminTests : PageTest
     {
         using var host = await SqliteWebHost.StartAsync(seed: false);
         await Page.GotoAsync(host.BaseUrl);
-        await Expect(Page.Locator("#database-setup-missing code")).ToHaveTextAsync(new[] { "momentum.db", "food_and_recipes.db" });
+        await Expect(Page.Locator("#database-setup-missing code"))
+            .ToHaveTextAsync(new[] { "momentum.db", "food_and_recipes.db" });
         await Page.Locator("#database-setup-confirm").ClickAsync();
-        await Expect(Page.Locator("#database-setup-description")).ToContainTextAsync("Both local SQLite databases are ready.");
+        await Expect(Page.Locator("#database-setup-description"))
+            .ToContainTextAsync("Both local SQLite databases are ready.");
         await Expect(Page.Locator("#database-setup-form")).ToHaveCountAsync(0);
         await Page.GetByRole(AriaRole.Link, new() { Name = "Continue to dashboard" }).ClickAsync();
         await Expect(Page.Locator("#home-workouts")).Not.ToBeEmptyAsync();
@@ -45,7 +47,8 @@ public class SetupAndAdminTests : PageTest
         {
             using var body = System.Text.Json.JsonDocument.Parse(route.Request.PostData ?? "{}");
             var request = body.RootElement;
-            installed = route.Request.Method == "POST" && request.TryGetProperty("articleId", out var article) && article.GetInt64() == 42 &&
+            installed = route.Request.Method == "POST" && request.TryGetProperty("articleId", out var article) &&
+                        article.GetInt64() == 42 &&
                         request.TryGetProperty("version", out var release) && release.GetString() == "2";
             return route.FulfillAsync(new() { Json = new { success = installed, message = "Installation response" } });
         });

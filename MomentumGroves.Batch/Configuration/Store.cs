@@ -7,7 +7,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MomentumGroves.Batch.Configuration;
 
-public sealed record Store(string Root, string Distribution = "Ubuntu", string? Dotnet = null)
+public sealed record Store(string Root, string Distribution = "Ubuntu", string? Dotnet = null,
+    string? ExportRoot = null, string? FridaPath = null, bool MobileDataApiEnabled = false)
 {
     internal static readonly string Local = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MomentumGroves");
@@ -18,7 +19,8 @@ public sealed record Store(string Root, string Distribution = "Ubuntu", string? 
     internal static Store Load(string checkout)
     {
         string path = Path.Combine(checkout, "MomentumGroves.Batch", "batch.local.json");
-        return File.Exists(path) ? JsonSerializer.Deserialize<Store>(File.ReadAllText(path))! : new Store("");
+        return File.Exists(path) ? JsonSerializer.Deserialize<Store>(File.ReadAllText(path),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidDataException() : new Store("");
     }
 
     /// <summary>
@@ -42,9 +44,34 @@ public sealed record Store(string Root, string Distribution = "Ubuntu", string? 
     }
 
     /// <summary>
+    /// Resolves the configured CSV root and excludes reserved storage before navigation or publication.
+    /// </summary>
+    internal static string ExportDirectory(string checkout)
+    {
+        var settings = Load(checkout);
+        string path = settings.ExportRoot ?? "";
+        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(path) || path.Length < 4 ||
+            path[1] != ':' || path[2] is not ('/' or '\\'))
+        {
+            throw new InvalidDataException();
+        }
+        path = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+        var reserved = new List<string> { Local, Path.TrimEndingDirectorySeparator(Path.GetFullPath(checkout)) };
+        if (!string.IsNullOrWhiteSpace(settings.Root))
+        {
+            reserved.Add(Category(checkout, false));
+        }
+        if (path.Length <= 3 || reserved.Any(p => Within(path, p) || Within(p, path)))
+        {
+            throw new InvalidDataException();
+        }
+        return path;
+    }
+
+    /// <summary>
     /// Compares full path components including the trailing separator.
     /// </summary>
-    private static bool Within(string child, string parent)
+    internal static bool Within(string child, string parent)
     {
         return (child + "\\").StartsWith(parent + "\\", StringComparison.OrdinalIgnoreCase);
     }
@@ -70,7 +97,9 @@ public sealed record Store(string Root, string Distribution = "Ubuntu", string? 
         }
         return Directory.EnumerateFiles(registry, "*.published")
             .Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .Where(name => ValidName(name) && File.Exists(Path.Combine(folder, name)))
+            .Where(name => ValidName(name) && File.Exists(Path.Combine(folder, name)) &&
+                !File.GetAttributes(Path.Combine(folder, name)).HasFlag(FileAttributes.ReparsePoint) &&
+                !File.GetAttributes(Path.Combine(registry, name + ".published")).HasFlag(FileAttributes.ReparsePoint))
             .OrderDescending(StringComparer.Ordinal).ToArray();
     }
 
@@ -140,6 +169,53 @@ internal sealed class DirectoryGuard : IDisposable
             {
                 throw new InvalidDataException();
             }
+        }
+    }
+
+    /// <summary>
+    /// Checks effective directory access using OPEN_EXISTING only. For a first backup,
+    /// check the closest existing parent for permission to create the missing path.
+    /// </summary>
+    internal void CheckAccess(string path, bool requireExisting, bool writable, bool subdirectories = false)
+    {
+        const uint list = 1, addFile = 2, addDirectory = 4;
+        Pin(path, false);
+        string current = path;
+        while (!Directory.Exists(current))
+        {
+            string component = Path.GetFileName(current);
+            if (component.EndsWith('.') || component.EndsWith(' ') || component.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new InvalidDataException();
+            }
+            if (requireExisting)
+            {
+                throw new DirectoryNotFoundException();
+            }
+            try
+            {
+                _ = File.GetAttributes(current);
+                throw new InvalidDataException();
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                current = Path.GetDirectoryName(current) ?? throw new InvalidDataException();
+            }
+        }
+        uint access = current != path ? addDirectory : list;
+        if (writable && current == path)
+        {
+            access |= addFile;
+            if (subdirectories)
+            {
+                access |= addDirectory;
+            }
+        }
+        using var handle = CreateFile(current, access, FileShare.ReadWrite, IntPtr.Zero,
+            FileMode.Open, 0x02200000, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            throw new UnauthorizedAccessException();
         }
     }
 
