@@ -2,28 +2,25 @@
 
 ## Release overview
 
-Web 1.5 improves recovery between Windows updates and lets you import servings with foods from Mobile 2.0.
+Web 1.5 improves reliability across consecutive Windows updates and adds support for importing servings with foods from Mobile 2.0.
 
 ## Mobile 2.0 integration
 
-- Standalone sync now accepts servings alongside their gram-based foods. Web validates each serving and checks its food association on retries to prevent duplicate imports.
-- Web and Mobile now use the same code to calculate recipe totals and validate and scale servings. Fibre stays unknown when no ingredient supplies a value.
-
-## Supabase setup
-
-For Mobile serving creation, database administrators must reapply the [Mobile nutrition migration](docs/sql/momentum-groves-mobile-nutrition.sql) following the [integration instructions](docs/mobile-nutrition-integration.md). It adds the account-checked serving creation function without changing existing records. Installing the Windows update does not apply the migration.
+- Standalone sync now imports servings alongside foods measured in grams. Web validates each serving and checks its associated food on retries to prevent duplicate imports.
+- The Supabase integration now supports authenticated serving creation from Mobile without changing existing serving records.
+- Web and Mobile share recipe calculations and serving validation. Both preserve unknown fibre when no ingredient supplies a value.
 
 ## Windows updates
 
-- Web waits for the download archive to close before offering installation. You can select Install as soon as the update is ready.
-- Web reserves the update workspace directly beside the installation, avoiding extra temporary folders on the Desktop.
-- After the new version starts and the worker acknowledges startup, Web waits for the worker to release its files. It retries temporary locks and can remove verified read-only files.
-- If cleanup remains blocked, Web reports that the update installed with cleanup pending. Close the program holding the files and restart Web to resume cleanup.
+- Web waits for the download archive to close before enabling installation, preventing failures when installation starts immediately after a download.
+- Update files now stay alongside the installation, avoiding extra temporary folders on the Desktop.
+- After startup succeeds, Web waits for the update process to release its files. Cleanup retries temporary locks and can remove verified read-only files.
+- Web distinguishes a successful installation with cleanup pending from a failed update. Pending cleanup resumes on restart.
 
 ## Recovery
 
-- If the original installation is intact, Web can move verified, interrupted updates into a single `<installation>.web-recovery` folder. You can then download a fresh copy from Admin.
-- Cancelling a download preserves unexpected files and files you changed in the staging folder.
-- If the installation folder is missing or update records conflict, keep the recovery copies and follow the [Windows recovery instructions](docs/Windows.md#recovery-by-transaction-state).
+- When the original installation is intact, Web can archive verified files from interrupted updates in one recovery folder, allowing a fresh download from Admin.
+- Cancelling a download preserves unexpected files and files changed in the staging folder.
+- Web preserves recovery copies if the installation is missing or update records conflict.
 
-The currently installed version handles replacement during the upgrade to Web 1.5. The new download and replacement safeguards apply to subsequent updates.
+The new update safeguards take effect on subsequent updates after Web 1.5 is installed.
