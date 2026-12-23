@@ -133,7 +133,7 @@ public sealed class HomePage : Shell
         foods.Children.Add(NutritionLayout.Row(
             Tile("Scan barcode", NutritionSymbol.Barcode, () => OpenFoodAsync(FoodScan.Barcode), compact: true),
             Tile("Scan Nutrition Field", NutritionSymbol.Camera, () => OpenFoodAsync(FoodScan.Nutrition), compact: true),
-            Tile("Manual entry", NutritionSymbol.Plus, ChooseCreationAsync, compact: true)));
+            Tile("Manual entry", NutritionSymbol.Plus, ChooseManualEntryAsync, compact: true)));
         foods.Children.Add(Link("Servings", NutritionSymbol.Serving, () => CreateLibrary(NutritionLibraryKind.Servings)));
         if (_nutrition != null)
         {
@@ -217,17 +217,26 @@ public sealed class HomePage : Shell
         return IconButton(button, symbol, navigation: true);
     }
 
-    /// <summary>Separates manual creation of reusable foods and servings from intake registration.</summary>
-    /// <returns>The creation selection and navigation task.</returns>
-    private Task ChooseCreationAsync()
+    /// <summary>Offers reusable records and, when a diary is available, one-off intake.</summary>
+    /// <returns>The manual entry selection and navigation task.</returns>
+    private Task ChooseManualEntryAsync()
     {
         return OpenAsync(async () =>
         {
-            var choice = await DisplayActionSheet("Manual entry", "Cancel", null, "Create Food or Drink", "Create Serving");
+            var diary = _nutrition;
+            string[] options = diary == null
+                ? ["Create Food or Drink", "Create Serving"]
+                : ["Create Food or Drink", "Create Serving", "Log food", "Log drink"];
+            var choice = await DisplayActionSheet("Manual entry", "Cancel", null, options);
+            if (diary != _nutrition)
+            {
+                return null;
+            }
             return choice switch
             {
                 "Create Food or Drink" => FoodForm(),
                 "Create Serving" => _services.GetRequiredService<ServingCreationPage>(),
+                "Log food" or "Log drink" => diary?.CreateManualIntake(choice == "Log drink", NewLibrary(NutritionLibraryKind.Foods)),
                 _ => null
             };
         });

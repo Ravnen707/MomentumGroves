@@ -10,9 +10,6 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 partial class DiaryEditorPage
 {
-    private const string Library = "Search";
-    private const string ManualFood = "Manual food";
-    private const string ManualDrink = "Manual drink";
     private readonly SupabaseNutritionStore _store;
     private readonly DateOnly _date;
     private readonly Action<DiaryEntry> _confirmed;
@@ -21,24 +18,20 @@ partial class DiaryEditorPage
     private readonly NutritionLibraryViewModel? _account;
     private readonly VerticalStackLayout _body = new() { Spacing = 6 };
     private readonly ContentView _slot = new();
-    private readonly Picker _mode = new() { Title = "Intake source", ItemsSource = new[] { Library, ManualFood, ManualDrink } };
     private readonly Entry _query = Field("Search foods, drinks, servings and recipes");
     private readonly VerticalStackLayout _matches = new() { Spacing = 6 };
     private readonly Label _message = Text("", true);
     private readonly VerticalStackLayout _search = new() { Spacing = 6 };
-    private readonly Dictionary<string, IntakeForm> _manual = [];
     private IntakeForm? _active;
-    private IntakeForm? _selected;
     private NutritionLibraryViewModel? _reader;
     private NutritionChoice? _choice;
     private JsonObject? _snapshot;
     private CancellationTokenSource? _request;
     private Window? _window;
     private bool _visible;
-    private string Mode => _mode.SelectedItem as string ?? Library;
     private bool Current => _account?.CurrentAccount ?? true;
 
-    /// <summary>Hosts independent manual drafts and one selected library portion on the existing editor route.</summary>
+    /// <summary>Hosts a library search, manual intake or historical edit on the existing editor route.</summary>
     /// <param name="store">The account-scoped diary store.</param>
     /// <param name="date">The immutable intake date.</param>
     /// <param name="entry">An existing snapshot or starting template.</param>
@@ -47,16 +40,17 @@ partial class DiaryEditorPage
     /// <param name="refreshed">Reconciles a refreshed day.</param>
     /// <param name="library">Creates independent search cursors for new registrations.</param>
     /// <param name="source">An initial selection from the existing library browser.</param>
+    /// <param name="account">Account guard for manual registration without search.</param>
     public DiaryEditorPage(SupabaseNutritionStore store, DateOnly date, JsonObject entry, string? version,
         Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed, Func<NutritionLibraryKind, NutritionLibraryViewModel>? library = null,
-        object? source = null)
+        object? source = null, NutritionLibraryViewModel? account = null)
     {
         _store = store;
         _date = date;
         _confirmed = confirmed;
         _refreshed = refreshed;
         _library = library;
-        _account = library?.Invoke(NutritionLibraryKind.Foods);
+        _account = account ?? library?.Invoke(NutritionLibraryKind.Foods);
         Title = version == null ? "Register intake" : "Edit entry";
         if (library == null)
         {
@@ -84,58 +78,36 @@ partial class DiaryEditorPage
     /// <summary>Builds the shared registration controls without turning query text into a manual entry.</summary>
     private void BuildSearch()
     {
-        _mode.SelectedIndex = 0;
-        _mode.SelectedIndexChanged += (_, _) => SwitchMode();
         _query.MaxLength = 200;
         _query.TextChanged += async (_, _) => await SearchAsync();
-        _search.Children.Add(_query);
+        _search.Children.Add(NutritionLayout.Surface(_query, highlight: true, padding: 8));
         _search.Children.Add(_message);
         _search.Children.Add(_matches);
         _body.Children.Add(new VerticalStackLayout
         {
             Margin = new Thickness(12, 10, 12, 0), Spacing = 6,
-            Children = { Text($"Register for {_date:d}", true), _mode, _search }
+            Children = { Text($"Register for {_date:d}", true), _search }
         });
     }
 
-    /// <summary>Displays only the active draft while retaining the other modes' input controls.</summary>
-    /// <param name="form">The reviewed draft, or null until selection.</param>
-    private void ShowForm(IntakeForm? form)
+    /// <summary>Displays the portion being reviewed.</summary>
+    /// <param name="form">The reviewed draft.</param>
+    private void ShowForm(IntakeForm form)
     {
         _active = form;
         _slot.IsVisible = true;
-        _slot.Content = form?.Layout;
-        UpdateModeLock();
+        _slot.Content = form.Layout;
+        UpdateSearchLock();
     }
 
     /// <summary>Prevents replacing an unconfirmed registration before reconciliation.</summary>
-    private void UpdateModeLock()
+    private void UpdateSearchLock()
     {
-        _mode.IsEnabled = _search.IsEnabled = _active?.Locked != true;
-    }
-
-    /// <summary>Switches between the library and independent manual drafts.</summary>
-    private void SwitchMode()
-    {
-        _request?.Cancel();
-        _matches.Children.Clear();
-        _search.IsVisible = Mode is not (ManualFood or ManualDrink);
-        if (!_search.IsVisible)
-        {
-            if (!_manual.TryGetValue(Mode, out var form))
-            {
-                form = NewForm(DiaryPortions.Create(_date, Mode == ManualDrink, null));
-                _manual.Add(Mode, form);
-            }
-            ShowForm(form);
-            return;
-        }
-        ShowForm(_selected);
-        _ = SearchAsync();
+        _search.IsEnabled = _active?.Locked != true;
     }
 
     /// <summary>Creates a draft retaining the editor's original diary date.</summary>
-    /// <param name="entry">The selected snapshot or explicit manual template.</param>
+    /// <param name="entry">The selected library snapshot.</param>
     /// <returns>The editable portion.</returns>
     private IntakeForm NewForm(JsonObject entry)
     {
@@ -204,15 +176,15 @@ partial class DiaryEditorPage
     {
         _request?.Cancel();
         _matches.Children.Clear();
-        if (!_visible || !Current || !_search.IsVisible || _active?.Locked == true)
+        if (!_visible || !Current || _active?.Locked == true)
         {
             return;
         }
         var query = _query.Text?.Trim() ?? "";
         _slot.IsVisible = query.Length == 0;
-        if (query.Length == 0)
+        if (query.Length < 2)
         {
-            SetStatus(_message, _active != null ? "Search again to change the selected item." : "Search by name or choose manual entry.");
+            SetStatus(_message, _slot.IsVisible && _active != null ? "" : "Enter at least 2 characters to search.");
             return;
         }
         using var request = new CancellationTokenSource();
@@ -272,7 +244,7 @@ partial class DiaryEditorPage
         var warnings = new List<string>();
         foreach (var kind in Enum.GetValues<NutritionLibraryKind>())
         {
-            if (!Live(token) || query.Length < 2 && kind != NutritionLibraryKind.Recipes)
+            if (!Live(token))
             {
                 continue;
             }
@@ -297,8 +269,7 @@ partial class DiaryEditorPage
         }
         if (Live(token))
         {
-            var empty = query.Length < 2 ? "Enter at least 2 characters for foods and servings." : "No matching items.";
-            SetStatus(_message, warnings.Count > 0 ? string.Join(" ", warnings) : _matches.Children.Count == 0 ? empty : "");
+            SetStatus(_message, warnings.Count > 0 ? string.Join(" ", warnings) : _matches.Children.Count == 0 ? "No matching items." : "");
         }
     }
 
@@ -416,7 +387,7 @@ partial class DiaryEditorPage
     /// <returns>The detail read task.</returns>
     private async Task SelectAsync(NutritionLibraryViewModel reader, NutritionChoice choice)
     {
-        if (!_visible || !Current || Mode != Library || reader.Query != _query.Text?.Trim() || _active?.Locked == true)
+        if (!_visible || !Current || reader.Query != _query.Text?.Trim() || _active?.Locked == true)
         {
             return;
         }
@@ -456,14 +427,13 @@ partial class DiaryEditorPage
         }
     }
 
-    /// <summary>Replaces the selected portion while keeping independent manual drafts.</summary>
+    /// <summary>Opens the selected portion for review.</summary>
     /// <param name="entry">The source snapshot.</param>
     /// <param name="reader">The library to recheck before saving.</param>
     /// <param name="choice">The selected record's identity.</param>
     private void SelectEntry(JsonObject entry, NutritionLibraryViewModel reader, NutritionChoice choice)
     {
         var form = NewForm(entry);
-        _selected = form;
         _reader = reader;
         _choice = choice;
         _snapshot = entry;
@@ -477,7 +447,7 @@ partial class DiaryEditorPage
     private async Task<bool> VerifySelectionAsync()
     {
         _request?.Cancel();
-        if (_active != _selected || _reader == null || _choice == null || _snapshot == null)
+        if (_reader == null || _choice == null || _snapshot == null)
         {
             return Current && _visible;
         }

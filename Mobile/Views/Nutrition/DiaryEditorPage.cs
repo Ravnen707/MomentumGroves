@@ -486,7 +486,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 NavigationPage.SetHasBackButton(_page, true);
                 _busy = false;
                 _page._body.IsEnabled = true;
-                _page.UpdateModeLock();
+                _page.UpdateSearchLock();
                 _save.IsEnabled = !Locked;
                 _review.IsVisible = _model.Unconfirmed != null && !_finished;
             }
@@ -513,7 +513,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
             {
                 _busy = false;
                 _page._body.IsEnabled = true;
-                _page.UpdateModeLock();
+                _page.UpdateSearchLock();
                 _save.IsEnabled = !Locked;
                 _review.IsVisible = _model.Unconfirmed != null && !_finished;
             }

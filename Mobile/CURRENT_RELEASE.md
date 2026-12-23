@@ -18,8 +18,8 @@ Mobile opens on Nutrition. Switch between Nutrition, Foods, Training and More fr
 
 ## Logging food and drinks
 
-- In Supabase mode, **Foods → Log food or drink** searches only your saved foods and drinks, servings and recipes. One search covers all three libraries, even when your PC is off.
-- Choose **Manual food** or **Manual drink** to log an item without adding it to your library.
+- In Supabase mode, **Foods → Log food or drink** searches only your saved foods and drinks, servings and recipes. Enter at least two characters to search all three libraries, even when your PC is off.
+- To log an item without adding it to your library, open **Foods → Manual entry** and choose **Log food** or **Log drink**.
 - Adjust the quantity and review nutrition before saving. Use measured amounts, pieces, whole servings or recipe portions as applicable. Saved entries retain their nutritional values when the source changes.
 - Mobile checks for changed or deleted selections before saving, identifies cached results and distinguishes pending changes from confirmed saves.
 

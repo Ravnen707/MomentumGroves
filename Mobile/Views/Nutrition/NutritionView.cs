@@ -408,6 +408,17 @@ internal sealed class NutritionView : ContentView
         return page;
     }
 
+    /// <summary>Opens a one-off intake without searching or creating a library record.</summary>
+    /// <param name="drink">Whether to enter drink nutrition per 100 ml.</param>
+    /// <param name="account">Checks that the original diary account is still active.</param>
+    /// <returns>The manual editor for the selected date.</returns>
+    public Page CreateManualIntake(bool drink, NutritionLibraryViewModel account)
+    {
+        var date = Date;
+        return new DiaryEditorPage(_store, date, DiaryPortions.Create(date, drink, null), null,
+            saved => ApplyEntry(date, saved), ApplyDay, account: account);
+    }
+
     /// <summary>Captures the selected date for the lifetime of a searchable registration.</summary>
     /// <param name="library">Creates an account-bound cursor for each source.</param>
     /// <param name="source">Optional initial selection from a library shortcut.</param>
