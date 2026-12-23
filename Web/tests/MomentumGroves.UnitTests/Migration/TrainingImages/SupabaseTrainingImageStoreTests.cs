@@ -29,7 +29,8 @@ public sealed class SupabaseTrainingImageStoreTests
     [Test]
     public async Task ReadAsync_OtherBadRequest_ThrowsStorageException()
     {
-        using var handler = new TestHttp(_ => TestHttp.Response("""{"statusCode":400,"code":"InvalidRequest"}""", HttpStatusCode.BadRequest));
+        using var handler = new TestHttp(_ =>
+            TestHttp.Response("""{"statusCode":400,"code":"InvalidRequest"}""", HttpStatusCode.BadRequest));
         using var client = handler.CreateClient("training-images");
 
         Assert.That(async () => await CreateStore(client).ReadAsync("squat.jpg", CancellationToken.None),
@@ -52,7 +53,8 @@ public sealed class SupabaseTrainingImageStoreTests
         using var handler = new TestHttp(_ => TestHttp.Response(pages.Dequeue()));
         using var client = handler.CreateClient("training-images");
 
-        Assert.That(await CreateStore(client).ListAsync(CancellationToken.None), Is.EqualTo(firstPage.Append(lastImage)));
+        Assert.That(await CreateStore(client).ListAsync(CancellationToken.None),
+            Is.EqualTo(firstPage.Append(lastImage)));
         Assert.That(handler.Requests, Has.Count.EqualTo(2));
         using var firstRequest = JsonDocument.Parse(handler.Requests[0].Body);
         using var secondRequest = JsonDocument.Parse(handler.Requests[1].Body);

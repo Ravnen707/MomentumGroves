@@ -81,6 +81,7 @@ public sealed class DataSettingsPage : ContentPage
             {
                 await SignOutAsync();
             }
+
             _status.Text = "Force stop the app in Android App info, then reopen it to return to standalone storage.";
         });
 

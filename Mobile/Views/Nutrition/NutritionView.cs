@@ -42,7 +42,8 @@ internal sealed class NutritionView : ContentView
     /// <param name="host">The page owning alerts and navigation.</param>
     /// <param name="model">The shared date and confirmed diary snapshot.</param>
     /// <param name="diary">Whether to display consumption history.</param>
-    public NutritionView(SupabaseNutritionStore store, ContentPage host, NutritionDayViewModel model, bool diary = false)
+    public NutritionView(SupabaseNutritionStore store, ContentPage host, NutritionDayViewModel model,
+        bool diary = false)
     {
         _host = host;
         _store = store;
@@ -60,7 +61,10 @@ internal sealed class NutritionView : ContentView
                 await LoadAsync();
             }
         };
-        var dates = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 6 };
+        var dates = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 6
+        };
         var previous = Action("", () => ChangeDateAsync(-1));
         var next = Action("", () => ChangeDateAsync(1));
         SemanticProperties.SetDescription(previous, "Previous day");
@@ -103,9 +107,11 @@ internal sealed class NutritionView : ContentView
         else
         {
             list.ItemsSource = Array.Empty<DiaryEntry>();
-            header.Children.Insert(0, NutritionLayout.Banner("Nutrition", "Monitoring and nutritional overview", NutritionSymbol.Calories));
+            header.Children.Insert(0,
+                NutritionLayout.Banner("Nutrition", "Monitoring and nutritional overview", NutritionSymbol.Calories));
             header.Children.Add(IconButton(Action("Pending changes", OpenPendingAsync), NutritionSymbol.Queue));
         }
+
         Content = new Grid { Padding = new Thickness(14, 12, 14, 0), Children = { list } };
     }
 
@@ -121,6 +127,7 @@ internal sealed class NutritionView : ContentView
         {
             return;
         }
+
         var dateChanged = _date.Date != Date.ToDateTime(TimeOnly.MinValue);
         _date.Date = Date.ToDateTime(TimeOnly.MinValue);
         _visible = true;
@@ -130,9 +137,11 @@ internal sealed class NutritionView : ContentView
         {
             window.Resumed += WindowResumed;
         }
+
         var returning = _returningFromChild;
         _returningFromChild = false;
-        if (!returning || dateChanged || _model.Day?.Date != CalendarDate.ToKey(Date) || _observedSyncRevision != _store.SyncRevision)
+        if (!returning || dateChanged || _model.Day?.Date != CalendarDate.ToKey(Date) ||
+            _observedSyncRevision != _store.SyncRevision)
         {
             await LoadAsync();
         }
@@ -147,6 +156,7 @@ internal sealed class NutritionView : ContentView
         {
             window.Resumed -= WindowResumed;
         }
+
         _visible = false;
         _store.QueueChanged -= OnQueueChanged;
         _read?.Cancel();
@@ -173,6 +183,7 @@ internal sealed class NutritionView : ContentView
         {
             _date.Date = Date.AddDays(delta).ToDateTime(TimeOnly.MinValue);
         }
+
         return Task.CompletedTask;
     }
 
@@ -193,6 +204,7 @@ internal sealed class NutritionView : ContentView
         {
             return;
         }
+
         var previous = _read;
         using var request = new CancellationTokenSource();
         _read = request;
@@ -218,7 +230,10 @@ internal sealed class NutritionView : ContentView
                 _model.Apply(result.Day, result.Settings);
                 ApplyDay(result.Day);
                 _flags.IsEnabled = true;
-                SetStatus(_status, result.Day.IsCached || result.Settings.IsCached ? "Showing cached data. Pending changes appear separately." : "");
+                SetStatus(_status,
+                    result.Day.IsCached || result.Settings.IsCached
+                        ? "Showing cached data. Pending changes appear separately."
+                        : "");
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
@@ -287,8 +302,9 @@ internal sealed class NutritionView : ContentView
         {
             return;
         }
+
         if (!_model.Entries.Select(entry => (entry.Entry["id"]?.ToString(), entry.Version))
-            .SequenceEqual(day.Entries.Select(entry => (entry.Entry["id"]?.ToString(), entry.Version))))
+                .SequenceEqual(day.Entries.Select(entry => (entry.Entry["id"]?.ToString(), entry.Version))))
         {
             _model.Entries.Clear();
             foreach (var entry in day.Entries)
@@ -296,6 +312,7 @@ internal sealed class NutritionView : ContentView
                 _model.Entries.Add(entry);
             }
         }
+
         if (_model.Day?.Date == day.Date && _model.Settings is { } settings)
         {
             _model.Apply(day, settings);
@@ -304,6 +321,7 @@ internal sealed class NutritionView : ContentView
         {
             SetAppearance(day.SickDay, day.CheatDay);
         }
+
         UpdateOverview();
     }
 
@@ -332,20 +350,25 @@ internal sealed class NutritionView : ContentView
         _overview.Children.Clear();
         if (day.SickDay || day.CheatDay)
         {
-            var status = day.SickDay ? "Sick day active · assessment paused" : "Cheat day active · intake counts towards balance";
+            var status = day.SickDay
+                ? "Sick day active · assessment paused"
+                : "Cheat day active · intake counts towards balance";
             if (day.SickDay && day.CheatDay)
             {
                 status = "Sick and cheat day active · assessment paused";
             }
+
             var message = Text(status);
             message.SetDynamicResource(Label.TextColorProperty, NutritionLayout.Accent);
             var notice = NutritionLayout.Surface(message, highlight: true);
             _overview.Children.Add(notice);
         }
+
         if (_diary)
         {
             return;
         }
+
         _overview.Children.Add(NutritionLayout.Heading("Daily nutrition"));
         _overview.Children.Add(Text(effective, true));
         if (bands.Count == 5)
@@ -402,6 +425,7 @@ internal sealed class NutritionView : ContentView
         {
             return _logPage;
         }
+
         var page = new ConsumptionLogPage { Title = "Log" };
         page.Content = new NutritionView(_store, page, _model, diary: true);
         _logPage = page;
@@ -448,7 +472,8 @@ internal sealed class NutritionView : ContentView
     /// <returns>The historical entry editor.</returns>
     private DiaryEditorPage BuildEditor(DateOnly date, DiaryEntry entry)
     {
-        return new DiaryEditorPage(_store, date, entry.Entry, entry.Version, saved => ApplyEntry(date, saved), ApplyDay);
+        return new DiaryEditorPage(_store, date, entry.Entry, entry.Version, saved => ApplyEntry(date, saved),
+            ApplyDay);
     }
 
     /// <summary>
@@ -458,12 +483,14 @@ internal sealed class NutritionView : ContentView
     /// <param name="saved">The server-confirmed entry.</param>
     private void ApplyEntry(DateOnly date, DiaryEntry saved)
     {
-        if (Date != date || _model.Day is not { } day || day.Date != CalendarDate.ToKey(date) || _model.Settings is not { } settings)
+        if (Date != date || _model.Day is not { } day || day.Date != CalendarDate.ToKey(date) ||
+            _model.Settings is not { } settings)
         {
             return;
         }
 
-        var current = _model.Entries.FirstOrDefault(entry => entry.Entry["id"]?.ToString() == saved.Entry["id"]?.ToString());
+        var current =
+            _model.Entries.FirstOrDefault(entry => entry.Entry["id"]?.ToString() == saved.Entry["id"]?.ToString());
         if (current is null)
         {
             _model.Entries.Add(saved);
@@ -472,6 +499,7 @@ internal sealed class NutritionView : ContentView
         {
             _model.Entries[_model.Entries.IndexOf(current)] = saved;
         }
+
         _model.Apply(day with { Entries = [.. _model.Entries] }, settings);
         UpdateOverview();
     }
@@ -487,6 +515,7 @@ internal sealed class NutritionView : ContentView
         {
             return;
         }
+
         _opening = true;
         _returningFromChild = true;
         try
@@ -517,14 +546,17 @@ internal sealed class NutritionView : ContentView
         card.Children.Add(NutritionLayout.Row(
             Action("Edit", () => card.BindingContext is DiaryEntry entry ? OpenEditorAsync(entry) : Task.CompletedTask),
             Action("Move", () => card.BindingContext is DiaryEntry entry ? OpenMoveAsync(entry) : Task.CompletedTask),
-            Action("Delete", () => card.BindingContext is DiaryEntry entry ? DeleteAsync(entry) : Task.CompletedTask, destructive: true)));
+            Action("Delete", () => card.BindingContext is DiaryEntry entry ? DeleteAsync(entry) : Task.CompletedTask,
+                destructive: true)));
         card.BindingContextChanged += (_, _) =>
         {
             if (card.BindingContext is DiaryEntry entry)
             {
                 title.Text = entry.Entry["name"]?.ToString();
                 var quantity = EntryQuantity(entry);
-                details.Text = $"{quantity} · {DiaryPortions.Number(entry.Entry["kcal"]):0.#} kcal\n{entry.Entry["notes"]}".TrimEnd();
+                details.Text =
+                    $"{quantity} · {DiaryPortions.Number(entry.Entry["kcal"]):0.#} kcal\n{entry.Entry["notes"]}"
+                        .TrimEnd();
             }
         };
         var surface = NutritionLayout.Surface(card);
@@ -545,7 +577,8 @@ internal sealed class NutritionView : ContentView
         }
 
         return entry.Entry["unit"] is { } unit
-            ? $"{entry.Entry["grams"]} {unit}" : entry.Entry["ingredients"]?.ToString();
+            ? $"{entry.Entry["grams"]} {unit}"
+            : entry.Entry["ingredients"]?.ToString();
     }
 
     /// <summary>
@@ -559,6 +592,7 @@ internal sealed class NutritionView : ContentView
         {
             return;
         }
+
         var date = Date;
         _mutating = true;
         _date.IsEnabled = false;
@@ -575,6 +609,7 @@ internal sealed class NutritionView : ContentView
             {
                 return;
             }
+
             NavigationPage.SetHasBackButton(_host, false);
             await _model.DeleteAsync(date, entry);
             ApplyDeletedEntry(date, entry);
@@ -594,11 +629,13 @@ internal sealed class NutritionView : ContentView
             _mutating = false;
             _date.IsEnabled = true;
         }
+
         if (refresh && _visible)
         {
             await LoadAsync();
             SetStatus(_status, _model.Entries.Any(item => item.Entry["id"]?.ToString() == entry.Entry["id"]?.ToString())
-                ? $"{failure} Review the diary before deleting again." : "The entry is absent from the refreshed diary.", NutritionLayout.Warning);
+                ? $"{failure} Review the diary before deleting again."
+                : "The entry is absent from the refreshed diary.", NutritionLayout.Warning);
         }
     }
 
@@ -607,10 +644,12 @@ internal sealed class NutritionView : ContentView
     /// <param name="entry">The deleted diary entry.</param>
     private void ApplyDeletedEntry(DateOnly date, DiaryEntry entry)
     {
-        if (Date != date || _model.Day is not { } day || day.Date != CalendarDate.ToKey(date) || _model.Settings is not { } settings)
+        if (Date != date || _model.Day is not { } day || day.Date != CalendarDate.ToKey(date) ||
+            _model.Settings is not { } settings)
         {
             return;
         }
+
         _model.Entries.Remove(entry);
         _model.Apply(day with { Entries = [.. _model.Entries] }, settings);
         UpdateOverview();
@@ -696,7 +735,8 @@ internal sealed class NutritionView : ContentView
         try
         {
             await _store.MoveEntryAsync(date, destination, entry);
-            if (Date == date && _model.Day is { } day && day.Date == CalendarDate.ToKey(date) && _model.Settings is { } settings)
+            if (Date == date && _model.Day is { } day && day.Date == CalendarDate.ToKey(date) &&
+                _model.Settings is { } settings)
             {
                 _model.Entries.Remove(entry);
                 _model.Apply(day with { Entries = [.. _model.Entries] }, settings);
@@ -723,7 +763,8 @@ internal sealed class NutritionView : ContentView
     /// <returns>The confirmation and update task.</returns>
     private async Task EditFlagsAsync(bool toggleSick)
     {
-        if (!_visible || _mutating || _read is not null || _model.Day is not { } day || day.Date != CalendarDate.ToKey(Date))
+        if (!_visible || _mutating || _read is not null || _model.Day is not { } day ||
+            day.Date != CalendarDate.ToKey(Date))
         {
             return;
         }
@@ -734,7 +775,8 @@ internal sealed class NutritionView : ContentView
         var conflict = false;
         try
         {
-            var confirmed = await _store.SaveFlagsAsync(date, day, toggleSick ? !day.SickDay : day.SickDay, toggleSick ? day.CheatDay : !day.CheatDay);
+            var confirmed = await _store.SaveFlagsAsync(date, day, toggleSick ? !day.SickDay : day.SickDay,
+                toggleSick ? day.CheatDay : !day.CheatDay);
             ApplyDay(day with { SickDay = confirmed.SickDay, CheatDay = confirmed.CheatDay });
             SetStatus(_status, "");
         }
@@ -752,10 +794,12 @@ internal sealed class NutritionView : ContentView
             _mutating = false;
             _flags.IsEnabled = _date.IsEnabled = true;
         }
+
         if (conflict)
         {
             await LoadAsync();
-            SetStatus(_status, "The day flags changed elsewhere. Review the refreshed values before editing again.", NutritionLayout.Warning);
+            SetStatus(_status, "The day flags changed elsewhere. Review the refreshed values before editing again.",
+                NutritionLayout.Warning);
         }
     }
 }

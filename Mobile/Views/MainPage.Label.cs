@@ -27,6 +27,7 @@ public partial class MainPage
         {
             return;
         }
+
         if (column == null && portion != null)
         {
             portion = await ConfirmServingAsync(portion, account, visit);
@@ -35,19 +36,23 @@ public partial class MainPage
                 column = portion.PerHundred(amount, unit);
             }
         }
+
         if (column == null || !CurrentDraft(account, visit))
         {
             return;
         }
+
         var volume = portion != null && (column.Unit != "g" || portion.Unit == "ml");
         if (volume && (!await ConfirmVolumeAsync(column.Unit) || !CurrentDraft(account, visit)))
         {
             return;
         }
+
         if (!await ConfirmReplacementAsync(false) || !CurrentDraft(account, visit))
         {
             return;
         }
+
         ApplyScan(column);
         _createServing = portion != null && column.Unit == "g";
         _servingGrams = portion is { Unit: "g", Quantity: > 0 } ? portion.Quantity : null;
@@ -64,9 +69,13 @@ public partial class MainPage
     {
         if (unit == "g")
         {
-            return DisplayAlert("Serving weight needed", "Enter a measured gram weight on the serving page. Millilitres cannot be used as grams.", "Continue", "Cancel");
+            return DisplayAlert("Serving weight needed",
+                "Enter a measured gram weight on the serving page. Millilitres cannot be used as grams.", "Continue",
+                "Cancel");
         }
-        return DisplayAlert("Volume-based food", "Servings require a food measured in grams. Save only the food per 100 ml?", "Food only", "Cancel");
+
+        return DisplayAlert("Volume-based food",
+            "Servings require a food measured in grams. Save only the food per 100 ml?", "Food only", "Cancel");
     }
 
     /// <summary>Selects a single source of nutrient values without merging manufacturer rounding differences.</summary>
@@ -80,12 +89,16 @@ public partial class MainPage
             var basis = only.Serving || only.Unit != null ? only : await ResolveBasisAsync(only);
             return basis?.Serving == true ? (null, basis) : (basis, null);
         }
+
         var standard = columns.Single(column => !column.Serving);
         var serving = columns.Single(column => column.Serving);
         var perHundred = $"Per 100 {standard.Unit}";
-        var portion = serving.Quantity is > 0 ? $"Per serving ({serving.Quantity} {serving.Unit})" : "Per serving (enter quantity)";
+        var portion = serving.Quantity is > 0
+            ? $"Per serving ({serving.Quantity} {serving.Unit})"
+            : "Per serving (enter quantity)";
         var choice = await DisplayActionSheet("Nutrition basis", "Cancel", null, perHundred, portion, "Both");
-        return (choice == perHundred || choice == "Both" ? standard : null, choice == portion || choice == "Both" ? serving : null);
+        return (choice == perHundred || choice == "Both" ? standard : null,
+            choice == portion || choice == "Both" ? serving : null);
     }
 
     /// <summary>Requires a manual basis for a single column without a readable heading.</summary>
@@ -93,7 +106,8 @@ public partial class MainPage
     /// <returns>The manually identified column or null on cancellation.</returns>
     private async Task<LabelColumn?> ResolveBasisAsync(LabelColumn column)
     {
-        var choice = await DisplayActionSheet("Confirm the printed basis", "Cancel", null, "Per 100 g", "Per 100 ml", "Per serving");
+        var choice = await DisplayActionSheet("Confirm the printed basis", "Cancel", null, "Per 100 g", "Per 100 ml",
+            "Per serving");
         return choice switch
         {
             "Per 100 g" => column with { Unit = "g", Quantity = 100 },
@@ -115,21 +129,26 @@ public partial class MainPage
         {
             return null;
         }
+
         var message = $"Confirm the amount in {unit} to calculate the food per 100 {unit}.";
         while (CurrentDraft(account, visit))
         {
             var input = await DisplayPromptAsync("Serving quantity", message, "Continue", "Cancel",
-                keyboard: Keyboard.Numeric, initialValue: column.Quantity?.ToString(CultureInfo.InvariantCulture) ?? "");
+                keyboard: Keyboard.Numeric,
+                initialValue: column.Quantity?.ToString(CultureInfo.InvariantCulture) ?? "");
             if (input == null || !CurrentDraft(account, visit))
             {
                 return null;
             }
+
             if (TryNumber(input, out var quantity) && quantity > 0 && double.IsFinite(100d / quantity))
             {
                 return column with { Quantity = quantity, Unit = unit };
             }
+
             message = $"Enter a positive amount in {unit}.";
         }
+
         return null;
     }
 
@@ -139,12 +158,15 @@ public partial class MainPage
     private async Task<bool> ConfirmReplacementAsync(bool replaceName)
     {
         Entry[] fields = [KcalInput, ProteinInput, CarbsInput, FatInput, FiberInput];
-        if (!fields.Any(field => !string.IsNullOrWhiteSpace(field.Text)) && (!replaceName || string.IsNullOrWhiteSpace(NameInput.Text)))
+        if (!fields.Any(field => !string.IsNullOrWhiteSpace(field.Text)) &&
+            (!replaceName || string.IsNullOrWhiteSpace(NameInput.Text)))
         {
             return true;
         }
+
         var target = replaceName ? "name, unit and nutrition values" : "unit and nutrition values";
-        return await DisplayAlert("Replace draft?", $"Replace the {target}? Unread values will be left blank.", "Replace", "Keep draft");
+        return await DisplayAlert("Replace draft?", $"Replace the {target}? Unread values will be left blank.",
+            "Replace", "Keep draft");
     }
 
     /// <summary>Populates the existing food inputs without saving or inferring missing values.</summary>
@@ -158,7 +180,8 @@ public partial class MainPage
         CarbsInput.Text = column.Carbs?.ToString(CultureInfo.InvariantCulture) ?? "";
         FatInput.Text = column.Fat?.ToString(CultureInfo.InvariantCulture) ?? "";
         FiberInput.Text = column.Fibre?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FormStatus.Text = "Check the unit and every value before saving. Complete missing fields and leave unknown fibre blank.";
+        FormStatus.Text =
+            "Check the unit and every value before saving. Complete missing fields and leave unknown fibre blank.";
         FormStatus.IsVisible = true;
     }
 }

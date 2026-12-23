@@ -47,16 +47,20 @@ public class ServingCreationViewModel
                 throw new DataStoreException("Reopen the serving form for the active account.");
             }
         }
+
         var rows = await _foods.GetFoodsAsync(token);
         token.ThrowIfCancellationRequested();
         if (!Current)
         {
             throw new DataStoreException("Reopen the serving form for the active account.");
         }
+
         Sources = rows.Where(food => food.Unit == "g").OrderBy(food => food.Name).ToList();
         var previous = Selected;
-        Selected = previous == null ? null : Sources.FirstOrDefault(food =>
-            _provider.IsCloud ? food.CloudId != null && food.CloudId == previous.CloudId : food.Id == previous.Id);
+        Selected = previous == null
+            ? null
+            : Sources.FirstOrDefault(food =>
+                _provider.IsCloud ? food.CloudId != null && food.CloudId == previous.CloudId : food.Id == previous.Id);
     }
 
     /// <summary>Computes a preview from the current source without storing a nutritional snapshot.</summary>
@@ -69,6 +73,7 @@ public class ServingCreationViewModel
         {
             throw new DataStoreException("Choose a food measured in grams.");
         }
+
         return ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, weight);
     }
 
@@ -84,10 +89,12 @@ public class ServingCreationViewModel
         {
             return;
         }
+
         if (!Current || Selected is not { Unit: "g" } food || !Sources.Contains(food))
         {
             throw new DataStoreException("Select an available food measured in grams.");
         }
+
         ServingRules.Validate(name, weight, true);
         Preview(weight);
         var request = new ServingRequest(_request, name.Trim(), weight);
@@ -102,6 +109,7 @@ public class ServingCreationViewModel
             default:
                 throw new DataStoreException("Reopen the serving form for the active account.");
         }
+
         Saved = true;
     }
 }

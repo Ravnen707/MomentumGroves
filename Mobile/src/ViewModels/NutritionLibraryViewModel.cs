@@ -33,7 +33,8 @@ internal sealed class NutritionLibraryViewModel
     /// <param name="kind">The library to browse.</param>
     /// <param name="foods">The provider's authorized food management store.</param>
     /// <param name="provider">The active provider and account revision.</param>
-    public NutritionLibraryViewModel(SupabaseNutritionStore? store, NutritionLibraryKind kind, IFoodStore foods, DataProvider provider)
+    public NutritionLibraryViewModel(SupabaseNutritionStore? store, NutritionLibraryKind kind, IFoodStore foods,
+        DataProvider provider)
     {
         _store = store;
         _foods = foods;
@@ -56,8 +57,11 @@ internal sealed class NutritionLibraryViewModel
             if (Kind == NutritionLibraryKind.Servings)
             {
                 var rows = saved.SelectMany(food => (food.Servings ?? []).Select(item => LocalServing(food, item)));
-                return (rows.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).OrderBy(row => row.Name).ToArray(), null);
+                return (
+                    rows.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(row => row.Name).ToArray(), null);
             }
+
             return (saved.Where(food => food.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(food => food.Name).Select(LocalChoice).ToArray(), null);
         }
@@ -90,7 +94,8 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>A local serving row for the existing browser.</returns>
     private static NutritionChoice LocalServing(FoodDto food, ServingRequest serving)
     {
-        var nutrients = ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, serving.Weight);
+        var nutrients = ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100,
+            serving.Weight);
         var line = NutritionLine(nutrients, $"{serving.Weight:0.##} g · {food.Name} · Pending sync");
         return new NutritionChoice(0, serving.Name, line, serving);
     }
@@ -100,7 +105,8 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>A searchable row retaining the local record for management.</returns>
     private NutritionChoice LocalChoice(FoodDto food)
     {
-        var line = NutritionLine(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), $"per 100 {food.Unit}");
+        var line = NutritionLine(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber),
+            $"per 100 {food.Unit}");
         return new NutritionChoice(0, food.Name + _provider.FoodSuffix, line, food);
     }
 
@@ -121,18 +127,21 @@ internal sealed class NutritionLibraryViewModel
         var food = choice.Source switch
         {
             FoodDto local when !_provider.IsCloud => foods.SingleOrDefault(item => item.Id == local.Id),
-            NutritionFood cloud when _provider.IsCloud => foods.SingleOrDefault(item => item.CloudId == cloud.Id && !string.IsNullOrEmpty(item.CloudVersion)),
+            NutritionFood cloud when _provider.IsCloud => foods.SingleOrDefault(item =>
+                item.CloudId == cloud.Id && !string.IsNullOrEmpty(item.CloudVersion)),
             _ => null
         };
         if (food == null || !CurrentAccount)
         {
             throw new DataStoreException("This food is unavailable for editing. Refresh Food Database.");
         }
+
         var original = choice.Source is FoodDto saved ? Snapshot(choice.Id, saved) : choice.Source as NutritionFood;
         if (original != Snapshot(choice.Id, food))
         {
             throw new DataStoreException("This food changed. Refresh Food Database before continuing.");
         }
+
         return food;
     }
 
@@ -155,6 +164,7 @@ internal sealed class NutritionLibraryViewModel
         {
             throw new DataStoreException("Reopen Food Database for the active account.");
         }
+
         return _foods.DeleteAsync(food);
     }
 
@@ -169,6 +179,7 @@ internal sealed class NutritionLibraryViewModel
         {
             _localRevision = local.SyncRevision;
         }
+
         Loaded = true;
     }
 
@@ -268,10 +279,12 @@ internal sealed class NutritionLibraryViewModel
         {
             return null;
         }
+
         if (Kind != NutritionLibraryKind.Foods)
         {
             return await ReadDetailAsync(choice, token);
         }
+
         Cached = false;
         var page = await _store.ReadFoodsAsync(choice.Id - 1, token, () => Cached = true);
         return page.FirstOrDefault(food => food.Id == choice.Id);
@@ -289,6 +302,7 @@ internal sealed class NutritionLibraryViewModel
         {
             return choice.Source;
         }
+
         var store = _store ?? throw new DataStoreException("This library requires Supabase.");
         switch (Kind)
         {
@@ -303,11 +317,13 @@ internal sealed class NutritionLibraryViewModel
                 {
                     return serving;
                 }
+
                 var recipe = await ReadRecipeAsync(store, serving.RecipeId.Value, token);
                 if (Cached)
                 {
                     return serving;
                 }
+
                 return RecipeServing(serving, recipe);
             default:
                 return choice.Source;
@@ -328,6 +344,7 @@ internal sealed class NutritionLibraryViewModel
         {
             return recipe;
         }
+
         var totals = RecipeNutrition.Calculate(ingredients.Select(item => (item.Amount,
             new Nutrients(item.Kcal, item.Protein, item.Carbs, item.Fat, item.Fiber))));
         var weight = recipe.FinishedWeight is > 0 ? recipe.FinishedWeight :
@@ -350,6 +367,7 @@ internal sealed class NutritionLibraryViewModel
         {
             return serving with { Nutrition = null };
         }
+
         var basis = new Nutrients(recipe.Kcal, recipe.Protein, recipe.Carbs, recipe.Fat, recipe.Fiber);
         var scaled = ServingRules.Scale(basis, recipe.MealWeightInGrams.Value, serving.Weight);
         return serving with

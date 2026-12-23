@@ -5,7 +5,8 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal static class NutritionControls
 {
-    private static readonly BindableProperty PrimaryProperty = BindableProperty.CreateAttached("Primary", typeof(bool), typeof(NutritionControls), false);
+    private static readonly BindableProperty PrimaryProperty =
+        BindableProperty.CreateAttached("Primary", typeof(bool), typeof(NutritionControls), false);
 
     /// <summary>
     /// Builds an action consistent with the app's palette.
@@ -44,7 +45,8 @@ internal static class NutritionControls
         label.HorizontalTextAlignment = TextAlignment.Center;
         var face = new VerticalStackLayout
         {
-            InputTransparent = true, Padding = new Thickness(compact ? 4 : 14, 14), Spacing = 8, VerticalOptions = LayoutOptions.Center,
+            InputTransparent = true, Padding = new Thickness(compact ? 4 : 14, 14), Spacing = 8,
+            VerticalOptions = LayoutOptions.Center,
             Children = { new NutritionIcon(symbol, 30), label }
         };
         AutomationProperties.SetExcludedWithChildren(face, true);
@@ -70,9 +72,12 @@ internal static class NutritionControls
         button.RemoveDynamicResource(Button.TextColorProperty);
         button.TextColor = Colors.Transparent;
         var iconColor = primary ? foreground : NutritionLayout.Accent;
-        var overlay = new Grid { InputTransparent = true, ColumnSpacing = navigation ? 10 : 5,
+        var overlay = new Grid
+        {
+            InputTransparent = true, ColumnSpacing = navigation ? 10 : 5,
             HorizontalOptions = navigation ? LayoutOptions.Fill : LayoutOptions.Center,
-            Padding = navigation ? new Thickness(12, 0) : new Thickness(5, 0) };
+            Padding = navigation ? new Thickness(12, 0) : new Thickness(5, 0)
+        };
         overlay.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         overlay.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         overlay.Add(new NutritionIcon(icon, navigation ? 21 : 15, iconColor), 0);
@@ -80,11 +85,13 @@ internal static class NutritionControls
         {
             overlay.Add(label, 1);
         }
+
         if (navigation)
         {
             overlay.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
             overlay.Add(new NutritionIcon(NutritionSymbol.Chevron, 15, primary ? foreground : "ChevronColor"), 2);
         }
+
         AutomationProperties.SetExcludedWithChildren(overlay, true);
         button.PropertyChanged += (_, args) =>
         {
@@ -137,13 +144,15 @@ internal static class NutritionControls
         }
 
         if ((double.TryParse(entry.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) ||
-             double.TryParse(entry.Text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value)) &&
+             double.TryParse(entry.Text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture,
+                 out value)) &&
             double.IsFinite(value))
         {
             return value;
         }
 
-        throw new DataStoreException($"Enter a valid number for {SemanticProperties.GetDescription(entry) ?? entry.Placeholder}.");
+        throw new DataStoreException(
+            $"Enter a valid number for {SemanticProperties.GetDescription(entry) ?? entry.Placeholder}.");
     }
 
     /// <summary>Updates inline feedback and restores its normal colour after an error clears.</summary>
@@ -163,6 +172,8 @@ internal static class NutritionControls
     /// <returns>A message suitable for an inline status label.</returns>
     public static string Error(Exception error)
     {
-        return error is DataStoreException or NutritionConflictException or NutritionConnectionException ? error.Message : "Could not complete the request. Check the connection and try again.";
+        return error is DataStoreException or NutritionConflictException or NutritionConnectionException
+            ? error.Message
+            : "Could not complete the request. Check the connection and try again.";
     }
 }

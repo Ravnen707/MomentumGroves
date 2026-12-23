@@ -29,22 +29,26 @@ public sealed class MobileFoodSyncController : ControllerBase
     /// <param name="token">Cancels superseded queries.</param>
     /// <returns>Web catalogue results or an authentication, validation or availability error.</returns>
     [HttpPost("catalogue")]
-    public async Task<IActionResult> Catalogue([FromBody] string query, [FromQuery] bool drinks, [FromServices] FoodService foods,
+    public async Task<IActionResult> Catalogue([FromBody] string query, [FromQuery] bool drinks,
+        [FromServices] FoodService foods,
         [FromServices] DrinkService beverages, CancellationToken token)
     {
         if (!_service.IsAuthorized(Request.Headers["X-Momentum-Sync-Key"].ToString()))
         {
             return Unauthorized();
         }
+
         if (string.IsNullOrWhiteSpace(query) || query.Trim().Length is < 2 or > 80)
         {
             return BadRequest();
         }
+
         if (drinks)
         {
             var result = await beverages.SearchAsync(query.Trim(), token);
             return result.Success ? Ok(result.Drinks) : StatusCode(503);
         }
+
         var matches = await foods.SearchAsync(query.Trim(), token);
         return matches.Success ? Ok(matches.Results) : StatusCode(503);
     }

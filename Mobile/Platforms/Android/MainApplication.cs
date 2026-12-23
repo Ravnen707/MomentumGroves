@@ -24,9 +24,12 @@ public class MainApplication : MauiApplication
     public static void ApplyPalette(ResourceDictionary resources, bool light)
     {
         AppCompatDelegate.DefaultNightMode = light ? AppCompatDelegate.ModeNightNo : AppCompatDelegate.ModeNightYes;
-        resources["BrandColor"] = ReadColor(light ? Resource.Color.groves_light_accent : Resource.Color.groves_dark_accent);
-        resources["CanvasColor"] = ReadColor(light ? Resource.Color.groves_light_canvas : Resource.Color.groves_dark_canvas);
-        resources["PanelColor"] = ReadColor(light ? Resource.Color.groves_light_panel : Resource.Color.groves_dark_panel);
+        resources["BrandColor"] =
+            ReadColor(light ? Resource.Color.groves_light_accent : Resource.Color.groves_dark_accent);
+        resources["CanvasColor"] =
+            ReadColor(light ? Resource.Color.groves_light_canvas : Resource.Color.groves_dark_canvas);
+        resources["PanelColor"] =
+            ReadColor(light ? Resource.Color.groves_light_panel : Resource.Color.groves_dark_panel);
         resources["InkColor"] = ReadColor(light ? Resource.Color.groves_light_text : Resource.Color.groves_dark_text);
     }
 
@@ -35,7 +38,9 @@ public class MainApplication : MauiApplication
     /// <returns>The equivalent MAUI colour.</returns>
     private static Color ReadColor(int id)
     {
-        var native = new Android.Graphics.Color(AndroidX.Core.Content.ContextCompat.GetColor(Android.App.Application.Context, id));
+        var native =
+            new Android.Graphics.Color(
+                AndroidX.Core.Content.ContextCompat.GetColor(Android.App.Application.Context, id));
         return Color.FromRgb(native.R, native.G, native.B);
     }
 

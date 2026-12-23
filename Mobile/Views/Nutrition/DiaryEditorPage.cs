@@ -23,11 +23,14 @@ internal sealed partial class DiaryEditorPage : ContentPage
         private readonly Entry _amount;
         private readonly Editor _notes = new() { Placeholder = "Notes", AutoSize = EditorAutoSizeOption.TextChanges };
         private readonly Picker _unit = new() { Title = "Measurement unit", ItemsSource = new[] { "g", "ml", "pc" } };
+
         private readonly Entry[] _basis =
         [
-            Field("Calories", Keyboard.Numeric), Field("Protein", Keyboard.Numeric), Field("Carbohydrates", Keyboard.Numeric),
+            Field("Calories", Keyboard.Numeric), Field("Protein", Keyboard.Numeric),
+            Field("Carbohydrates", Keyboard.Numeric),
             Field("Fat", Keyboard.Numeric), Field("Fibre (optional)", Keyboard.Numeric)
         ];
+
         private readonly Label _status = Text("", true);
         private readonly ContentView _portion = new();
         private string _portionDescription = "";
@@ -58,7 +61,8 @@ internal sealed partial class DiaryEditorPage : ContentPage
         /// <param name="version">The captured version, or null for a new entry.</param>
         /// <param name="confirmed">Receives the confirmed entry.</param>
         /// <param name="refreshed">Receives refreshed diary data after a failed save.</param>
-        public IntakeForm(DiaryEditorPage page, SupabaseNutritionStore store, DateOnly date, JsonObject entry, string? version,
+        public IntakeForm(DiaryEditorPage page, SupabaseNutritionStore store, DateOnly date, JsonObject entry,
+            string? version,
             Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed)
         {
             _page = page;
@@ -70,7 +74,8 @@ internal sealed partial class DiaryEditorPage : ContentPage
             var drink = entry["type"]?.ToString() == "drink";
             var servings = entry["ingredientItems"] is JsonArray { Count: 1 } && item?["servingBasis"] is JsonObject;
             _manualFood = DiaryPortions.IsManualFood(entry);
-            var mixed = entry["ingredientItems"] is JsonArray { Count: > 0 } && entry["unit"] is null && !drink && !_manualFood;
+            var mixed = entry["ingredientItems"] is JsonArray { Count: > 0 } && entry["unit"] is null && !drink &&
+                        !_manualFood;
             _editableBasis = drink || item is null || _manualFood;
             _name.Text = entry["name"]?.ToString();
             _name.MaxLength = 200;
@@ -82,15 +87,18 @@ internal sealed partial class DiaryEditorPage : ContentPage
             ConfigureUnit(entry, item, drink, servings, mixed);
             var size = NutritionLayout.Input(label, _amount, drink ? "ml" : null);
             var quantity = _unit.IsVisible ? NutritionLayout.Row(size, NutritionLayout.Input("Unit", _unit)) : size;
-            var intake = new VerticalStackLayout { Spacing = 9, Children = { NutritionLayout.Input("Name", _name), quantity } };
+            var intake = new VerticalStackLayout
+                { Spacing = 9, Children = { NutritionLayout.Input("Name", _name), quantity } };
             if (entry["source"] is { } source)
             {
                 intake.Children.Add(Text(source.ToString(), true));
             }
+
             if (mixed)
             {
                 intake.Children.Add(Text("A multiplier of 1 keeps the quantities in the original meal.", true));
             }
+
             var kind = item?["entryMode"]?.ToString() switch
             {
                 "recipe" or "recipe-custom" => "Recipe",
@@ -104,6 +112,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
             {
                 AddNutritionFields(entry, item, drink, amount);
             }
+
             _initialBasis = _basis.Select(field => field.Text).ToArray();
             _form.Children.Add(NutritionLayout.Input("Notes", _notes));
 
@@ -121,6 +130,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
             {
                 field.TextChanged += (_, _) => UpdatePreview();
             }
+
             UpdatePreview();
         }
 
@@ -185,18 +195,21 @@ internal sealed partial class DiaryEditorPage : ContentPage
         {
             var recipeUnit = item?["recipeMeasurementUnit"]?.ToString();
             var recipeSize = entry["ingredientItems"] is JsonArray { Count: 1 }
-                ? DiaryPortions.Number(item?["recipeFinishedWeight"]) : null;
+                ? DiaryPortions.Number(item?["recipeFinishedWeight"])
+                : null;
             var convertibleRecipe = recipeSize is > 0 && recipeUnit is "g" or "ml";
             if (convertibleRecipe)
             {
                 _unit.ItemsSource = new[] { recipeUnit!, "pc" };
             }
+
             var measuredFood = _model.Version == null && item?["entryMode"]?.ToString() == "search" &&
-                item["per100g"] != null && entry["unit"]?.ToString() is "g" or "ml";
+                               item["per100g"] != null && entry["unit"]?.ToString() is "g" or "ml";
             if (measuredFood)
             {
                 _unit.ItemsSource = new[] { entry["unit"]!.ToString(), "pc" };
             }
+
             var originalUnit = entry["unit"]?.ToString() ?? (_manualFood ? item?["unit"]?.ToString() : null) ?? "g";
             _unit.SelectedIndex = Math.Max(0, _unit.ItemsSource.IndexOf(originalUnit));
             _unit.IsEnabled = (_editableBasis || convertibleRecipe || measuredFood) && !drink;
@@ -210,6 +223,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
             {
                 _unit.SelectedIndexChanged += (_, _) => ConvertFoodAmount();
             }
+
             _unit.IsVisible = !drink && !servings && !mixed;
         }
 
@@ -260,7 +274,9 @@ internal sealed partial class DiaryEditorPage : ContentPage
         /// <returns>The navigation task.</returns>
         private Task CancelAsync()
         {
-            return !_busy && _page.Navigation.NavigationStack.LastOrDefault() == _page ? _page.Navigation.PopAsync() : Task.CompletedTask;
+            return !_busy && _page.Navigation.NavigationStack.LastOrDefault() == _page
+                ? _page.Navigation.PopAsync()
+                : Task.CompletedTask;
         }
 
         /// <summary>Cancels a review when leaving the editor.</summary>
@@ -282,6 +298,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                     _amount.Text = "1";
                     return;
                 }
+
                 if (!pieces && _pieceSize is double size)
                 {
                     _pieceSize = null;
@@ -293,6 +310,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
             {
                 // Keep invalid numeric input available for correction in the original unit.
             }
+
             if (pieces)
             {
                 _unit.SelectedIndex = 0;
@@ -318,7 +336,9 @@ internal sealed partial class DiaryEditorPage : ContentPage
             try
             {
                 var amount = ReadNumber(_amount)!.Value;
-                _amount.Text = (unit == "pc" ? amount / wholeRecipeSize : amount * wholeRecipeSize).ToString("G15", CultureInfo.CurrentCulture);
+                _amount.Text =
+                    (unit == "pc" ? amount / wholeRecipeSize : amount * wholeRecipeSize).ToString("G15",
+                        CultureInfo.CurrentCulture);
             }
             catch (MomentumGroves.Mobile.Data.DataStoreException)
             {
@@ -345,12 +365,16 @@ internal sealed partial class DiaryEditorPage : ContentPage
             var original = _model.Original;
             var unit = _unit.IsVisible ? _unit.SelectedItem?.ToString() : original["unit"]?.ToString();
             Nutrients? nutrition = null;
-            if (_editableBasis && (_model.Version is null || !_basis.Select(field => field.Text).SequenceEqual(_initialBasis) ||
-                _useDraftBasis))
+            if (_editableBasis && (_model.Version is null ||
+                                   !_basis.Select(field => field.Text).SequenceEqual(_initialBasis) ||
+                                   _useDraftBasis))
             {
-                nutrition = new(ReadNumber(_basis[0]), ReadNumber(_basis[1]), ReadNumber(_basis[2]), ReadNumber(_basis[3]), ReadNumber(_basis[4], true));
+                nutrition = new(ReadNumber(_basis[0]), ReadNumber(_basis[1]), ReadNumber(_basis[2]),
+                    ReadNumber(_basis[3]), ReadNumber(_basis[4], true));
             }
-            return DiaryPortions.Edit(original, _name.Text ?? "", _notes.Text ?? "", ReadNumber(_amount)!.Value, unit, nutrition,
+
+            return DiaryPortions.Edit(original, _name.Text ?? "", _notes.Text ?? "", ReadNumber(_amount)!.Value, unit,
+                nutrition,
                 _model.Version == null, _pieceSize);
         }
 
@@ -371,6 +395,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 _save.IsEnabled = !Locked;
                 return;
             }
+
             _save.IsEnabled = !Locked;
         }
 
@@ -380,7 +405,9 @@ internal sealed partial class DiaryEditorPage : ContentPage
         /// <param name="entry">The portion to show.</param>
         private void ShowPortion(JsonObject entry)
         {
-            var parts = entry["ingredientItems"] is JsonArray items ? DiaryPortions.DescribeIngredients(items) : entry["ingredients"]?.ToString();
+            var parts = entry["ingredientItems"] is JsonArray items
+                ? DiaryPortions.DescribeIngredients(items)
+                : entry["ingredients"]?.ToString();
             var kcal = DiaryPortions.DisplayAmount(DiaryPortions.Number(entry["kcal"]));
             var protein = DiaryPortions.DisplayAmount(DiaryPortions.Number(entry["protein"]));
             var carbs = DiaryPortions.DisplayAmount(DiaryPortions.Number(entry["carbs"]));
@@ -394,28 +421,36 @@ internal sealed partial class DiaryEditorPage : ContentPage
             else
             {
                 amount = entry["unit"] is { } unit
-                    ? $"{DiaryPortions.Number(entry["grams"]):0.###} {unit}" : "Mixed portion";
+                    ? $"{DiaryPortions.Number(entry["grams"]):0.###} {unit}"
+                    : "Mixed portion";
             }
-            _portionDescription = $"{kcal:0.#} kcal \u00b7 Protein {protein:0.#} g\nCarbs {carbs:0.#} g \u00b7 Fat {fat:0.#} g \u00b7 Fibre {fibre?.ToString("0.#") ?? "unknown"}\n{parts}".TrimEnd();
+
+            _portionDescription =
+                $"{kcal:0.#} kcal \u00b7 Protein {protein:0.#} g\nCarbs {carbs:0.#} g \u00b7 Fat {fat:0.#} g \u00b7 Fibre {fibre?.ToString("0.#") ?? "unknown"}\n{parts}"
+                    .TrimEnd();
             var summary = new VerticalStackLayout
             {
                 Spacing = 7,
                 Children =
                 {
                     NutritionLayout.Heading("Portion preview"),
-                    NutritionLayout.Row(Text(amount, true), NutritionLayout.IconHeading($"{kcal:0.#} kcal", NutritionSymbol.Calories)),
+                    NutritionLayout.Row(Text(amount, true),
+                        NutritionLayout.IconHeading($"{kcal:0.#} kcal", NutritionSymbol.Calories)),
                     NutritionLayout.Row(Text($"Protein {protein:0.#} g"), Text($"Carbs {carbs:0.#} g")),
-                    NutritionLayout.Row(Text($"Fat {fat:0.#} g"), Text(fibre is double grams ? $"Fibre {grams:0.#} g" : "Fibre unknown"))
+                    NutritionLayout.Row(Text($"Fat {fat:0.#} g"),
+                        Text(fibre is double grams ? $"Fibre {grams:0.#} g" : "Fibre unknown"))
                 }
             };
             if (_pieceSize is double size)
             {
                 summary.Children.Add(Text($"1 pc = {size} {_model.Original["unit"]}", true));
             }
+
             if (!string.IsNullOrWhiteSpace(parts))
             {
                 summary.Children.Add(Text(parts, true));
             }
+
             _portion.Content = NutritionLayout.Surface(summary);
         }
 
@@ -453,6 +488,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                     SetStatus(_status, "Registration cancelled.");
                     return;
                 }
+
                 var saved = await _model.SaveAsync(draft);
                 await CompleteAsync(saved);
             }
@@ -464,6 +500,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 {
                     await _page.DisplayAlert("Pending synchronization", exception.Message, "OK");
                 }
+
                 if (_visible)
                 {
                     await _page.Navigation.PopAsync();
@@ -473,7 +510,10 @@ internal sealed partial class DiaryEditorPage : ContentPage
             {
                 if (_visible)
                 {
-                    SetStatus(_status, _model.Unconfirmed == null ? Error(exception) : $"{Error(exception)} Refresh and review before retrying.", "ErrorColor");
+                    SetStatus(_status,
+                        _model.Unconfirmed == null
+                            ? Error(exception)
+                            : $"{Error(exception)} Refresh and review before retrying.", "ErrorColor");
                     if (exception is MomentumGroves.Mobile.Data.NutritionConflictException)
                     {
                         await ReviewCoreAsync();
@@ -534,9 +574,11 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 (FirstIngredient(prior)?["servingBasis"] is JsonObject))
             {
                 SetStatus(_status, "The entry's measurement changed. Your draft is still here. " +
-                    "Reopen the entry from the diary to edit the new measurement.", NutritionLayout.Warning);
+                                   "Reopen the entry from the diary to edit the new measurement.",
+                    NutritionLayout.Warning);
                 return;
             }
+
             if (await _page.DisplayAlert("Review saved entry",
                     $"{entry.Entry["name"]} · {entry.Entry["grams"]} {entry.Entry["unit"]}\n" +
                     $"{_portionDescription}\nNotes: {entry.Entry["notes"]}\nUse this version with your draft?",
@@ -575,6 +617,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                     SetStatus(_status, "Reconnect to verify the saved entry before retrying.", NutritionLayout.Warning);
                     return;
                 }
+
                 _refreshed(day);
                 if (entry is not null && JsonNode.DeepEquals(entry.Entry, _model.Unconfirmed))
                 {
@@ -584,25 +627,32 @@ internal sealed partial class DiaryEditorPage : ContentPage
 
                 if (entry is null && _model.Version is null)
                 {
-                    if (await _page.DisplayAlert("Entry is absent", "The registration is absent from the refreshed diary. Register it again only if you still want it logged.",
-                        "Allow retry", "Keep draft"))
+                    if (await _page.DisplayAlert("Entry is absent",
+                            "The registration is absent from the refreshed diary. Register it again only if you still want it logged.",
+                            "Allow retry", "Keep draft"))
                     {
                         _model.RetryRegistration();
-                        SetStatus(_status, "Tap Save entry to retry with the same registration ID.", NutritionLayout.Warning);
+                        SetStatus(_status, "Tap Save entry to retry with the same registration ID.",
+                            NutritionLayout.Warning);
                     }
+
                     return;
                 }
 
                 if (entry is null)
                 {
-                    SetStatus(_status, "This entry was deleted. Your draft is still here. Return to the diary to register a new entry.", NutritionLayout.Warning);
+                    SetStatus(_status,
+                        "This entry was deleted. Your draft is still here. Return to the diary to register a new entry.",
+                        NutritionLayout.Warning);
                     return;
                 }
 
                 ShowPortion(entry.Entry);
                 if (_model.Version is null)
                 {
-                    SetStatus(_status, "An entry with this registration ID already exists. Review it in the diary before making another registration.", NutritionLayout.Warning);
+                    SetStatus(_status,
+                        "An entry with this registration ID already exists. Review it in the diary before making another registration.",
+                        NutritionLayout.Warning);
                     return;
                 }
 

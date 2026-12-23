@@ -42,10 +42,13 @@ public sealed class DatabaseInitializationControllerTests : DatabaseServiceTests
         using var controller = CreateController(database, IPAddress.Loopback);
 
         Assert.That(((ViewResult)controller.Index()).Model, Is.TypeOf<DatabaseInitializationStatus>());
-        Assert.That(((DatabaseInitializationStatus)((OkObjectResult)controller.Status()).Value!).RequiresLocalSetup, Is.True);
+        Assert.That(((DatabaseInitializationStatus)((OkObjectResult)controller.Status()).Value!).RequiresLocalSetup,
+            Is.True);
 
         var response = controller.Initialize(showModal);
-        var status = (DatabaseInitializationStatus)(showModal ? ((ViewResult)response).Model! : ((OkObjectResult)response).Value!)!;
+        var status =
+            (DatabaseInitializationStatus)
+            (showModal ? ((ViewResult)response).Model! : ((OkObjectResult)response).Value!)!;
 
         Assert.That(status.RequiresLocalSetup, Is.False);
         Assert.That(((RedirectToActionResult)controller.Index()).ControllerName, Is.EqualTo("Home"));
@@ -95,6 +98,7 @@ public sealed class DatabaseInitializationControllerTests : DatabaseServiceTests
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = address;
         return new DatabaseInitializationController(new DatabaseInitializationService(database),
-            NullLogger<DatabaseInitializationController>.Instance) { ControllerContext = new() { HttpContext = context } };
+                NullLogger<DatabaseInitializationController>.Instance)
+            { ControllerContext = new() { HttpContext = context } };
     }
 }

@@ -72,7 +72,8 @@ internal sealed class SqliteWebHost : IDisposable
         }
 
         var executable = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
-        var dotnet = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", executable));
+        var dotnet =
+            Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", executable));
         var startup = new ProcessStartInfo(dotnet)
         {
             WorkingDirectory = _directory.FullName,
@@ -107,7 +108,8 @@ internal sealed class SqliteWebHost : IDisposable
         var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _process = new Process { StartInfo = startup, EnableRaisingEvents = true };
         _process.Exited += (_, _) =>
-            ready.TrySetException(new InvalidOperationException("The Playwright SQLite web host exited during startup."));
+            ready.TrySetException(
+                new InvalidOperationException("The Playwright SQLite web host exited during startup."));
         _process.OutputDataReceived += (_, eventArgs) =>
         {
             const string addressPrefix = "Now listening on: ";
@@ -145,8 +147,10 @@ internal sealed class SqliteWebHost : IDisposable
                 {
                     _process.Kill(entireProcessTree: true);
                 }
+
                 _process.WaitForExit();
             }
+
             _process.Dispose();
         }
 

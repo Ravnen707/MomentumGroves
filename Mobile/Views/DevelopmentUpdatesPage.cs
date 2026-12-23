@@ -12,7 +12,8 @@ public class UpdatesPage : ContentPage
         {
             Padding = 24,
             Content = NutritionLayout.Section("Development build",
-                NutritionControls.Text("Production updates are disabled in development builds. This app won’t check for, download or install production updates."),
+                NutritionControls.Text(
+                    "Production updates are disabled in development builds. This app won’t check for, download or install production updates."),
                 NutritionControls.Text($"Installed   {AppInfo.VersionString} ({AppInfo.BuildString})", true))
         };
     }

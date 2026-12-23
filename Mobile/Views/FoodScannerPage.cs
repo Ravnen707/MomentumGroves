@@ -31,11 +31,13 @@ public partial class FoodScannerPage : ContentPage
         SetDynamicResource(BackgroundColorProperty, "CanvasColor");
         _reader = new CameraBarcodeReaderView
         {
-            Options = new BarcodeReaderOptions { Formats = BarcodeFormats.OneDimensional, AutoRotate = true, Multiple = false },
+            Options = new BarcodeReaderOptions
+                { Formats = BarcodeFormats.OneDimensional, AutoRotate = true, Multiple = false },
             IsDetecting = _barcode
         };
-        _instruction = NutritionControls.Text(_barcode ? "Hold the barcode in front of the camera" :
-            "Hold the nutrition table upright. Include the headings and all columns.");
+        _instruction = NutritionControls.Text(_barcode
+            ? "Hold the barcode in front of the camera"
+            : "Hold the nutrition table upright. Include the headings and all columns.");
         _instruction.HorizontalTextAlignment = TextAlignment.Center;
         _capture = NutritionControls.Action("Read label", CaptureAsync, true);
         _capture.IsVisible = !_barcode;
@@ -56,6 +58,7 @@ public partial class FoodScannerPage : ContentPage
             _host.Stopped += Suspend;
             _host.Resumed += Resume;
         }
+
         if (_barcode)
         {
             _reader.BarcodesDetected += OnBarcodesDetected;
@@ -83,7 +86,9 @@ public partial class FoodScannerPage : ContentPage
         {
             _reader.IsDetecting = _barcode;
             _capture.IsEnabled = !_reading;
-            _instruction.Text = _barcode ? "Hold the barcode in front of the camera" : "Frame the label and tap Read label again.";
+            _instruction.Text = _barcode
+                ? "Hold the barcode in front of the camera"
+                : "Frame the label and tap Read label again.";
         }
     }
 
@@ -109,6 +114,7 @@ public partial class FoodScannerPage : ContentPage
         {
             return;
         }
+
         _reader.IsDetecting = false;
         Barcode = value;
         _result.TrySetResult(true);
@@ -122,6 +128,7 @@ public partial class FoodScannerPage : ContentPage
         {
             return;
         }
+
         var revision = _revision;
         _reading = true;
         _capture.IsEnabled = false;
@@ -133,11 +140,14 @@ public partial class FoodScannerPage : ContentPage
             {
                 return;
             }
+
             if (columns.Count == 0 || columns.Any(column => !column.HasValues))
             {
-                _instruction.Text = "Unclear table. Frame just one column with its heading and nutrient names, or go back to enter manually.";
+                _instruction.Text =
+                    "Unclear table. Frame just one column with its heading and nutrient names, or go back to enter manually.";
                 return;
             }
+
             Columns = columns;
             _result.TrySetResult(true);
         }
@@ -168,6 +178,7 @@ public partial class FoodScannerPage : ContentPage
             _host.Stopped -= Suspend;
             _host.Resumed -= Resume;
         }
+
         _reader.IsDetecting = false;
         _reader.BarcodesDetected -= OnBarcodesDetected;
         ReleasePreview();

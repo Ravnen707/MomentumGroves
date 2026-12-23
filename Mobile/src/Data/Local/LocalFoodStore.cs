@@ -59,6 +59,7 @@ public sealed class LocalFoodStore : IFoodStore
                 {
                     ValidateServing(food, serving);
                 }
+
                 foods[index] = food;
             }
             else
@@ -98,14 +99,17 @@ public sealed class LocalFoodStore : IFoodStore
             var food = foods.SingleOrDefault(item => item.Id == source.Id);
             if (food == null || !SameFood(food, source))
             {
-                throw new DataStoreException("This food changed or synced. Select a pending food or create the serving on the PC.");
+                throw new DataStoreException(
+                    "This food changed or synced. Select a pending food or create the serving on the PC.");
             }
+
             ValidateServing(food, serving);
             food.Servings ??= [];
             if (food.Servings.Any(item => item.Id == serving.Id))
             {
                 return;
             }
+
             food.Servings.Add(serving);
             await WriteAsync(foods).ConfigureAwait(false);
             Interlocked.Increment(ref _syncRevision);
@@ -126,6 +130,7 @@ public sealed class LocalFoodStore : IFoodStore
         {
             throw new DataStoreException("Foods with pending servings must use grams.");
         }
+
         ServingRules.Validate(serving.Name, serving.Weight, true);
         ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, serving.Weight);
     }
@@ -137,8 +142,9 @@ public sealed class LocalFoodStore : IFoodStore
     private static bool SameFood(FoodDto current, FoodDto original)
     {
         return current.Id == original.Id && current.Name == original.Name && current.Unit == original.Unit &&
-            current.Kcal == original.Kcal && current.Protein == original.Protein && current.Carbs == original.Carbs &&
-            current.Fat == original.Fat && current.Fiber == original.Fiber;
+               current.Kcal == original.Kcal && current.Protein == original.Protein &&
+               current.Carbs == original.Carbs &&
+               current.Fat == original.Fat && current.Fiber == original.Fiber;
     }
 
     /// <summary>Removes only the exact food and serving batch confirmed by the PC.</summary>
@@ -168,11 +174,14 @@ public sealed class LocalFoodStore : IFoodStore
                 {
                     throw new DataStoreException("Sync pending servings before removing this food.");
                 }
-                if (sent != null && (!SameFood(food, sent[food.Id]) || !(food.Servings ?? []).SequenceEqual(sent[food.Id].Servings ?? [])))
+
+                if (sent != null && (!SameFood(food, sent[food.Id]) ||
+                                     !(food.Servings ?? []).SequenceEqual(sent[food.Id].Servings ?? [])))
                 {
                     throw new DataStoreException("Pending changes were made during transfer. Sync again.");
                 }
             }
+
             if (foods.RemoveAll(item => acknowledgedIds.Contains(item.Id)) > 0)
             {
                 await WriteAsync(foods).ConfigureAwait(false);

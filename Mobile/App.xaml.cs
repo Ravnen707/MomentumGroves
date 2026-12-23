@@ -1,6 +1,7 @@
 using MomentumGroves.Mobile.Views.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
 using MomentumGroves.Mobile.Views;
+
 namespace MomentumGroves.Mobile;
 
 /// <summary>

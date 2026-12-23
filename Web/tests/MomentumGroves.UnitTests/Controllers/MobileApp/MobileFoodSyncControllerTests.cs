@@ -56,8 +56,8 @@ public sealed class MobileFoodSyncControllerTests : DatabaseServiceTests
         var controller = CreateController();
         controller.Request.Headers["X-Momentum-Sync-Key"] = SyncKey;
         var body = Json("""
-            [{"id":"0e014e14-ef04-427b-94af-f99aaef3ac65","name":"Apple","unit":"g","kcal":52,"protein":0,"carbs":14,"fat":0}]
-            """);
+                        [{"id":"0e014e14-ef04-427b-94af-f99aaef3ac65","name":"Apple","unit":"g","kcal":52,"protein":0,"carbs":14,"fat":0}]
+                        """);
 
         var first = (MobileFoodImportResult)((OkObjectResult)controller.Import(body).Result!).Value!;
         var second = (MobileFoodImportResult)((OkObjectResult)controller.Import(body).Result!).Value!;
@@ -97,6 +97,7 @@ public sealed class MobileFoodSyncControllerTests : DatabaseServiceTests
         var repository = new MobileFoodSyncRepository(Environment);
         var service = new MobileFoodSyncService(TestHttp.Configuration(("MobileSync:Key", SyncKey)), repository,
             NullLogger<MobileFoodSyncService>.Instance);
-        return new MobileFoodSyncController(service) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        return new MobileFoodSyncController(service)
+            { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
     }
 }

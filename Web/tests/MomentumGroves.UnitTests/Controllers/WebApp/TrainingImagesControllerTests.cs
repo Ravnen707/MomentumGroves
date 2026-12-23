@@ -31,9 +31,11 @@ public sealed class TrainingImagesControllerTests : DatabaseServiceTests
     [TestCase("127.0.0.1", "localhost", "X-Forwarded-For", "192.0.2.1")]
     [TestCase("127.0.0.1", "localhost", "Sec-Fetch-Site", "cross-site")]
     [TestCase("127.0.0.1", "localhost", "Sec-Fetch-Site", "same-site")]
-    public async Task ListAndUpload_NonlocalBrowser_ReturnNotFound(string? address, string host, string? header, string? value)
+    public async Task ListAndUpload_NonlocalBrowser_ReturnNotFound(string? address, string host, string? header,
+        string? value)
     {
-        using var handler = new TestHttp(_ => throw new AssertionException("Denied requests must not access the provider."));
+        using var handler =
+            new TestHttp(_ => throw new AssertionException("Denied requests must not access the provider."));
         using var client = handler.CreateClient("test-storage");
         var controller = CreateController(client);
         controller.HttpContext.Connection.RemoteIpAddress = address is null ? null : IPAddress.Parse(address);
@@ -72,7 +74,8 @@ public sealed class TrainingImagesControllerTests : DatabaseServiceTests
         var file = new FormFile(stream, 0, bytes.Length, "file", "lift.png");
 
         var result = await controller.Upload(file, default);
-        var gallery = (IReadOnlyList<Models.TrainingPicture>)((OkObjectResult)(await controller.List(default)).Result!).Value!;
+        var gallery =
+            (IReadOnlyList<Models.TrainingPicture>)((OkObjectResult)(await controller.List(default)).Result!).Value!;
 
         if (scenario == "valid")
         {
@@ -100,7 +103,8 @@ public sealed class TrainingImagesControllerTests : DatabaseServiceTests
     [TestCase("unsafe filename", 404, 0)]
     [TestCase("missing object", 404, 1)]
     [TestCase("storage unavailable", 503, 1)]
-    public async Task Read_CloudImage_EnforcesAccessAndMapsProviderOutcome(string scenario, int status, int providerCalls)
+    public async Task Read_CloudImage_EnforcesAccessAndMapsProviderOutcome(string scenario, int status,
+        int providerCalls)
     {
         var bytes = Convert.FromHexString("89504E470D0A1A0A");
         using var handler = new TestHttp(_ => scenario switch
@@ -122,6 +126,7 @@ public sealed class TrainingImagesControllerTests : DatabaseServiceTests
             controller.Request.Scheme = scenario == "remote http" ? "http" : "https";
             controller.Request.Headers["X-Momentum-Sync-Key"] = scenario == "remote invalid key" ? "wrong" : SyncKey;
         }
+
         if (scenario == "local IPv6")
         {
             controller.Request.Host = new HostString("[::1]");
@@ -137,7 +142,8 @@ public sealed class TrainingImagesControllerTests : DatabaseServiceTests
             Assert.That(file.FileContents, Is.EqualTo(bytes));
             Assert.That(file.ContentType, Is.EqualTo("image/png"));
             Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("private, no-store"));
-            Assert.That(controller.Response.Headers["Cross-Origin-Resource-Policy"].ToString(), Is.EqualTo("same-origin"));
+            Assert.That(controller.Response.Headers["Cross-Origin-Resource-Policy"].ToString(),
+                Is.EqualTo("same-origin"));
         }
         else
         {
@@ -190,9 +196,11 @@ public sealed class TrainingImagesControllerTests : DatabaseServiceTests
     private TrainingImagesController CreateController(HttpClient? client = null)
     {
         Environment.WebRootPath = Path.Combine(Environment.ContentRootPath, "wwwroot");
-        var store = client is null ? null : new SupabaseTrainingImageStore(client, TestHttp.Configuration(
-            ("TrainingImages:SupabaseUrl", "https://storage.example.test"),
-            ("TrainingImages:ServerKey", "unused-test-value")));
+        var store = client is null
+            ? null
+            : new SupabaseTrainingImageStore(client, TestHttp.Configuration(
+                ("TrainingImages:SupabaseUrl", "https://storage.example.test"),
+                ("TrainingImages:ServerKey", "unused-test-value")));
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = IPAddress.Loopback;
         context.Request.Host = new HostString("localhost");

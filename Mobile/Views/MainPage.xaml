@@ -2,24 +2,29 @@
 
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="MomentumGroves.Mobile.Views.MainPage" Title="Manual entry" BackgroundColor="{DynamicResource CanvasColor}">
+             x:Class="MomentumGroves.Mobile.Views.MainPage" Title="Manual entry"
+             BackgroundColor="{DynamicResource CanvasColor}">
     <ScrollView Padding="16,20">
         <VerticalStackLayout x:Name="CreatePanel" Spacing="12">
-            <Border Stroke="{DynamicResource LineBrush}" BackgroundColor="{DynamicResource CardColor}" StrokeShape="RoundRectangle 12" Padding="14">
+            <Border Stroke="{DynamicResource LineBrush}" BackgroundColor="{DynamicResource CardColor}"
+                    StrokeShape="RoundRectangle 12" Padding="14">
                 <VerticalStackLayout Spacing="10">
                     <Label x:Name="FormStatus" TextColor="{DynamicResource MutedColor}" IsVisible="False" />
                     <Label Text="Food name *" TextColor="{DynamicResource InkColor}" />
                     <Entry x:Name="NameInput" SemanticProperties.Description="Food name" MaxLength="200"
-                           TextColor="{DynamicResource InkColor}" PlaceholderColor="{DynamicResource MutedColor}" BackgroundColor="{DynamicResource CanvasColor}" />
+                           TextColor="{DynamicResource InkColor}" PlaceholderColor="{DynamicResource MutedColor}"
+                           BackgroundColor="{DynamicResource CanvasColor}" />
                     <Label Text="Nutrition per" TextColor="{DynamicResource InkColor}" />
-                    <Picker x:Name="UnitInput" Title="Unit" TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}">
+                    <Picker x:Name="UnitInput" Title="Unit" TextColor="{DynamicResource InkColor}"
+                            BackgroundColor="{DynamicResource CanvasColor}">
                         <Picker.Items>
                             <x:String>100 g</x:String><x:String>100 ml</x:String>
                         </Picker.Items>
                     </Picker>
                     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10"
                           RowSpacing="6">
-                        <Label Grid.Row="0" Grid.Column="0" Text="Calories (kcal) *" TextColor="{DynamicResource InkColor}" />
+                        <Label Grid.Row="0" Grid.Column="0" Text="Calories (kcal) *"
+                               TextColor="{DynamicResource InkColor}" />
                         <Label Grid.Row="0" Grid.Column="1" Text="Protein (g) *" TextColor="{DynamicResource InkColor}" />
                         <Entry x:Name="KcalInput" Grid.Row="1" Grid.Column="0" Keyboard="Numeric"
                                TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
@@ -35,8 +40,12 @@
                         <Entry x:Name="FiberInput" Grid.Row="5" Grid.Column="0" Keyboard="Numeric"
                                TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
                     </Grid>
-                    <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" Text="Save food" Clicked="SaveClicked" BackgroundColor="{DynamicResource AccentColor}" TextColor="{DynamicResource CanvasColor}" />
-                    <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" x:Name="ResetButton" Text="Clear form" Clicked="ClearClicked" BackgroundColor="{DynamicResource CardColor}" TextColor="{DynamicResource InkColor}" />
+                    <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" Text="Save food"
+                            Clicked="SaveClicked" BackgroundColor="{DynamicResource AccentColor}"
+                            TextColor="{DynamicResource CanvasColor}" />
+                    <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" x:Name="ResetButton"
+                            Text="Clear form" Clicked="ClearClicked" BackgroundColor="{DynamicResource CardColor}"
+                            TextColor="{DynamicResource InkColor}" />
                 </VerticalStackLayout>
             </Border>
         </VerticalStackLayout>

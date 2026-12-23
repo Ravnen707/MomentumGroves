@@ -42,7 +42,8 @@ partial class DiaryEditorPage
     /// <param name="source">An initial selection from the existing library browser.</param>
     /// <param name="account">Account guard for manual registration without search.</param>
     public DiaryEditorPage(SupabaseNutritionStore store, DateOnly date, JsonObject entry, string? version,
-        Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed, Func<NutritionLibraryKind, NutritionLibraryViewModel>? library = null,
+        Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed,
+        Func<NutritionLibraryKind, NutritionLibraryViewModel>? library = null,
         object? source = null, NutritionLibraryViewModel? account = null)
     {
         _store = store;
@@ -71,6 +72,7 @@ partial class DiaryEditorPage
                 SelectEntry(entry, library(kind), new NutritionChoice(id, entry["name"]!.ToString(), "", source));
             }
         }
+
         _body.Children.Add(_slot);
         Content = new ScrollView { Content = _body };
     }
@@ -124,6 +126,7 @@ partial class DiaryEditorPage
         {
             _window.Resumed += ResumeSearch;
         }
+
         ResumeSearch(this, EventArgs.Empty);
     }
 
@@ -139,11 +142,13 @@ partial class DiaryEditorPage
             _body.Children.Add(Text("Reopen Register intake for the active account."));
             return;
         }
+
         if (_active?.Finished == true)
         {
             SetStatus(_message, "This draft is closed. Go back to return to Foods.");
             return;
         }
+
         if (_library != null && _active?.Locked != true)
         {
             _ = SearchAsync();
@@ -167,6 +172,7 @@ partial class DiaryEditorPage
         {
             _window.Resumed -= ResumeSearch;
         }
+
         base.OnDisappearing();
     }
 
@@ -180,6 +186,7 @@ partial class DiaryEditorPage
         {
             return;
         }
+
         var query = _query.Text?.Trim() ?? "";
         _slot.IsVisible = query.Length == 0;
         if (query.Length < 2)
@@ -187,6 +194,7 @@ partial class DiaryEditorPage
             SetStatus(_message, _slot.IsVisible && _active != null ? "" : "Enter at least 2 characters to search.");
             return;
         }
+
         using var request = new CancellationTokenSource();
         _request = request;
         SetStatus(_message, "Searching…");
@@ -241,6 +249,7 @@ partial class DiaryEditorPage
         {
             return;
         }
+
         var warnings = new List<string>();
         foreach (var kind in Enum.GetValues<NutritionLibraryKind>())
         {
@@ -248,6 +257,7 @@ partial class DiaryEditorPage
             {
                 continue;
             }
+
             var reader = _library!(kind);
             reader.Reset(query);
             try
@@ -257,6 +267,7 @@ partial class DiaryEditorPage
                 {
                     RenderPage(reader, page.Items, page.Cursor);
                 }
+
                 if (reader.Cached)
                 {
                     warnings.Add($"{kind} cached.");
@@ -267,9 +278,12 @@ partial class DiaryEditorPage
                 warnings.Add($"{kind}: {Error(error)}");
             }
         }
+
         if (Live(token))
         {
-            SetStatus(_message, warnings.Count > 0 ? string.Join(" ", warnings) : _matches.Children.Count == 0 ? "No matching items." : "");
+            SetStatus(_message,
+                warnings.Count > 0 ? string.Join(" ", warnings) :
+                _matches.Children.Count == 0 ? "No matching items." : "");
         }
     }
 
@@ -277,7 +291,8 @@ partial class DiaryEditorPage
     /// <param name="reader">The current library and search cursor.</param>
     /// <param name="token">Cancels superseded queries.</param>
     /// <returns>The next displayable page and continuation cursor.</returns>
-    private static async Task<(NutritionChoice[] Items, long? Cursor)> ReadMatchesAsync(NutritionLibraryViewModel reader, CancellationToken token)
+    private static async Task<(NutritionChoice[] Items, long? Cursor)> ReadMatchesAsync(
+        NutritionLibraryViewModel reader, CancellationToken token)
     {
         while (true)
         {
@@ -288,12 +303,15 @@ partial class DiaryEditorPage
             {
                 return page;
             }
+
             var matches = page.Items.Where(row => row.Source is NutritionServing { SourceName: not null } &&
-                row.Name.Contains(reader.Query, StringComparison.OrdinalIgnoreCase)).ToArray();
+                                                  row.Name.Contains(reader.Query, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
             if (matches.Length > 0 || page.Cursor == null || page.Cursor == reader.NextCursor)
             {
                 return (matches, page.Cursor);
             }
+
             reader.Apply(page.Cursor);
         }
     }
@@ -315,6 +333,7 @@ partial class DiaryEditorPage
                 AppendResults(group, reader, items, ref index);
                 return;
             }
+
             await LoadMoreAsync(group, reader);
         });
         group.Children.Add(more);
@@ -326,7 +345,8 @@ partial class DiaryEditorPage
     /// <param name="reader">The source library.</param>
     /// <param name="items">The current page.</param>
     /// <param name="index">Next row to display.</param>
-    private void AppendResults(VerticalStackLayout group, NutritionLibraryViewModel reader, NutritionChoice[] items, ref int index)
+    private void AppendResults(VerticalStackLayout group, NutritionLibraryViewModel reader, NutritionChoice[] items,
+        ref int index)
     {
         var end = Math.Min(index + 5, items.Length);
         while (index < end)
@@ -334,10 +354,13 @@ partial class DiaryEditorPage
             var item = items[index++];
             var kind = item.Source switch
             {
-                NutritionServing => "Serving", NutritionRecipe => "Recipe", NutritionFood { Unit: "ml" } => "Drink", _ => "Food"
+                NutritionServing => "Serving", NutritionRecipe => "Recipe", NutritionFood { Unit: "ml" } => "Drink",
+                _ => "Food"
             };
-            group.Children.Insert(group.Children.Count - 1, Action($"{kind} · {item.Name}\n{item.Details}", () => SelectAsync(reader, item)));
+            group.Children.Insert(group.Children.Count - 1,
+                Action($"{kind} · {item.Name}\n{item.Details}", () => SelectAsync(reader, item)));
         }
+
         ((Button)group.Children[^1]).IsVisible = index < items.Length || reader.NextCursor != null;
     }
 
@@ -351,6 +374,7 @@ partial class DiaryEditorPage
         {
             return;
         }
+
         using var request = new CancellationTokenSource();
         _request = request;
         group.IsEnabled = false;
@@ -391,6 +415,7 @@ partial class DiaryEditorPage
         {
             return;
         }
+
         reader = _library!(reader.Kind);
         _request?.Cancel();
         using var request = new CancellationTokenSource();
@@ -403,10 +428,12 @@ partial class DiaryEditorPage
             {
                 return;
             }
+
             if (source == null)
             {
                 throw new DataStoreException("This item is no longer available.");
             }
+
             var entry = DiaryPortions.Create(_date, false, source);
             SelectEntry(entry, reader, choice);
             if (reader.Cached)
@@ -451,6 +478,7 @@ partial class DiaryEditorPage
         {
             return Current && _visible;
         }
+
         using var request = new CancellationTokenSource();
         _request = request;
         object? source;
@@ -470,21 +498,26 @@ partial class DiaryEditorPage
         {
             EndRequest(request);
         }
+
         if (source == null || !Current || !_visible)
         {
             throw new DataStoreException("The selected source is no longer available.");
         }
+
         var latest = DiaryPortions.Create(_date, false, source);
         latest["id"] = _snapshot["id"]?.DeepClone();
         if (!JsonNode.DeepEquals(latest, _snapshot))
         {
             throw new DataStoreException("The selected source changed. Search again to review the latest values.");
         }
+
         if (_reader.Cached)
         {
-            var accepted = await DisplayAlert("Cached portion", "The current source could not be verified. Register the reviewed snapshot?", "Register", "Cancel");
+            var accepted = await DisplayAlert("Cached portion",
+                "The current source could not be verified. Register the reviewed snapshot?", "Register", "Cancel");
             return accepted && Current && _visible;
         }
+
         return true;
     }
 }

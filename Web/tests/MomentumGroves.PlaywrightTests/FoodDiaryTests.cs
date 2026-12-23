@@ -101,7 +101,8 @@ public class FoodDiaryTests : IsolatedPageTest
         await drink.Locator("#drink-kcal").FillAsync("40");
         await Expect(drink.Locator("#drink-total-kcal")).ToHaveTextAsync("100 kcal");
         var save = drink.Locator("[type=submit]");
-        await RejectAsync(drink, save, NutritionEndpoint, drink.Locator("#drink-warning"), drink.Locator("#drink-ml"), "250");
+        await RejectAsync(drink, save, NutritionEndpoint, drink.Locator("#drink-warning"), drink.Locator("#drink-ml"),
+            "250");
         await Expect(drink.Locator("#drink-name")).ToHaveValueAsync("Juice");
         await ExpectTotalsAsync(0, 0);
         await SubmitAsync(drink, save);
@@ -120,7 +121,8 @@ public class FoodDiaryTests : IsolatedPageTest
         await name.FillAsync("Revised juice");
         await editor.Locator("#edit-meal-details summary").ClickAsync();
         await editor.Locator("[name=kcal]").FillAsync("130");
-        await RejectAsync(editor, update, NutritionEndpoint, editor.Locator("#edit-meal-message"), name, "Revised juice");
+        await RejectAsync(editor, update, NutritionEndpoint, editor.Locator("#edit-meal-message"), name,
+            "Revised juice");
         await Expect(editor.Locator("[name=kcal]")).ToHaveValueAsync("130");
         await ExpectTotalsAsync(1, 100);
         await SubmitAsync(editor, update);
@@ -169,7 +171,8 @@ public class FoodDiaryTests : IsolatedPageTest
         await toggle.CheckAsync();
         await Expect(message).ToContainTextAsync(status);
         await Expect(Page.Locator("#food-kcal")).ToHaveTextAsync("0 kcal");
-        await Expect(Page.Locator("#food-protein, #food-carbs, #food-fat")).ToHaveTextAsync(new[] { "0 g", "0 g", "0 g" });
+        await Expect(Page.Locator("#food-protein, #food-carbs, #food-fat"))
+            .ToHaveTextAsync(new[] { "0 g", "0 g", "0 g" });
         await Expect(Page.Locator("#food-list.cheat-day-entries")).ToHaveCountAsync(flag == "cheat-day" ? 1 : 0);
         await toggle.UncheckAsync();
         await Expect(message).Not.ToContainTextAsync(status);

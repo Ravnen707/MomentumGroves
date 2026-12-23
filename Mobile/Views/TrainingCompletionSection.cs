@@ -8,7 +8,10 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
 {
     private readonly SupabaseTrainingStore? _store;
     private readonly Label _status = Nutrition.NutritionControls.Text("", true);
-    private readonly Label _unavailable = Nutrition.NutritionControls.Text("Weekly completion is available only for dashboard programmes.", true);
+
+    private readonly Label _unavailable =
+        Nutrition.NutritionControls.Text("Weekly completion is available only for dashboard programmes.", true);
+
     private readonly CheckBox _check = new() { IsEnabled = false };
     private readonly Dictionary<string, bool> _confirmed = new(StringComparer.Ordinal);
     private string? _selected;
@@ -39,6 +42,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         {
             _unavailable.Text = "Weekly completion requires Supabase.";
         }
+
         _unavailable.IsVisible = store == null;
         Children.Add(_unavailable);
         SetStatus("");
@@ -142,6 +146,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
             {
                 _confirmed[programme.ProgrammeId] = programme.Completed == true;
             }
+
             _loaded = true;
             SetStatus(notice ?? "");
             CompletionChanged?.Invoke(this, EventArgs.Empty);
@@ -233,6 +238,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
             SetStatus("");
             return;
         }
+
         await SaveAsync(programmeId, weekStart, args.Value);
     }
 
@@ -247,6 +253,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         {
             return;
         }
+
         _changeNeedsRetry = false;
         var today = DateOnly.FromDateTime(DateTime.Today);
         if (TrainingWeek.Start(today) != weekStart)

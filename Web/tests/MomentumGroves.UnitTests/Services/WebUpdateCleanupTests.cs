@@ -24,14 +24,15 @@ public sealed class WebUpdateCleanupTests
         {
             var executable = Path.Combine(copy, WebDistribution.Executable);
             File.WriteAllText(executable, "original");
-            var script = Path.Combine(Directory.CreateDirectory(Path.Combine(copy, "wwwroot", "js")).FullName, "app.js");
+            var script = Path.Combine(Directory.CreateDirectory(Path.Combine(copy, "wwwroot", "js")).FullName,
+                "app.js");
             File.WriteAllText(script, "script");
             File.WriteAllLines(Path.Combine(copy, WebDistribution.Inventory),
-            new[]
-            {
-                $"{WebDistribution.Hash(executable)} MomentumGroves.exe",
-                $"{WebDistribution.Hash(script)} wwwroot/js/app.js"
-            });
+                new[]
+                {
+                    $"{WebDistribution.Hash(executable)} MomentumGroves.exe",
+                    $"{WebDistribution.Hash(script)} wwwroot/js/app.js"
+                });
         }
 
         _fingerprint = WebDistribution.Hash(Path.Combine(_worker, WebDistribution.Inventory));
@@ -206,7 +207,8 @@ public sealed class WebUpdateCleanupTests
 
         WebInstaller.ValidateBeforeLaunch(_root, copy, receipt, !beforeHandoff);
         File.WriteAllText(Path.Combine(_root, signal), "");
-        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateBeforeLaunch(_root, copy, receipt, !beforeHandoff));
+        Assert.Throws<InvalidDataException>(() =>
+            WebInstaller.ValidateBeforeLaunch(_root, copy, receipt, !beforeHandoff));
         Assert.That(File.Exists(Path.Combine(_worker, WebDistribution.Executable)), Is.True);
     }
 
@@ -333,8 +335,10 @@ public sealed class WebUpdateCleanupTests
     [Platform("Win")]
     public async Task Retry_LockedPrevious_ResumesAfterRelease()
     {
-        using var locked = File.Open(Path.Combine(_previous, WebDistribution.Executable), FileMode.Open, FileAccess.Read, FileShare.None);
-        var cleanup = Task.Run(() => WebUpdateCleanup.Retry(() => WebUpdateCleanup.Retire(_previous, _worker, _fingerprint)));
+        using var locked = File.Open(Path.Combine(_previous, WebDistribution.Executable), FileMode.Open,
+            FileAccess.Read, FileShare.None);
+        var cleanup = Task.Run(() =>
+            WebUpdateCleanup.Retry(() => WebUpdateCleanup.Retire(_previous, _worker, _fingerprint)));
         await Task.Delay(250);
         Assert.That(Directory.Exists(_previous), Is.True);
         locked.Dispose();

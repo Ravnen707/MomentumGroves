@@ -35,10 +35,13 @@ internal sealed class NutritionSourcePage : ContentPage
             {
                 layout.Children.Add(Text($"Ingredient weight {recipe.MealWeightInGrams:0.###} g"));
             }
+
             if (recipe.Ingredients is { Count: > 0 } ingredients)
             {
                 layout.Children.Add(Text("Ingredients"));
-                layout.Children.Add(Text(string.Join("\n", ingredients.Select(item => $"{item.Name} · {item.Amount:0.###} {item.Unit}")), true));
+                layout.Children.Add(Text(
+                    string.Join("\n", ingredients.Select(item => $"{item.Name} · {item.Amount:0.###} {item.Unit}")),
+                    true));
                 canRegister = true;
             }
             else
@@ -49,7 +52,8 @@ internal sealed class NutritionSourcePage : ContentPage
         else if (source is NutritionServing serving)
         {
             Title = serving.Name;
-            layout.Children.Add(Text($"{serving.Weight:0.###} g per serving · {serving.SourceName ?? "Source unavailable"}"));
+            layout.Children.Add(
+                Text($"{serving.Weight:0.###} g per serving · {serving.SourceName ?? "Source unavailable"}"));
             if (serving.Nutrition is { } basis)
             {
                 ShowNutrition(layout, new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
@@ -60,10 +64,12 @@ internal sealed class NutritionSourcePage : ContentPage
                 layout.Children.Add(Text("This serving has no measurable source nutrition.", true));
             }
         }
+
         if (canRegister)
         {
             layout.Children.Add(Action("Register in diary", RegisterAsync, true));
         }
+
         layout.Children.Add(_status);
         Content = new ScrollView { Content = layout };
     }
@@ -76,7 +82,8 @@ internal sealed class NutritionSourcePage : ContentPage
     private static void ShowNutrition(VerticalStackLayout layout, Nutrients nutrition)
     {
         layout.Children.Add(Text($"{nutrition.Kcal?.ToString("0.#") ?? "Unknown"} kcal"));
-        layout.Children.Add(Text($"Protein {nutrition.Protein?.ToString("0.#") ?? UnknownValue} g · Carbs {nutrition.Carbs?.ToString("0.#") ?? UnknownValue} g\n" +
+        layout.Children.Add(Text(
+            $"Protein {nutrition.Protein?.ToString("0.#") ?? UnknownValue} g · Carbs {nutrition.Carbs?.ToString("0.#") ?? UnknownValue} g\n" +
             $"Fat {nutrition.Fat?.ToString("0.#") ?? UnknownValue} g · Fibre {nutrition.Fiber?.ToString("0.#") ?? UnknownValue} g"));
     }
 
@@ -90,6 +97,7 @@ internal sealed class NutritionSourcePage : ContentPage
         {
             return;
         }
+
         _opening = true;
         try
         {

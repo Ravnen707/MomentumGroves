@@ -86,11 +86,14 @@ public class TrackingTests : IsolatedPageTest
     private async Task ExpectWeightAsync(string value)
     {
         await Expect(Page.Locator("#weight-history td:nth-child(2)")).ToHaveTextAsync($"{value} kg");
-        await Expect(Page.Locator("#weight-latest-date")).ToHaveTextAsync(await Page.Locator("#weight-history td:first-child").InnerTextAsync());
+        await Expect(Page.Locator("#weight-latest-date"))
+            .ToHaveTextAsync(await Page.Locator("#weight-history td:first-child").InnerTextAsync());
         await Expect(Page.Locator("#weight-latest")).ToHaveTextAsync($"{value} kg");
         await Expect(Page.Locator("#weight-trend")).ToHaveTextAsync($"{value} kg");
-        await Expect(Page.Locator(".weight-chart-measured")).ToHaveAttributeAsync("aria-label", new Regex($"measured {value} kilogram$"));
-        await Expect(Page.Locator(".weight-chart-trend")).ToHaveAttributeAsync("aria-label", new Regex($"trend {value} kilogram$"));
+        await Expect(Page.Locator(".weight-chart-measured"))
+            .ToHaveAttributeAsync("aria-label", new Regex($"measured {value} kilogram$"));
+        await Expect(Page.Locator(".weight-chart-trend"))
+            .ToHaveAttributeAsync("aria-label", new Regex($"trend {value} kilogram$"));
     }
 
     /// <summary>Checks target edits, diary progress and dashboard totals when switching dates.</summary>
@@ -209,7 +212,8 @@ public class TrackingTests : IsolatedPageTest
         await Expect(Page.Locator("#fiber-diary-link")).ToBeVisibleAsync();
         await Expect(Page.Locator("#week-chart .bar-number").Last).ToHaveTextAsync("221");
         await Expect(Page.Locator("#balance-days")).ToHaveTextAsync("1 of 7 days");
-        await Expect(Page.Locator("#balance-actual")).ToHaveTextAsync("Logged: 221 kcal · Target for 1 days: 2,076 kcal");
+        await Expect(Page.Locator("#balance-actual"))
+            .ToHaveTextAsync("Logged: 221 kcal · Target for 1 days: 2,076 kcal");
         await Expect(Page.Locator("#balance-total")).ToHaveTextAsync("−1,855 kcal");
         await Expect(Page.Locator("#balance-status")).ToHaveTextAsync("Moderate deficit");
         await Expect(Page.Locator(".balance-zone-active strong")).ToHaveTextAsync("Moderate deficit");

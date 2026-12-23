@@ -16,11 +16,13 @@ public sealed class HomePage : Shell
     private readonly TabBar _sections = new();
     private const int NutritionIndex = 0;
     private const int MoreIndex = 3;
+
     private readonly (string Title, NutritionSymbol Symbol)[] _items =
     [
         ("Nutrition", NutritionSymbol.Calories), ("Foods", NutritionSymbol.Food),
         ("Training", NutritionSymbol.Training), ("More", NutritionSymbol.More)
     ];
+
     private NutritionView? _nutrition;
     private int _accountRevision;
     private MainPage? _creation;
@@ -62,6 +64,7 @@ public sealed class HomePage : Shell
                 _sections.Items.RemoveAt(index);
             }
         }
+
         AddSection(NutritionIndex, BuildNutrition());
         AddSection(1, new ContentPage { Content = BuildFoods() });
         AddSection(2, new ContentPage { Content = BuildTraining() });
@@ -98,9 +101,11 @@ public sealed class HomePage : Shell
         {
             var local = Menu("Nutrition", "Daily monitoring", NutritionSymbol.Calories);
             local.Children.Add(NutritionLayout.Section("Standalone mode",
-                Text("You can save foods and sync them with your PC. To use the daily diary, configure Supabase in More → Settings.")));
+                Text(
+                    "You can save foods and sync them with your PC. To use the daily diary, configure Supabase in More → Settings.")));
             root.Content = new ScrollView { Content = local };
         }
+
         return root;
     }
 
@@ -111,7 +116,8 @@ public sealed class HomePage : Shell
         var more = Menu("More", "Momentum Groves", NutritionSymbol.More);
         more.Children.Add(Link("Settings", NutritionSymbol.Settings, _services.GetRequiredService<DataSettingsPage>));
         more.Children.Add(Link("PC Settings", NutritionSymbol.Refresh, _services.GetRequiredService<PcSyncPage>));
-        more.Children.Add(Link("Application Updates", NutritionSymbol.Queue, _services.GetRequiredService<UpdatesPage>));
+        more.Children.Add(Link("Application Updates", NutritionSymbol.Queue,
+            _services.GetRequiredService<UpdatesPage>));
         return new ScrollView { Content = more };
     }
 
@@ -128,18 +134,24 @@ public sealed class HomePage : Shell
             foods.Children.Add(IconButton(log, NutritionSymbol.Plus));
             foods.Children.Add(Link("Log", NutritionSymbol.Queue, diary.CreateLog));
         }
+
         foods.Children.Add(NutritionLayout.Heading("Add Food"));
         foods.Children.Add(Text("Create a reusable food or serving", true));
         foods.Children.Add(NutritionLayout.Row(
             Tile("Scan barcode", NutritionSymbol.Barcode, () => OpenFoodAsync(FoodScan.Barcode), compact: true),
-            Tile("Scan Nutrition Field", NutritionSymbol.Camera, () => OpenFoodAsync(FoodScan.Nutrition), compact: true),
+            Tile("Scan Nutrition Field", NutritionSymbol.Camera, () => OpenFoodAsync(FoodScan.Nutrition),
+                compact: true),
             Tile("Manual entry", NutritionSymbol.Plus, ChooseManualEntryAsync, compact: true)));
-        foods.Children.Add(Link("Servings", NutritionSymbol.Serving, () => CreateLibrary(NutritionLibraryKind.Servings)));
+        foods.Children.Add(
+            Link("Servings", NutritionSymbol.Serving, () => CreateLibrary(NutritionLibraryKind.Servings)));
         if (_nutrition != null)
         {
-            foods.Children.Add(Link("Recipes", NutritionSymbol.Recipe, () => CreateLibrary(NutritionLibraryKind.Recipes)));
+            foods.Children.Add(Link("Recipes", NutritionSymbol.Recipe,
+                () => CreateLibrary(NutritionLibraryKind.Recipes)));
         }
-        foods.Children.Add(Link("Food Database", NutritionSymbol.Search, () => CreateLibrary(NutritionLibraryKind.Foods)));
+
+        foods.Children.Add(Link("Food Database", NutritionSymbol.Search,
+            () => CreateLibrary(NutritionLibraryKind.Foods)));
         return new ScrollView { Content = foods };
     }
 
@@ -155,7 +167,8 @@ public sealed class HomePage : Shell
     /// <returns>The library reader for this account.</returns>
     private NutritionLibraryViewModel NewLibrary(NutritionLibraryKind kind)
     {
-        return new NutritionLibraryViewModel(_services.GetService<SupabaseNutritionStore>(), kind, _services.GetRequiredService<IFoodStore>(), _provider);
+        return new NutritionLibraryViewModel(_services.GetService<SupabaseNutritionStore>(), kind,
+            _services.GetRequiredService<IFoodStore>(), _provider);
     }
 
     /// <summary>Builds a single searchable library using only the active provider.</summary>
@@ -165,7 +178,9 @@ public sealed class HomePage : Shell
     {
         var model = NewLibrary(kind);
         var diary = _nutrition;
-        return new NutritionLibraryPage(model, diary == null ? null : source => diary.CreateRegistration(NewLibrary, source), _services.GetRequiredService<MainPage>);
+        return new NutritionLibraryPage(model,
+            diary == null ? null : source => diary.CreateRegistration(NewLibrary, source),
+            _services.GetRequiredService<MainPage>);
     }
 
     /// <summary>Groups programme access and the dated calculator.</summary>
@@ -179,6 +194,7 @@ public sealed class HomePage : Shell
         {
             training.Children.Add(Card("Calculator", NutritionSymbol.Calculator, OpenCalculatorAsync));
         }
+
         return new ScrollView { Content = training };
     }
 
@@ -189,7 +205,8 @@ public sealed class HomePage : Shell
     /// <returns>The menu content.</returns>
     private static VerticalStackLayout Menu(string title, string description, NutritionSymbol symbol)
     {
-        return new VerticalStackLayout { Padding = 16, Spacing = 14, Children = { NutritionLayout.Banner(title, description, symbol) } };
+        return new VerticalStackLayout
+            { Padding = 16, Spacing = 14, Children = { NutritionLayout.Banner(title, description, symbol) } };
     }
 
     /// <summary>Creates a destination card with deferred page resolution.</summary>
@@ -232,11 +249,13 @@ public sealed class HomePage : Shell
             {
                 return null;
             }
+
             return choice switch
             {
                 "Create Food or Drink" => FoodForm(),
                 "Create Serving" => _services.GetRequiredService<ServingCreationPage>(),
-                "Log food" or "Log drink" => diary?.CreateManualIntake(choice == "Log drink", NewLibrary(NutritionLibraryKind.Foods)),
+                "Log food" or "Log drink" => diary?.CreateManualIntake(choice == "Log drink",
+                    NewLibrary(NutritionLibraryKind.Foods)),
                 _ => null
             };
         });
@@ -297,6 +316,7 @@ public sealed class HomePage : Shell
         {
             return;
         }
+
         _opening = true;
         try
         {
@@ -350,6 +370,7 @@ public sealed class HomePage : Shell
         {
             return;
         }
+
         SetTabBarIsVisible(page, false);
         page.ControlTemplate = new ControlTemplate(() => SectionLayout(section));
         page.PropertyChanged += UpdateBackButton;
@@ -379,6 +400,7 @@ public sealed class HomePage : Shell
             tabs.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             tabs.Add(TabButton(i, section), i);
         }
+
         var root = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
         root.Add(new ContentPresenter());
         root.Add(tabs, 0, 1);
@@ -389,24 +411,29 @@ public sealed class HomePage : Shell
     /// <param name="index">The requested main section.</param>
     private void SelectSection(int index)
     {
-        if (_opening || _pushing || _nutrition?.Busy == true || Window?.Page != this || CurrentPage is not { } current ||
+        if (_opening || _pushing || _nutrition?.Busy == true || Window?.Page != this ||
+            CurrentPage is not { } current ||
             !NavigationPage.GetHasBackButton(current) || current.Navigation.ModalStack.Count != 0)
         {
             return;
         }
+
         if (_accountRevision != _provider.AccountRevision)
         {
             BuildAccountSections();
         }
+
         var target = _sections.Items[index];
         if (_sections.CurrentItem == target)
         {
             return;
         }
+
         if (current is ContentPage page)
         {
             SectionScroll.Remember(page);
         }
+
         _sections.CurrentItem = target;
     }
 
@@ -439,6 +466,7 @@ public sealed class HomePage : Shell
         {
             button.SetDynamicResource(VisualElement.BackgroundColorProperty, "HighlightColor");
         }
+
         SemanticProperties.SetDescription(button, selected ? $"{title}, selected" : title);
         button.Clicked += (_, _) =>
         {
@@ -458,14 +486,18 @@ public sealed class HomePage : Shell
         {
             return base.OnBackButtonPressed();
         }
-        if (_opening || _pushing || _nutrition?.Busy == true || CurrentPage is { } page && !NavigationPage.GetHasBackButton(page))
+
+        if (_opening || _pushing || _nutrition?.Busy == true ||
+            CurrentPage is { } page && !NavigationPage.GetHasBackButton(page))
         {
             return true;
         }
+
         if (_sections.CurrentItem.Stack.Count > 1 || _sections.CurrentItem == _sections.Items[NutritionIndex])
         {
             return base.OnBackButtonPressed();
         }
+
         SelectSection(NutritionIndex);
         return true;
     }

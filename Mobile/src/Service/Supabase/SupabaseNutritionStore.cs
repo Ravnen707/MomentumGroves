@@ -200,7 +200,8 @@ internal sealed partial class SupabaseNutritionStore
     {
         return ReadWithCacheAsync($"recipes-{id}-{cursor ?? 0}.json",
             account => _session.CallNutritionAsync<LibraryPage<NutritionRecipe>>("mobile_recipes",
-                new { recipe_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token, page => page with { IsCached = true });
+                new { recipe_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token,
+            page => page with { IsCached = true });
     }
 
     /// <summary>
@@ -214,6 +215,7 @@ internal sealed partial class SupabaseNutritionStore
     {
         return ReadWithCacheAsync($"servings-{id}-{cursor ?? 0}.json",
             account => _session.CallNutritionAsync<LibraryPage<NutritionServing>>("mobile_servings",
-                new { serving_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token, page => page with { IsCached = true });
+                new { serving_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token,
+            page => page with { IsCached = true });
     }
 }

@@ -38,7 +38,7 @@ public sealed partial class MomentumDataService
     /// <returns>The resulting programmes and the outcome of each edit.</returns>
     public Task<TrainingSyncResult> SyncTrainingAsync(List<TrainingWeightEdit> edits, CancellationToken token)
     {
-        return _repository.WithTrainingAsync<TrainingSyncResult>(edits.Count > 0, (current, 
+        return _repository.WithTrainingAsync<TrainingSyncResult>(edits.Count > 0, (current,
             legacy) =>
         {
             var programmes = NormalizeTraining(current, legacy);

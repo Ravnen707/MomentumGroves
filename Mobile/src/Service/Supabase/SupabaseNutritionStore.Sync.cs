@@ -352,7 +352,8 @@ internal sealed partial class SupabaseNutritionStore
             }
 
             var queue =
-                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName, token).ConfigureAwait(false) ?? [];
+                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName, token)
+                    .ConfigureAwait(false) ?? [];
             foreach (var operation in queue.ToArray())
             {
                 if (IsOffline || account != await _offline.AccountAsync().ConfigureAwait(false) ||
@@ -437,7 +438,8 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="queue">The pending changes for this account.</param>
     /// <param name="operation">The change to replay.</param>
     /// <returns>True when the updated queue can be persisted, or false to defer further replay.</returns>
-    private async Task<bool> TryReplayAsync(string account, List<PendingNutritionChange> queue, PendingNutritionChange operation)
+    private async Task<bool> TryReplayAsync(string account, List<PendingNutritionChange> queue,
+        PendingNutritionChange operation)
     {
         var index = queue.FindIndex(item => item.Id == operation.Id);
         try

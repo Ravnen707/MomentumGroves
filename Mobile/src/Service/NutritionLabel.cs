@@ -9,10 +9,21 @@ public static class NutritionLabel
 {
     private const string Number = @"\d+(?:[.,]\s*\d+)?";
     private const string Portion = @"(?:serving(?:\s+size)?|portion(?:sstørrelse|sstorrelse|\s+size)?|pors)";
-    private static readonly Regex Header = new($@"\b(?:(?<portion>{Portion})\b[.:=(\s]*(?:(?:1\s*\(\s*)?(?<amount>{Number})\s*(?<unit>ml|g)\b)?|(?<amount>100)\s*(?<unit>ml|g)\b)");
-    private static readonly Regex Nutrient = new(@"(?<![a-zæøå])(proteins?|prot|kulhydrat(?:er)?|kulh|carbohydrates?|carbs?|fedt|fat|lipids?|kostfibre?|fib(?:er|re)s?|energi|energy|calories|kcal|kj)\b");
-    private static readonly Regex Excluded = new(@"saturat|mætt|maett|sugar|sukker|heraf|of which|trans fat|tilsat|added|polyol");
-    private static readonly Regex Measurement = new($@"(?<![\d.,])(?<value>{Number})\s*(?<unit>kcal|kj|mg|g|%|cal)?(?![a-z\d.,])");
+
+    private static readonly Regex Header =
+        new(
+            $@"\b(?:(?<portion>{Portion})\b[.:=(\s]*(?:(?:1\s*\(\s*)?(?<amount>{Number})\s*(?<unit>ml|g)\b)?|(?<amount>100)\s*(?<unit>ml|g)\b)");
+
+    private static readonly Regex Nutrient =
+        new(
+            @"(?<![a-zæøå])(proteins?|prot|kulhydrat(?:er)?|kulh|carbohydrates?|carbs?|fedt|fat|lipids?|kostfibre?|fib(?:er|re)s?|energi|energy|calories|kcal|kj)\b");
+
+    private static readonly Regex Excluded =
+        new(@"saturat|mætt|maett|sugar|sukker|heraf|of which|trans fat|tilsat|added|polyol");
+
+    private static readonly Regex Measurement =
+        new($@"(?<![\d.,])(?<value>{Number})\s*(?<unit>kcal|kj|mg|g|%|cal)?(?![a-z\d.,])");
+
     private static readonly Regex ServingSize = new($@"\b(?<amount>{Number})\s*(?<unit>ml|g)\b");
     private static readonly Regex Qualified = new(@"[<>≤≥~≈−]|-\s*\d|less than|under\b|mindre end|trace|spor af");
     private static readonly Regex UnsupportedUnit = new(@"\b(?:ounces?|oz|kg|lb|mcg|µg|cl|dl|litres?|liters?|l)\b");
@@ -32,7 +43,8 @@ public static class NutritionLabel
 
         var heading = paired.FirstOrDefault() ?? headers.FirstOrDefault();
         var matches = Header.Matches(heading == null ? "" : Line(heading)).Cast<Match>().ToArray();
-        if (matches.Length > 2 || matches.Length == 2 && matches[0].Groups["portion"].Success == matches[1].Groups["portion"].Success)
+        if (matches.Length > 2 || matches.Length == 2 &&
+            matches[0].Groups["portion"].Success == matches[1].Groups["portion"].Success)
         {
             return [];
         }
@@ -42,6 +54,7 @@ public static class NutritionLabel
         {
             return ReadSingle(data, headers, matches.FirstOrDefault());
         }
+
         var columns = ReadPair(data, heading!, matches);
         ApplyServingSize(columns, headers.Where(row => row != heading));
         return columns;
@@ -54,10 +67,12 @@ public static class NutritionLabel
     /// <returns>One independently measured column or no result when ambiguous.</returns>
     private static List<LabelColumn> ReadSingle(List<List<LabelWord>> data, List<List<LabelWord>> headers, Match? basis)
     {
-        if (data.Any(HasSeveralColumns) || headers.Count > 1 && headers.Any(row => !Header.Match(Line(row)).Groups["portion"].Success))
+        if (data.Any(HasSeveralColumns) ||
+            headers.Count > 1 && headers.Any(row => !Header.Match(Line(row)).Groups["portion"].Success))
         {
             return [];
         }
+
         var columns = new List<LabelColumn> { ReadColumn(data, basis) };
         ApplyServingSize(columns, headers);
         return columns;
@@ -73,14 +88,17 @@ public static class NutritionLabel
         {
             return;
         }
+
         var column = columns[index];
-        var sizes = headers.Select(Line).Where(line => Header.Match(line).Groups["portion"].Success && !Qualified.IsMatch(line))
+        var sizes = headers.Select(Line)
+            .Where(line => Header.Match(line).Groups["portion"].Success && !Qualified.IsMatch(line))
             .SelectMany(line => ServingSize.Matches(line).Cast<Match>())
             .Select(match => (Quantity: Parse(match.Groups["amount"].Value), Unit: (string?)match.Groups["unit"].Value))
             .Append((column.Quantity, column.Unit)).Where(size => size.Quantity > 0).Distinct().ToList();
         if (sizes.Count > 0)
         {
-            columns[index] = sizes.Count == 1 ? column with { Quantity = sizes[0].Quantity, Unit = sizes[0].Unit }
+            columns[index] = sizes.Count == 1
+                ? column with { Quantity = sizes[0].Quantity, Unit = sizes[0].Unit }
                 : column with { Quantity = null, Unit = null };
         }
     }
@@ -98,12 +116,15 @@ public static class NutritionLabel
             {
                 rows.Add([]);
             }
+
             rows[^1].Add(word);
         }
+
         foreach (var row in rows)
         {
             row.Sort((left, right) => left.Left.CompareTo(right.Left));
         }
+
         return rows;
     }
 
@@ -129,12 +150,14 @@ public static class NutritionLabel
             {
                 left = word.Left;
             }
+
             offset += word.Text.Length + 1;
             if (offset >= match.Index + match.Length)
             {
                 return (left + word.Right) / 2d;
             }
         }
+
         return left;
     }
 
@@ -151,6 +174,7 @@ public static class NutritionLabel
         {
             return [];
         }
+
         var divider = (left + right) / 2;
         var first = new List<List<LabelWord>>();
         var second = new List<List<LabelWord>>();
@@ -163,9 +187,11 @@ public static class NutritionLabel
             {
                 continue;
             }
+
             first.Add(before);
             second.Add([.. name, .. after]);
         }
+
         return [ReadColumn(first, matches[0]), ReadColumn(second, matches[1])];
     }
 
@@ -179,6 +205,7 @@ public static class NutritionLabel
         {
             return false;
         }
+
         var first = Measurements(Line(left));
         var second = Measurements(Line(right));
         return first.Length > 0 && first.Select(MeasurementKind).SequenceEqual(second.Select(MeasurementKind));
@@ -213,11 +240,14 @@ public static class NutritionLabel
         {
             ReadRow(Line(row), fields);
         }
+
         var quantity = Parse(basis?.Groups["amount"].Value);
         var unit = basis?.Groups["unit"].Value;
         var kcal = fields.TryGetValue("kcal", out var printed) ? printed : fields.GetValueOrDefault("kj") / 4.184;
-        return new LabelColumn(basis?.Groups["portion"].Success == true, quantity, string.IsNullOrEmpty(unit) ? null : unit,
-            kcal, fields.GetValueOrDefault("protein"), fields.GetValueOrDefault("carbs"), fields.GetValueOrDefault("fat"), fields.GetValueOrDefault("fibre"));
+        return new LabelColumn(basis?.Groups["portion"].Success == true, quantity,
+            string.IsNullOrEmpty(unit) ? null : unit,
+            kcal, fields.GetValueOrDefault("protein"), fields.GetValueOrDefault("carbs"),
+            fields.GetValueOrDefault("fat"), fields.GetValueOrDefault("fibre"));
     }
 
     /// <summary>Excludes reference intake percentages from nutrient measurements.</summary>
@@ -234,20 +264,24 @@ public static class NutritionLabel
     private static void ReadRow(string line, Dictionary<string, double?> fields)
     {
         var name = Nutrient.Match(line).Value;
-        if (name.Length == 0 || Qualified.IsMatch(line) || UnsupportedUnit.IsMatch(line) || Header.IsMatch(line) && line.Contains("per "))
+        if (name.Length == 0 || Qualified.IsMatch(line) || UnsupportedUnit.IsMatch(line) ||
+            Header.IsMatch(line) && line.Contains("per "))
         {
             return;
         }
+
         var values = Measurements(line);
         if (name is "energi" or "energy" or "calories" or "kcal" or "kj")
         {
             ReadEnergy(name, values, fields);
             return;
         }
+
         if (values.Length != 1 || values[0].Groups["unit"].Value is not ("g" or "mg" or ""))
         {
             return;
         }
+
         var key = name switch
         {
             "fedt" or "fat" or "lipid" or "lipids" => "fat",
@@ -272,6 +306,7 @@ public static class NutritionLabel
             {
                 unit = name == "calories" ? "kcal" : name;
             }
+
             if (unit is "kj" or "kcal")
             {
                 Store(fields, unit, Parse(value.Groups["value"].Value));
@@ -297,6 +332,9 @@ public static class NutritionLabel
     private static double? Parse(string? text)
     {
         var normalized = text?.Replace(" ", "").Replace(',', '.');
-        return double.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;
+        return double.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture,
+            out var value) && double.IsFinite(value)
+            ? value
+            : null;
     }
 }

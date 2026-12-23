@@ -19,6 +19,7 @@ public static class SectionScroll
         {
             return;
         }
+
         EventHandler? restore = null;
         restore = (_, _) =>
         {
@@ -44,16 +45,20 @@ public static class SectionScroll
             {
                 yield return () => AfterLayout(scroll, async () => await scroll.ScrollToAsync(x, y, false));
             }
+
             yield break;
         }
+
         if (element is CollectionView list)
         {
             if (CaptureList(list) is { } restoreList)
             {
                 yield return restoreList;
             }
+
             yield break;
         }
+
         foreach (var restore in element.GetVisualChildren().SelectMany(Capture))
         {
             yield return restore;
@@ -65,15 +70,18 @@ public static class SectionScroll
     /// <returns>A deferred restoration, or null when no row is visible.</returns>
     private static Action? CaptureList(CollectionView list)
     {
-        if (list.Handler?.PlatformView is not RecyclerView recycler || recycler.GetLayoutManager() is not LinearLayoutManager manager)
+        if (list.Handler?.PlatformView is not RecyclerView recycler ||
+            recycler.GetLayoutManager() is not LinearLayoutManager manager)
         {
             return null;
         }
+
         var index = manager.FindFirstVisibleItemPosition();
         if (index < 0 || manager.FindViewByPosition(index) is not { } first)
         {
             return null;
         }
+
         var offset = manager.GetDecoratedTop(first) - recycler.PaddingTop;
         var source = list.ItemsSource;
         return () => AfterLayout(list, () => RestoreList(list, source, index, offset));
@@ -103,6 +111,7 @@ public static class SectionScroll
             view.Post(restore);
             return;
         }
+
         EventHandler? loaded = null;
         loaded = (_, _) =>
         {

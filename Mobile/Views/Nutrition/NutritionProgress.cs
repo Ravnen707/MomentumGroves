@@ -5,8 +5,12 @@ internal sealed class NutritionProgress : GraphicsView
     private const float RingRadius = .43f;
     private const float RingStroke = .091f;
     public const double InnerDiameterRatio = 2 * RingRadius - RingStroke;
-    private static readonly BindableProperty ForegroundProperty = BindableProperty.Create("Foreground", typeof(Color), typeof(NutritionProgress));
-    private static readonly BindableProperty TrackColorProperty = BindableProperty.Create("TrackColor", typeof(Color), typeof(NutritionProgress));
+
+    private static readonly BindableProperty ForegroundProperty =
+        BindableProperty.Create("Foreground", typeof(Color), typeof(NutritionProgress));
+
+    private static readonly BindableProperty TrackColorProperty =
+        BindableProperty.Create("TrackColor", typeof(Color), typeof(NutritionProgress));
 
     /// <summary>
     /// Creates a native rounded progress track for a nutrition card.
@@ -18,7 +22,8 @@ internal sealed class NutritionProgress : GraphicsView
     {
         PropertyChanged += (_, args) =>
         {
-            if ((args.PropertyName == ForegroundProperty.PropertyName || args.PropertyName == TrackColorProperty.PropertyName)
+            if ((args.PropertyName == ForegroundProperty.PropertyName ||
+                 args.PropertyName == TrackColorProperty.PropertyName)
                 && GetValue(ForegroundProperty) is Color fill && GetValue(TrackColorProperty) is Color line)
             {
                 Drawable = new Track(fraction, fill, circular, line);
@@ -31,6 +36,7 @@ internal sealed class NutritionProgress : GraphicsView
         {
             HeightRequest = 6;
         }
+
         InputTransparent = true;
         AutomationProperties.SetExcludedWithChildren(this, true);
     }
@@ -72,8 +78,10 @@ internal sealed class NutritionProgress : GraphicsView
                 if (_fraction > 0)
                 {
                     canvas.FillColor = _color;
-                    canvas.FillRoundedRectangle(dirtyRect.X, dirtyRect.Y, dirtyRect.Width * _fraction, dirtyRect.Height, radius);
+                    canvas.FillRoundedRectangle(dirtyRect.X, dirtyRect.Y, dirtyRect.Width * _fraction, dirtyRect.Height,
+                        radius);
                 }
+
                 return;
             }
 
@@ -114,6 +122,7 @@ internal sealed class NutritionProgress : GraphicsView
                     x2 + tangent * MathF.Sin(end), y2 - tangent * MathF.Cos(end), x2, y2);
                 angle = end;
             }
+
             canvas.DrawPath(path);
         }
     }

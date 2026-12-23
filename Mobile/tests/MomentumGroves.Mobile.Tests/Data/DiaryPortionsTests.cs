@@ -33,21 +33,22 @@ public sealed class DiaryPortionsTests
     public void WebAndLegacyMobileEntriesRoundTripThroughTheSharedDiaryJson(bool legacyMobile)
     {
         var webEntry = (JsonObject)JsonNode.Parse("""
-            {
-                "id":"7d129eb9-2b12-4362-a499-c255ce759acd", "date":"2026-12-07",
-                "name":"Lunch", "type":"food", "grams":554, "unit":"g",
-                "kcal":1380, "protein":75, "carbs":138, "fat":56, "fiber":7,
-                "per100g":{"kcal":249.09747292418773},
-                "ingredientItems":[
-                    {"name":"Lunch","source":"Manual entry","entryMode":"manual","unit":"g","grams":554,
-                     "kcal":1380,"protein":75,"carbs":138,"fat":56,"fiber":7}
-                ]
-            }
-            """)!;
+                                                  {
+                                                      "id":"7d129eb9-2b12-4362-a499-c255ce759acd", "date":"2026-12-07",
+                                                      "name":"Lunch", "type":"food", "grams":554, "unit":"g",
+                                                      "kcal":1380, "protein":75, "carbs":138, "fat":56, "fiber":7,
+                                                      "per100g":{"kcal":249.09747292418773},
+                                                      "ingredientItems":[
+                                                          {"name":"Lunch","source":"Manual entry","entryMode":"manual","unit":"g","grams":554,
+                                                           "kcal":1380,"protein":75,"carbs":138,"fat":56,"fiber":7}
+                                                      ]
+                                                  }
+                                                  """)!;
         if (legacyMobile)
         {
             webEntry["ingredientItems"]![0]!["per100g"] = webEntry["per100g"]!.DeepClone();
         }
+
         Assert.That(DiaryPortions.IsManualFood(webEntry), Is.True);
         var amountOnlyEdit = DiaryPortions.Edit(webEntry, "Lunch", "", 600, "g", null);
         Assert.That(ReadNutrition(amountOnlyEdit), Is.EqualTo(new Nutrients(1380, 75, 138, 56, 7)));
@@ -58,7 +59,8 @@ public sealed class DiaryPortionsTests
         AssertManualPortion(reopened, "g", 554);
         Assert.That(reopened["id"]!.ToString(), Is.EqualTo(webEntry["id"]!.ToString()));
         Assert.That(reopened["notes"]!.ToString(), Is.EqualTo("Updated"));
-        Assert.That(JsonNode.DeepEquals(reopened, DiaryPortions.Edit(reopened, "Lunch", "Updated", 554, "g", null)), Is.True);
+        Assert.That(JsonNode.DeepEquals(reopened, DiaryPortions.Edit(reopened, "Lunch", "Updated", 554, "g", null)),
+            Is.True);
         AssertManualPortion(DiaryPortions.Edit(reopened, "Lunch", "Updated", 600, "g", null), "g", 600);
     }
 
@@ -66,9 +68,9 @@ public sealed class DiaryPortionsTests
     public void LegacyStandaloneManualEntryKeepsTotalsAndUnknownFibreWhenQuantityChanges()
     {
         var original = (JsonObject)JsonNode.Parse("""
-            {"type":"food","name":"Lunch","source":"Manuel registrering","unit":"g","grams":500,
-             "kcal":"1400","protein":76,"carbs":140,"fat":58}
-            """)!;
+                                                  {"type":"food","name":"Lunch","source":"Manuel registrering","unit":"g","grams":500,
+                                                   "kcal":"1400","protein":76,"carbs":140,"fat":58}
+                                                  """)!;
         var edited = DiaryPortions.Edit(original, "Lunch", "", 554, "g", null);
 
         Assert.That(ReadNutrition(edited), Is.EqualTo(ManualTotals with { Fiber = null }));
@@ -104,18 +106,21 @@ public sealed class DiaryPortionsTests
             }
             else
             {
-                Assert.That(DiaryPortions.Number(entry["per100g"]!["kcal"]), Is.EqualTo(1400 * 100 / amount).Within(1e-10));
+                Assert.That(DiaryPortions.Number(entry["per100g"]!["kcal"]),
+                    Is.EqualTo(1400 * 100 / amount).Within(1e-10));
             }
         });
     }
 
     private static Nutrients ReadNutrition(JsonObject entry) =>
-        new(DiaryPortions.Number(entry["kcal"]), DiaryPortions.Number(entry["protein"]), DiaryPortions.Number(entry["carbs"]),
+        new(DiaryPortions.Number(entry["kcal"]), DiaryPortions.Number(entry["protein"]),
+            DiaryPortions.Number(entry["carbs"]),
             DiaryPortions.Number(entry["fat"]), DiaryPortions.Number(entry["fiber"]));
 
     private static JsonObject Reopen(JsonObject entry)
     {
-        var savedJson = JsonSerializer.Serialize(new DiaryMutation("saved", entry, "saved-version"), SupabaseNutritionStore.Json);
+        var savedJson = JsonSerializer.Serialize(new DiaryMutation("saved", entry, "saved-version"),
+            SupabaseNutritionStore.Json);
         var saved = JsonSerializer.Deserialize<DiaryMutation>(savedJson, SupabaseNutritionStore.Json)!;
         var dayJson = JsonSerializer.Serialize(new DiaryDay("ok", "2026-12-07",
             [new(saved.Entry!, saved.Version!)], false, false, true), SupabaseNutritionStore.Json);

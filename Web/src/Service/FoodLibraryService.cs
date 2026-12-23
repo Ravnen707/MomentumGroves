@@ -133,7 +133,8 @@ public sealed class FoodLibraryService
 
             var totals = RecipeNutrition.Calculate(items.Select(item => (item.Amount,
                 new Nutrients(item.Kcal, item.Protein, item.Carbs, item.Fat, item.Fiber))));
-            return new LibraryRecipe(id, name, weight, items, totals.Kcal, totals.Protein, totals.Carbs, totals.Fat, totals.Fiber, createdUtc);
+            return new LibraryRecipe(id, name, weight, items, totals.Kcal, totals.Protein, totals.Carbs, totals.Fat,
+                totals.Fiber, createdUtc);
         }).ToList();
     }
 
@@ -267,7 +268,8 @@ public sealed class FoodLibraryService
     private static ServingNutrition Scale(SaveServing serving, double referenceWeight, double kcal, double protein,
         double carbs, double fat, double? fiber)
     {
-        var nutrients = ServingRules.Scale(new Nutrients(kcal, protein, carbs, fat, fiber), referenceWeight, serving.Weight);
+        var nutrients = ServingRules.Scale(new Nutrients(kcal, protein, carbs, fat, fiber), referenceWeight,
+            serving.Weight);
         return new ServingNutrition(serving.Name.Trim(), serving.Weight, nutrients.Kcal!.Value,
             nutrients.Protein!.Value, nutrients.Carbs!.Value, nutrients.Fat!.Value, nutrients.Fiber);
     }

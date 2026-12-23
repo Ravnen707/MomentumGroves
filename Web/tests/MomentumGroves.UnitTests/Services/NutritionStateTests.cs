@@ -79,12 +79,12 @@ public sealed class NutritionStateTests : DatabaseServiceTests
         await _service.SaveAsync(Profile, original, default);
         await _service.SaveAsync(Targets, original, default);
         Sql("momentum.db", """
-            CREATE TRIGGER reject_nutrition_targets BEFORE UPDATE ON AppState
-            WHEN NEW.Key = 'sunhed.goal.v1'
-            BEGIN
-                SELECT RAISE(ABORT, 'Target write failed');
-            END;
-            """);
+                           CREATE TRIGGER reject_nutrition_targets BEFORE UPDATE ON AppState
+                           WHEN NEW.Key = 'sunhed.goal.v1'
+                           BEGIN
+                               SELECT RAISE(ABORT, 'Target write failed');
+                           END;
+                           """);
         var changes = new Dictionary<string, NutritionStateChange>
         {
             [Profile] = new(original, Json("""{"height":180}""")),
@@ -129,7 +129,8 @@ public sealed class NutritionStateTests : DatabaseServiceTests
         {
             "empty" => new Dictionary<string, NutritionStateChange>(),
             "profile only" => new() { [Profile] = new(Json("null"), Json("{}")) },
-            "unknown pair" => new() { [Targets] = new(Json("null"), Json("{}")), ["unknown"] = new(Json("null"), Json("{}")) },
+            "unknown pair" => new()
+                { [Targets] = new(Json("null"), Json("{}")), ["unknown"] = new(Json("null"), Json("{}")) },
             "null change" => new() { [Diary] = null! },
             "undefined original" => new() { [Diary] = new(default, Json("[]")) },
             "wrong diary kind" => new() { [Diary] = new(Json("null"), Json("{}")) },
@@ -138,6 +139,7 @@ public sealed class NutritionStateTests : DatabaseServiceTests
         };
 
         await Assert.ThatAsync(() => _service.SaveNutritionAsync(changes, default), Throws.TypeOf<ArgumentException>());
-        Assert.That((await _service.ReadAllAsync(default)).Keys, Is.EquivalentTo(new[] { MomentumDataService.TrainingKey }));
+        Assert.That((await _service.ReadAllAsync(default)).Keys,
+            Is.EquivalentTo(new[] { MomentumDataService.TrainingKey }));
     }
 }

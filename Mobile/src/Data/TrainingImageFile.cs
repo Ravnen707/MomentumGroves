@@ -50,6 +50,7 @@ internal static class TrainingImageFile
                     {
                         return false;
                     }
+
                     await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
                     written += count;
                 }

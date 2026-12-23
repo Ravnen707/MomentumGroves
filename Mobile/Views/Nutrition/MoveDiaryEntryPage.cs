@@ -29,7 +29,11 @@ internal sealed class MoveDiaryEntryPage : ContentPage
         var form = new VerticalStackLayout
         {
             Padding = 16, Spacing = 12,
-            Children = { Text(name), Text($"Current date {date:d}", true), Text("Destination date"), _destination, _submit, _status }
+            Children =
+            {
+                Text(name), Text($"Current date {date:d}", true), Text("Destination date"), _destination, _submit,
+                _status
+            }
         };
         Content = new ScrollView { Content = form };
     }
@@ -53,6 +57,7 @@ internal sealed class MoveDiaryEntryPage : ContentPage
         {
             return;
         }
+
         _busy = true;
         _submit.IsEnabled = _destination.IsEnabled = false;
         NavigationPage.SetHasBackButton(this, false);

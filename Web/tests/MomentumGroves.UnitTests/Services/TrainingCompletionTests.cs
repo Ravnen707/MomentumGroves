@@ -91,7 +91,8 @@ public sealed class TrainingCompletionTests : DatabaseServiceTests
     [TestCase("""{"id":true}""", "true", false)]
     public async Task SetCompletion_UsesOnlySupportedStoredIds(string programmeJson, string requestedId, bool accepted)
     {
-        var document = Json($$"""{"dashboardGroupId":"main","groups":[{"id":"main","programmes":[{{programmeJson}}]}]}""");
+        var document =
+            Json($$"""{"dashboardGroupId":"main","groups":[{"id":"main","programmes":[{{programmeJson}}]}]}""");
         await _service.SaveTrainingAsync(new TrainingSave(document, new()), default);
 
         if (accepted)
@@ -118,12 +119,12 @@ public sealed class TrainingCompletionTests : DatabaseServiceTests
     {
         await SaveProgrammesAsync("dashboard");
         Sql("momentum.db", """
-            CREATE TRIGGER reject_training_history BEFORE INSERT ON AppState
-            WHEN NEW.Key = 'sunhed.training-history.v1'
-            BEGIN
-                SELECT RAISE(ABORT, 'History write failed');
-            END;
-            """);
+                           CREATE TRIGGER reject_training_history BEFORE INSERT ON AppState
+                           WHEN NEW.Key = 'sunhed.training-history.v1'
+                           BEGIN
+                               SELECT RAISE(ABORT, 'History write failed');
+                           END;
+                           """);
 
         await Assert.ThrowsAsync<SqliteException>(() => SetCompletionAsync("main", "2026-12-07", true));
 
@@ -140,10 +141,10 @@ public sealed class TrainingCompletionTests : DatabaseServiceTests
     public async Task SetCompletion_RepeatedRequest_PreservesOriginalHistoryWithoutImages()
     {
         var document = Json("""
-            {"dashboardGroupId":"main","groups":[{"id":"main","programmes":[
-                {"id":"push","title":"Push","exercises":[{"id":"press","name":"Press","kg":20,"image":"local","imageKey":"cloud"}]}
-            ]}]}
-            """);
+                            {"dashboardGroupId":"main","groups":[{"id":"main","programmes":[
+                                {"id":"push","title":"Push","exercises":[{"id":"press","name":"Press","kg":20,"image":"local","imageKey":"cloud"}]}
+                            ]}]}
+                            """);
         await _service.SaveTrainingAsync(new(document, []), default);
 
         await SetCompletionAsync("push", "2026-12-07", true);
@@ -174,7 +175,8 @@ public sealed class TrainingCompletionTests : DatabaseServiceTests
     {
         var change = new TrainingCompletionChange(id, hasDate ? new DateOnly(2026, 12, 7) : null, completed);
 
-        await Assert.ThatAsync(() => _service.SetTrainingCompletionAsync(change, default), Throws.TypeOf<ArgumentException>());
+        await Assert.ThatAsync(() => _service.SetTrainingCompletionAsync(change, default),
+            Throws.TypeOf<ArgumentException>());
         var stored = await _service.ReadTrainingCompletionAsync(default);
 
         Assert.That(stored.Done.Count, Is.Zero);
@@ -189,10 +191,10 @@ public sealed class TrainingCompletionTests : DatabaseServiceTests
     private Task SaveProgrammesAsync(string dashboardGroupId)
     {
         var document = Json($$"""
-            {"dashboardGroupId":"{{dashboardGroupId}}","groups":[
-                {"id":"dashboard","programmes":[{"id":"main"},{"id":"another"}]},
-                {"id":"other","programmes":[{"id":"alternate"}]}]}
-            """);
+                              {"dashboardGroupId":"{{dashboardGroupId}}","groups":[
+                                  {"id":"dashboard","programmes":[{"id":"main"},{"id":"another"}]},
+                                  {"id":"other","programmes":[{"id":"alternate"}]}]}
+                              """);
         return _service.SaveTrainingAsync(new TrainingSave(document, new()), default);
     }
 

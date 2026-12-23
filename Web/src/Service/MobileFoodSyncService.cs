@@ -115,6 +115,7 @@ public sealed class MobileFoodSyncService
                 _logger.LogWarning("Mobile food batch rejected: nutrition values must be finite and non-negative");
                 return false;
             }
+
             if (!ValidServings(food) || food.Servings?.Any(item => !servingIds.Add(item.Id)) == true)
             {
                 return false;
@@ -133,10 +134,12 @@ public sealed class MobileFoodSyncService
         {
             return true;
         }
+
         if (food.Unit != "g" || servings.Any(item => item == null || item.Id == Guid.Empty))
         {
             return false;
         }
+
         try
         {
             foreach (var item in servings)
@@ -144,6 +147,7 @@ public sealed class MobileFoodSyncService
                 ServingRules.Validate(item.Name, item.Weight, true);
                 ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, item.Weight);
             }
+
             return true;
         }
         catch (ArgumentException)

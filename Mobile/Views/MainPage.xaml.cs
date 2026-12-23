@@ -91,12 +91,14 @@ public partial class MainPage : ContentPage
             {
                 return;
             }
+
             var scanner = new FoodScannerPage(mode);
             var cameraVisit = await CaptureAsync(scanner);
             if (cameraVisit == null || !CurrentDraft(account, cameraVisit.Value))
             {
                 return;
             }
+
             if (scanner.Barcode is { } barcode)
             {
                 await LookupBarcodeAsync(barcode);
@@ -127,7 +129,7 @@ public partial class MainPage : ContentPage
     private bool CurrentDraft(int account, int visit)
     {
         return _visible && _visit == visit && _accountRevision == account && _provider.AccountRevision == account &&
-            Window?.Page is HomePage home && home.CurrentPage == this;
+               Window?.Page is HomePage home && home.CurrentPage == this;
     }
 
     /// <summary>Checks hardware and requests camera access for either scanner.</summary>
@@ -140,15 +142,18 @@ public partial class MainPage : ContentPage
             await DisplayAlert("Camera unavailable", "Enter the food manually on this device.", "OK");
             return false;
         }
+
         var permission = await Permissions.RequestAsync<Permissions.Camera>();
         if (permission == PermissionStatus.Granted)
         {
             return true;
         }
+
         if (CurrentDraft(_accountRevision, visit))
         {
             await DisplayAlert("Camera access", "Allow camera access to scan or enter the food manually.", "OK");
         }
+
         return false;
     }
 
@@ -164,6 +169,7 @@ public partial class MainPage : ContentPage
         {
             return null;
         }
+
         await Navigation.PopModalAsync();
         return visit;
     }
@@ -193,20 +199,25 @@ public partial class MainPage : ContentPage
             {
                 return;
             }
+
             if (product is null)
             {
-                FormStatus.Text = "Product not found. Return to Foods to scan the nutrition label or enter it manually.";
+                FormStatus.Text =
+                    "Product not found. Return to Foods to scan the nutrition label or enter it manually.";
                 return;
             }
 
             var visit = _visit;
-            if (!await ConfirmReplacementAsync(true) || request.IsCancellationRequested || !CurrentDraft(_accountRevision, visit))
+            if (!await ConfirmReplacementAsync(true) || request.IsCancellationRequested ||
+                !CurrentDraft(_accountRevision, visit))
             {
                 FormStatus.IsVisible = false;
                 return;
             }
+
             NameInput.Text = product.Name;
-            ApplyScan(new LabelColumn(false, 100, product.Unit, product.Kcal, product.Protein, product.Carbs, product.Fat, product.Fiber));
+            ApplyScan(new LabelColumn(false, 100, product.Unit, product.Kcal, product.Protein, product.Carbs,
+                product.Fat, product.Fiber));
         }
         catch (Exception ex)
         {
@@ -282,8 +293,10 @@ public partial class MainPage : ContentPage
             {
                 return;
             }
+
             ResetServingIntent();
         }
+
         await SaveFoodAsync(food);
     }
 
@@ -312,7 +325,8 @@ public partial class MainPage : ContentPage
         {
             if (_visible && account == _provider.AccountRevision)
             {
-                await DisplayAlert("Error", exception is DataStoreException ? exception.Message : "Couldn't save the food.", "OK");
+                await DisplayAlert("Error",
+                    exception is DataStoreException ? exception.Message : "Couldn't save the food.", "OK");
             }
         }
         finally
@@ -333,9 +347,11 @@ public partial class MainPage : ContentPage
         {
             return;
         }
+
         if (!(await local.GetFoodsAsync()).Any(item => item.Id == food.Id))
         {
-            throw new DataStoreException("This food has already synced to the PC. Your changes are still in this form.");
+            throw new DataStoreException(
+                "This food has already synced to the PC. Your changes are still in this form.");
         }
     }
 
@@ -349,6 +365,7 @@ public partial class MainPage : ContentPage
             await Navigation.PopAsync();
             return;
         }
+
         var createServing = _createServing;
         var grams = _servingGrams;
         ClearForm();
@@ -394,6 +411,7 @@ public partial class MainPage : ContentPage
             EditFood(_editing);
             return;
         }
+
         ClearForm();
     }
 
@@ -429,6 +447,7 @@ public partial class MainPage : ContentPage
         {
             _editRevision = local.SyncRevision;
         }
+
         _editing = food;
         NameInput.Text = food.Name;
         UnitInput.SelectedIndex = food.Unit == "ml" ? 1 : 0;

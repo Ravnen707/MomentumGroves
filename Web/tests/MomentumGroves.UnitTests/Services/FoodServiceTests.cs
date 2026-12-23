@@ -131,6 +131,7 @@ public class FoodServiceTests : DatabaseServiceTests
         {
             Add("Apple " + i);
         }
+
         Assert.That((await Create().SearchAsync("Apple")).Results, Has.Count.EqualTo(20));
     }
 
@@ -168,6 +169,7 @@ public class FoodServiceTests : DatabaseServiceTests
         {
             Sql("frida.db", "DROP TABLE Foods");
         }
+
         var result = await Create().SearchAsync("private-query");
         Assert.That(result.Success, Is.False);
         Assert.That(result.Results, Is.Empty);
@@ -212,6 +214,7 @@ public class FoodServiceTests : DatabaseServiceTests
         {
             File.WriteAllText(DataPath("frida-fiber.json"), "null");
         }
+
         using var locked = failure == "locked"
             ? File.Open(DataPath("frida-fiber.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)
             : null;

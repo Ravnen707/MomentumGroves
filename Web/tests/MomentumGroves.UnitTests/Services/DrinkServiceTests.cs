@@ -73,7 +73,7 @@ public class DrinkServiceTests
         Assert.That(_http.ClientNames, Is.EqualTo(new[] { "openfoodfacts" }));
         Assert.That(_http.Requests.Single().Uri.AbsoluteUri, Is.EqualTo(
             "https://search.openfoodfacts.org/search?q=" + Uri.EscapeDataString("æ & ? 東京") +
-                "&page_size=20&langs=da,en"));
+            "&page_size=20&langs=da,en"));
     }
 
     /// <summary>
@@ -175,8 +175,10 @@ public class DrinkServiceTests
     {
         var calls = 0;
         _http = new(_ =>
-            ++calls == 1 ? TestHttp.Response("failure",
-                HttpStatusCode.ServiceUnavailable) : TestHttp.Response("[" + Product + "]"));
+            ++calls == 1
+                ? TestHttp.Response("failure",
+                    HttpStatusCode.ServiceUnavailable)
+                : TestHttp.Response("[" + Product + "]"));
         var service = Create();
         Assert.That((await service.SearchAsync("water")).Success, Is.False);
         DrinkSearchTestClock.SetLastSearch(DateTimeOffset.MinValue);
@@ -292,8 +294,8 @@ public class DrinkServiceTests
         _http = new(_ =>
             TestHttp.Response(
                 "[{\"product_name\":\"Drink\",\"nutrition_data_per\":\"100ML\"," +
-                    "\"nutriments\":{\"energy-kcal_100ml\":1,\"energy-kcal_100g\":9,\"proteins_100g\":2," +
-                    "\"carbohydrates_100g\":3,\"fat_100g\":4}}]"));
+                "\"nutriments\":{\"energy-kcal_100ml\":1,\"energy-kcal_100g\":9,\"proteins_100g\":2," +
+                "\"carbohydrates_100g\":3,\"fat_100g\":4}}]"));
         var drink = (await Create().SearchAsync("drink")).Drinks.Single();
         Assert.That(drink.Kcal, Is.EqualTo(1));
         Assert.That(drink.Protein, Is.EqualTo(2));
@@ -340,8 +342,8 @@ public class DrinkServiceTests
     public async Task Search_MalformedCountryTags_DoNotClassifyDrinkAsDanish(string tags)
     {
         var response = $$"""
-            [{"product_name":"Water","nutriments":{"energy-kcal_100ml":0},"countries_tags":{{tags}}}]
-            """;
+                         [{"product_name":"Water","nutriments":{"energy-kcal_100ml":0},"countries_tags":{{tags}}}]
+                         """;
         _http = new(_ => TestHttp.Response(response));
 
         var result = await Create().SearchAsync("water");

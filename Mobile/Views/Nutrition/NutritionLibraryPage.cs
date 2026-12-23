@@ -33,13 +33,18 @@ internal sealed class NutritionLibraryPage : ContentPage
         _model = model;
         _editor = editor;
         _foodForm = foodForm;
-        Title = model.Kind switch { NutritionLibraryKind.Recipes => "Recipes", NutritionLibraryKind.Servings => "Saved servings", _ => "Food Database" };
+        Title = model.Kind switch
+        {
+            NutritionLibraryKind.Recipes => "Recipes", NutritionLibraryKind.Servings => "Saved servings",
+            _ => "Food Database"
+        };
         if (model.Kind == NutritionLibraryKind.Foods)
         {
             var refresh = new ToolbarItem { Text = "Refresh" };
             refresh.Clicked += async (_, _) => await ReloadAsync();
             ToolbarItems.Add(refresh);
         }
+
         _query.MaxLength = 200;
         _query.TextChanged += async (_, _) => await SearchAsync();
         _results.ItemsSource = _matches;
@@ -53,7 +58,11 @@ internal sealed class NutritionLibraryPage : ContentPage
             }
         };
         _more = Action("Load more", LoadAsync);
-        var layout = new Grid { Padding = 12, RowSpacing = 4, RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+        var layout = new Grid
+        {
+            Padding = 12, RowSpacing = 4,
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }
+        };
         var search = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 6 };
         search.Add(new NutritionIcon(NutritionSymbol.Search, 19), 0);
         _query.MinimumHeightRequest = 44;
@@ -66,7 +75,9 @@ internal sealed class NutritionLibraryPage : ContentPage
                 _status.IsVisible = !string.IsNullOrEmpty(_status.Text);
             }
         };
-        layout.Add(new VerticalStackLayout { Spacing = 3, Children = { NutritionLayout.Surface(search, padding: 2), _status } }, 0, 0);
+        layout.Add(
+            new VerticalStackLayout
+                { Spacing = 3, Children = { NutritionLayout.Surface(search, padding: 2), _status } }, 0, 0);
         layout.Add(_results, 0, 1);
         layout.Add(_more, 0, 2);
         Content = layout;
@@ -85,6 +96,7 @@ internal sealed class NutritionLibraryPage : ContentPage
             SetStatus(_status, "Reopen the library for the active account.", NutritionLayout.Warning);
             return;
         }
+
         if (_reload || _model.LocalFoodsChanged || _model.Query != (_query.Text?.Trim() ?? ""))
         {
             await ReloadAsync();
@@ -121,6 +133,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             return;
         }
+
         _reload = false;
         _request?.Cancel();
         _model.Reset(_query.Text?.Trim() ?? "");
@@ -134,7 +147,8 @@ internal sealed class NutritionLibraryPage : ContentPage
     /// <returns>The page load task.</returns>
     private async Task LoadAsync()
     {
-        if (!_visible || !_model.CurrentAccount || _request is { IsCancellationRequested: false } || _model.Loaded && _model.NextCursor is null)
+        if (!_visible || !_model.CurrentAccount || _request is { IsCancellationRequested: false } ||
+            _model.Loaded && _model.NextCursor is null)
         {
             return;
         }
@@ -156,6 +170,7 @@ internal sealed class NutritionLibraryPage : ContentPage
             {
                 _matches.Add(item);
             }
+
             _more.Text = "Load more";
             _more.IsVisible = cursor is not null;
             DescribeMatches();
@@ -274,11 +289,13 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             return;
         }
+
         if (source is null)
         {
             SetStatus(_status, "This item is no longer available.", NutritionLayout.Warning);
             return;
         }
+
         DescribeMatches();
         if (_model.Kind == NutritionLibraryKind.Foods)
         {
@@ -303,6 +320,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             return;
         }
+
         _request = null;
         if (_reload && _visible)
         {
@@ -323,11 +341,13 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             return;
         }
+
         if (action == "Log food or drink" && _editor != null)
         {
             await HomePage.PushSectionAsync(this, _editor(choice.Source));
             return;
         }
+
         if (action is not ("Edit" or "Delete"))
         {
             return;
@@ -345,10 +365,13 @@ internal sealed class NutritionLibraryPage : ContentPage
             await HomePage.PushSectionAsync(this, form);
             return;
         }
-        if (!await DisplayAlert("Delete food", $"Delete {food.Name}?", "Delete", "Cancel") || token.IsCancellationRequested)
+
+        if (!await DisplayAlert("Delete food", $"Delete {food.Name}?", "Delete", "Cancel") ||
+            token.IsCancellationRequested)
         {
             return;
         }
+
         _deleting = true;
         NavigationPage.SetHasBackButton(this, false);
         Content!.IsEnabled = false;
@@ -383,7 +406,10 @@ internal sealed class NutritionLibraryPage : ContentPage
             _ => NutritionSymbol.Food
         });
         var arrow = new NutritionIcon(NutritionSymbol.Chevron, 13, NutritionLayout.Accent);
-        var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 10 };
+        var row = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 10
+        };
         row.Add(icon, 0);
         row.Add(new VerticalStackLayout { Spacing = 2, Children = { title, details } }, 1);
         row.Add(arrow, 2);

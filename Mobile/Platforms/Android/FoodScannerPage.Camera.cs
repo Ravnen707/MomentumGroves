@@ -17,6 +17,7 @@ public partial class FoodScannerPage
         {
             return [];
         }
+
         using (bitmap)
         {
             return await Task.Run(() => NutritionLabel.Read(DecodeWords(Recognize(bitmap))));
@@ -64,7 +65,8 @@ public partial class FoodScannerPage
         _reader.Handler?.DisconnectHandler();
         var context = Android.App.Application.Context;
         var provider = ProcessCameraProvider.GetInstance(context);
-        provider.AddListener(new Java.Lang.Runnable(() => UnbindCamera(provider)), ContextCompat.GetMainExecutor(context));
+        provider.AddListener(new Java.Lang.Runnable(() => UnbindCamera(provider)),
+            ContextCompat.GetMainExecutor(context));
     }
 
     /// <summary>Releases the provider on the main thread once initialization has finished.</summary>
@@ -80,7 +82,8 @@ public partial class FoodScannerPage
         }
         catch (Java.Util.Concurrent.ExecutionException error)
         {
-            System.Diagnostics.Trace.TraceWarning($"CameraX initialization failed before preview cleanup: {error.GetType().Name}");
+            System.Diagnostics.Trace.TraceWarning(
+                $"CameraX initialization failed before preview cleanup: {error.GetType().Name}");
         }
     }
 }

@@ -43,6 +43,7 @@ public sealed class PcSyncPage : ContentPage
         {
             _sync.Text = "Save PC settings";
         }
+
         _key.IsVisible = _canSync;
         SemanticProperties.SetDescription(_address, "PC HTTPS address");
         SemanticProperties.SetDescription(_key, "Sync key");
@@ -190,7 +191,9 @@ public sealed class PcSyncPage : ContentPage
     private async Task<string> TransferFoodsAsync(CancellationToken token)
     {
         var result = await _foodSync.TransferAsync(token);
-        return result.sent == 0 ? "There were no pending foods." : $"Added {result.imported}. Already on PC: {result.skipped}.";
+        return result.sent == 0
+            ? "There were no pending foods."
+            : $"Added {result.imported}. Already on PC: {result.skipped}.";
     }
 
     /// <summary>Synchronizes training and reports unresolved weight conflicts.</summary>
@@ -255,9 +258,11 @@ public sealed class PcSyncPage : ContentPage
         {
             result = "The PC doesn't have this sync endpoint. Check the web app version.";
         }
-        catch (HttpRequestException exception) when (section == "Food" && exception.StatusCode == HttpStatusCode.Conflict)
+        catch (HttpRequestException exception) when (section == "Food" &&
+                                                     exception.StatusCode == HttpStatusCode.Conflict)
         {
-            result = "A serving needs a matching food. Review the food name and nutrition on the phone and PC before retrying.";
+            result =
+                "A serving needs a matching food. Review the food name and nutrition on the phone and PC before retrying.";
         }
         catch (DataStoreException exception) when (section == "Food")
         {

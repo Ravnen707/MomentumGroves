@@ -12,7 +12,10 @@ public class ServingCreationPage : ContentPage
     private readonly ServingCreationViewModel _model;
     private readonly Entry _name = Field("Serving name");
     private readonly Entry _weight = Field("Weight in grams", Keyboard.Numeric);
-    private readonly Picker _foods = new() { Title = "Choose food", ItemDisplayBinding = new Binding(nameof(FoodDto.Name)) };
+
+    private readonly Picker _foods = new()
+        { Title = "Choose food", ItemDisplayBinding = new Binding(nameof(FoodDto.Name)) };
+
     private readonly Label _status = Text("", true);
     private readonly Label _preview = Text("", true);
     private readonly Button _save;
@@ -43,7 +46,8 @@ public class ServingCreationPage : ContentPage
                 Text("Weight (g) *"), _weight, _preview, _save, cancel
             }
         };
-        Content = new ScrollView { Padding = new Thickness(16, 20), Content = NutritionLayout.Surface(fields, padding: 14) };
+        Content = new ScrollView
+            { Padding = new Thickness(16, 20), Content = NutritionLayout.Surface(fields, padding: 14) };
     }
 
     /// <summary>Seeds a new draft only from an acknowledged food creation.</summary>
@@ -65,6 +69,7 @@ public class ServingCreationPage : ContentPage
             SetStatus(_status, "Serving saved. Return to Foods.");
             return;
         }
+
         if (!_saving)
         {
             await LoadAsync();
@@ -130,6 +135,7 @@ public class ServingCreationPage : ContentPage
         {
             message = "The original food is unavailable. Select another gram-based food.";
         }
+
         SetStatus(_status, message);
         UpdatePreview();
     }
@@ -152,6 +158,7 @@ public class ServingCreationPage : ContentPage
         {
             return;
         }
+
         try
         {
             var grams = ReadNumber(_weight)!.Value;
@@ -159,9 +166,11 @@ public class ServingCreationPage : ContentPage
             {
                 return;
             }
+
             var values = _model.Preview(grams);
             var fibre = values.Fiber is double amount ? $"{amount:0.##} g" : "Unknown";
-            _preview.Text = $"{values.Kcal:0.##} kcal · Protein {values.Protein:0.##} g · Carbs {values.Carbs:0.##} g · Fat {values.Fat:0.##} g · Fibre {fibre}";
+            _preview.Text =
+                $"{values.Kcal:0.##} kcal · Protein {values.Protein:0.##} g · Carbs {values.Carbs:0.##} g · Fat {values.Fat:0.##} g · Fibre {fibre}";
         }
         catch (Exception error) when (error is DataStoreException or ArgumentException)
         {
@@ -177,6 +186,7 @@ public class ServingCreationPage : ContentPage
         {
             return;
         }
+
         _saving = true;
         Content.IsEnabled = false;
         NavigationPage.SetHasBackButton(this, false);

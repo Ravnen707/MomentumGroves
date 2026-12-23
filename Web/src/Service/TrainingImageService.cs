@@ -87,7 +87,8 @@ public sealed class TrainingImageService(IWebHostEnvironment environment, ITrain
         files = files.Concat(Directory.EnumerateFiles(_uploads));
 #endif
         return files
-            .Where(path => Path.GetExtension(path).ToLowerInvariant() is JpegExtension or ".jpeg" or PngExtension or WebpExtension)
+            .Where(path =>
+                Path.GetExtension(path).ToLowerInvariant() is JpegExtension or ".jpeg" or PngExtension or WebpExtension)
             .Select(path => Describe(Path.GetFileName(path)))
             .DistinctBy(image => image.Url)
             .OrderBy(image => image.Name, StringComparer.OrdinalIgnoreCase)

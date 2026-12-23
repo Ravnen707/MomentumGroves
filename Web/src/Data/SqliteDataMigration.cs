@@ -49,7 +49,7 @@ internal static class SqliteDataMigration
         catch (Exception exception)
         {
             Console.Error.WriteLine($"Migration failed ({exception.GetType().Name}). Check the source snapshots and " +
-                "destination configuration.");
+                                    "destination configuration.");
         }
 
         return 1;

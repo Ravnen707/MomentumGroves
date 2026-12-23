@@ -30,8 +30,10 @@ internal sealed class PendingNutritionPage : ContentPage
                 await ReviewAsync(change);
             }
         };
-        var layout = new Grid { Padding = 16, RowSpacing = 8, RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
-        layout.Add(new VerticalStackLayout { Spacing = 8, Children = { _status, Action("Sync now", SyncAsync) } }, 0, 0);
+        var layout = new Grid
+            { Padding = 16, RowSpacing = 8, RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+        layout.Add(new VerticalStackLayout { Spacing = 8, Children = { _status, Action("Sync now", SyncAsync) } }, 0,
+            0);
         layout.Add(_items, 0, 1);
         Content = layout;
     }
@@ -80,8 +82,11 @@ internal sealed class PendingNutritionPage : ContentPage
             if (_visible && revision == _revision)
             {
                 _items.ItemsSource = changes;
-                SetStatus(_status, changes.Count == 0 ? "No pending changes." :
-                    $"{changes.Count} pending or unresolved. Tap a change to review it.", changes.Count == 0 ? NutritionLayout.Muted : NutritionLayout.Warning);
+                SetStatus(_status,
+                    changes.Count == 0
+                        ? "No pending changes."
+                        : $"{changes.Count} pending or unresolved. Tap a change to review it.",
+                    changes.Count == 0 ? NutritionLayout.Muted : NutritionLayout.Warning);
             }
         }
         catch (Exception exception)
@@ -100,7 +105,8 @@ internal sealed class PendingNutritionPage : ContentPage
     private Task SyncAsync()
     {
         _store.StartSynchronization();
-        SetStatus(_status, _store.IsOffline ? "Offline. Synchronization will resume when connected." : "Checking pending changes...");
+        SetStatus(_status,
+            _store.IsOffline ? "Offline. Synchronization will resume when connected." : "Checking pending changes...");
         return Task.CompletedTask;
     }
 
@@ -115,6 +121,7 @@ internal sealed class PendingNutritionPage : ContentPage
         {
             return;
         }
+
         _reviewing = true;
         try
         {
@@ -139,7 +146,8 @@ internal sealed class PendingNutritionPage : ContentPage
         state.SetBinding(Label.TextProperty, nameof(PendingNutritionChange.State));
         var date = Text("", true);
         date.SetBinding(Label.TextProperty, nameof(PendingNutritionChange.Date));
-        var row = new VerticalStackLayout { Padding = 12, Margin = new Thickness(0, 0, 0, 8), Children = { title, date, state } };
+        var row = new VerticalStackLayout
+            { Padding = 12, Margin = new Thickness(0, 0, 0, 8), Children = { title, date, state } };
         row.SetDynamicResource(BackgroundColorProperty, "TrainingPanel");
         return row;
     }

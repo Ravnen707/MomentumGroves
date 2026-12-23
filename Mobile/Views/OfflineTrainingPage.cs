@@ -210,6 +210,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             _completionWindow.Resumed += RefreshCompletionOnResume;
         }
+
         _completionWeekTimer.Start();
         UpdateWeekLabel();
     }
@@ -298,6 +299,7 @@ public sealed class OfflineTrainingPage : ContentPage
             _options.IsVisible = false;
             return;
         }
+
         if (!_visible || _opening || _writing || _refresh != null)
         {
             return;
@@ -352,6 +354,7 @@ public sealed class OfflineTrainingPage : ContentPage
             {
                 return;
             }
+
             ApplyProgrammes(state);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
@@ -387,10 +390,12 @@ public sealed class OfflineTrainingPage : ContentPage
             var state = await Task.Run(() => _store.ReadAsync(token), token);
             var groups = state.Programmes?.Groups;
             if (groups == null && (_provider.IsCloud || state.Programmes != null) ||
-                groups?.Any(group => group?.Programmes == null || group.Programmes.Any(item => item?.Exercises == null)) == true)
+                groups?.Any(group =>
+                    group?.Programmes == null || group.Programmes.Any(item => item?.Exercises == null)) == true)
             {
                 throw new DataStoreException("Incomplete programme list. Open the dropdown to retry.");
             }
+
             return state;
         }
         finally
@@ -408,6 +413,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             RefreshDrafts(groups);
         }
+
         _reviewDrafts = false;
         var previousPending = new Dictionary<string, WeightEdit>(_pending);
         _state = state;
@@ -444,7 +450,9 @@ public sealed class OfflineTrainingPage : ContentPage
     /// <param name="changed">Exercises whose pending weight status changed.</param>
     private void BindProgrammes(List<TrainingGroup> groups, IEnumerable<string>? changed = null)
     {
-        var scope = _provider.IsCloud ? "cloud." + Preferences.Default.Get(DataProvider.ProjectUrlKey, "") : "pc." + _pcAddress;
+        var scope = _provider.IsCloud
+            ? "cloud." + Preferences.Default.Get(DataProvider.ProjectUrlKey, "")
+            : "pc." + _pcAddress;
         _selection.Refresh(groups, scope);
         ShowProgramme(changed);
         UpdateOptions();
@@ -457,10 +465,12 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             return;
         }
+
         while (_options.Children.Count > _selection.Items.Count)
         {
             _options.Children.RemoveAt(_options.Children.Count - 1);
         }
+
         for (var index = 0; index < _selection.Items.Count; index++)
         {
             if (index == _options.Children.Count)
@@ -470,6 +480,7 @@ public sealed class OfflineTrainingPage : ContentPage
                 button.Clicked += (_, _) => ChooseProgramme(choice);
                 _options.Children.Add(button);
             }
+
             var programme = _selection.Items[index];
             var completed = _completion.IsCompleted(programme.Id);
             ((Button)_options.Children[index]).Text = completed ? $"✓ {programme.Title}" : programme.Title;
@@ -484,6 +495,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             return;
         }
+
         _options.IsVisible = false;
         _selection.Select(index);
         ShowProgramme();
@@ -578,6 +590,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             return rows;
         }
+
         var count = programme.Exercises.Count;
         var summary = count == 1 ? "1 exercise" : $"{count} exercises";
         var description = string.IsNullOrWhiteSpace(programme.Subtitle) ? summary : $"{programme.Subtitle}\n{summary}";
@@ -586,6 +599,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             rows.Add((exercise.Name, null, exercise));
         }
+
         return rows;
     }
 
@@ -626,6 +640,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             _rows.Add(row.Exercise is { } exercise ? CreateRow(exercise) : new(row.Title, row.Subtitle));
         }
+
         _programmes.ItemsSource = _rows;
         LoadVisibleImages(0, 5);
     }
@@ -634,7 +649,8 @@ public sealed class OfflineTrainingPage : ContentPage
     /// <param name="index">The existing row position.</param>
     /// <param name="row">The latest programme data.</param>
     /// <param name="changedIds">Exercises with a changed pending status.</param>
-    private void RefreshProgrammeRow(int index, (string Title, string? Subtitle, Exercise? Exercise) row, HashSet<string> changedIds)
+    private void RefreshProgrammeRow(int index, (string Title, string? Subtitle, Exercise? Exercise) row,
+        HashSet<string> changedIds)
     {
         var current = _rows[index];
         if (row.Exercise is { } exercise && (exercise != current.Exercise || changedIds.Contains(exercise.Id)))
@@ -679,6 +695,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             return;
         }
+
         last = Math.Min(last, _rows.Count - 1);
         _imageRange = (first, last);
         var references = _rows.Skip(first).Take(last - first + 1)
@@ -732,10 +749,7 @@ public sealed class OfflineTrainingPage : ContentPage
                     var path = _store is SupabaseTrainingStore cloud
                         ? await cloud.GetImageAsync(reference, token)
                         : _sync.CachedImage(reference);
-                    await MainThread.InvokeOnMainThreadAsync(() =>
-                    {
-                        ApplyImage(reference, path, token);
-                    });
+                    await MainThread.InvokeOnMainThreadAsync(() => { ApplyImage(reference, path, token); });
                 });
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
@@ -743,7 +757,7 @@ public sealed class OfflineTrainingPage : ContentPage
             return;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-                                          HttpRequestException)
+                                              HttpRequestException)
         {
             System.Diagnostics.Trace.WriteLine($"Training image unavailable: {exception.GetType().Name}");
         }
@@ -768,6 +782,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             return;
         }
+
         var source = path is null ? null : ImageSource.FromFile(path);
         _imageSources[reference] = source;
         foreach (var row in _rows.Where(row => row.Exercise?.Image == reference))
@@ -790,6 +805,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             return;
         }
+
         if (!decimal.TryParse(entry.Text?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture, out var kg))
         {
@@ -806,7 +822,8 @@ public sealed class OfflineTrainingPage : ContentPage
             var baseline = edit?.Status != "conflict" && _drafts.TryGetValue(exercise.Id, out var input)
                 ? input.BaseKg
                 : exercise.Kg;
-            var result = await Task.Run(() => _store.SaveWeightAsync(exercise.Id, kg, baseline), CancellationToken.None);
+            var result = await Task.Run(() => _store.SaveWeightAsync(exercise.Id, kg, baseline),
+                CancellationToken.None);
             if (scope != CurrentScope)
             {
                 return;

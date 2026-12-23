@@ -20,6 +20,7 @@ public class ConsumptionLogPage : ContentPage
         {
             log.Deactivate();
         }
+
         base.OnDisappearing();
     }
 

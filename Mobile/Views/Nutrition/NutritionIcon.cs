@@ -2,12 +2,33 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal enum NutritionSymbol
 {
-    Training, Food, Calories, Settings, Recipe, Serving, Protein, Carbs, Fat, Fibre, Search, Chevron, Back, Refresh, Queue, Calculator, Plus, Health, More, Barcode, Camera
+    Training,
+    Food,
+    Calories,
+    Settings,
+    Recipe,
+    Serving,
+    Protein,
+    Carbs,
+    Fat,
+    Fibre,
+    Search,
+    Chevron,
+    Back,
+    Refresh,
+    Queue,
+    Calculator,
+    Plus,
+    Health,
+    More,
+    Barcode,
+    Camera
 }
 
 internal sealed class NutritionIcon : GraphicsView
 {
-    private static readonly BindableProperty ForegroundProperty = BindableProperty.Create("Foreground", typeof(Color), typeof(NutritionIcon));
+    private static readonly BindableProperty ForegroundProperty =
+        BindableProperty.Create("Foreground", typeof(Color), typeof(NutritionIcon));
 
     /// <summary>
     /// Creates a decorative, scalable line icon with the app's accent color.
@@ -19,7 +40,8 @@ internal sealed class NutritionIcon : GraphicsView
     {
         PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == ForegroundProperty.PropertyName && GetValue(ForegroundProperty) is Color foreground)
+            if (args.PropertyName == ForegroundProperty.PropertyName &&
+                GetValue(ForegroundProperty) is Color foreground)
             {
                 Drawable = new Outline(symbol, foreground);
                 Invalidate();
@@ -81,6 +103,7 @@ internal sealed class NutritionIcon : GraphicsView
                     {
                         canvas.DrawLine(x, 5, x, 19);
                     }
+
                     break;
                 case NutritionSymbol.Training:
                 case NutritionSymbol.Protein:
@@ -133,6 +156,7 @@ internal sealed class NutritionIcon : GraphicsView
                         var y = MathF.Sin(angle);
                         canvas.DrawLine(12 + 7 * x, 12 + 7 * y, 12 + 10 * x, 12 + 10 * y);
                     }
+
                     break;
                 case NutritionSymbol.Recipe:
                     canvas.DrawRoundedRectangle(5, 3, 14, 18, 2);
@@ -152,6 +176,7 @@ internal sealed class NutritionIcon : GraphicsView
                         canvas.DrawLine(6, y - 2, 12, y + 2);
                         canvas.DrawLine(18, y - 2, 12, y + 2);
                     }
+
                     break;
                 case NutritionSymbol.Fibre:
                     var leaf = new PathF();
@@ -202,6 +227,7 @@ internal sealed class NutritionIcon : GraphicsView
                     canvas.DrawLine(14.5f, 14.5f, 21, 21);
                     break;
             }
+
             canvas.RestoreState();
         }
     }

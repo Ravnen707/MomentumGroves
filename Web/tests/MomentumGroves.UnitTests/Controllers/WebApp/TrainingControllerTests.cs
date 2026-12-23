@@ -75,7 +75,8 @@ public sealed class TrainingControllerTests : DatabaseServiceTests
         Assert.That(first.Value, Is.TypeOf<TrainingSyncResult>());
         Assert.That(version, Does.StartWith("\"").And.EndWith("\""));
         Assert.That(_controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
-        Assert.That(((StatusCodeResult)await _controller.Snapshot(_data, _authentication, default)).StatusCode, Is.EqualTo(304));
+        Assert.That(((StatusCodeResult)await _controller.Snapshot(_data, _authentication, default)).StatusCode,
+            Is.EqualTo(304));
     }
 
     /// <summary>
@@ -94,6 +95,7 @@ public sealed class TrainingControllerTests : DatabaseServiceTests
         {
             _controller.ModelState.AddModelError("edits", "Invalid request");
         }
+
         List<TrainingWeightEdit> edits = scenario == "invalid edits" ? [null!] : [];
 
         var result = await _controller.Sync(_data, _authentication, edits, default);
@@ -126,6 +128,7 @@ public sealed class TrainingControllerTests : DatabaseServiceTests
         {
             _controller.ModelState.AddModelError("programmes", "Invalid request");
         }
+
         var programmes = Json(scenario == "array" ? "[]" : "{}");
         var save = scenario == "null" ? null : new TrainingSave(programmes, []);
 
@@ -140,8 +143,8 @@ public sealed class TrainingControllerTests : DatabaseServiceTests
     public async Task Completion_ReportsValidationErrorsAndPersistsValidChange()
     {
         var programmes = Json("""
-            {"dashboardGroupId":"main","groups":[{"id":"main","programmes":[{"id":"push","title":"Push","exercises":[]}]}]}
-            """);
+                              {"dashboardGroupId":"main","groups":[{"id":"main","programmes":[{"id":"push","title":"Push","exercises":[]}]}]}
+                              """);
         await _data.SaveTrainingAsync(new(programmes, []), default);
         Assert.That(await _controller.SetCompletion(_data, null, default), Is.TypeOf<BadRequestObjectResult>());
 

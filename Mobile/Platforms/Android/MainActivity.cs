@@ -11,7 +11,8 @@ namespace MomentumGroves.Mobile;
 /// <summary>
 /// Hosts the application on Android.
 /// </summary>
-[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, WindowSoftInputMode = Android.Views.SoftInput.AdjustResize,
+[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true,
+    WindowSoftInputMode = Android.Views.SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode |
                            ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 public class MainActivity : MauiAppCompatActivity
@@ -35,6 +36,7 @@ public class MainActivity : MauiAppCompatActivity
         {
             app.RequestedThemeChanged -= ThemeChanged;
         }
+
         base.OnDestroy();
     }
 

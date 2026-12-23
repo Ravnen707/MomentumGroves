@@ -40,7 +40,8 @@ internal static class NutritionLayout
     /// <param name="tint">The Web chart accent.</param>
     /// <param name="outline">The theme-specific border colour.</param>
     /// <param name="light">Whether to use the darker foreground.</param>
-    private static void SetFlagResources(ResourceDictionary resources, string key, Color tint, string outline, bool light)
+    private static void SetFlagResources(ResourceDictionary resources, string key, Color tint, string outline,
+        bool light)
     {
         var border = Color.FromArgb(outline);
         resources[key] = light ? border : tint;
@@ -220,6 +221,7 @@ internal static class NutritionLayout
         {
             layout.Children.Add(child);
         }
+
         return Surface(layout);
     }
 
@@ -250,6 +252,7 @@ internal static class NutritionLayout
             grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             grid.Add(children[index], index);
         }
+
         return grid;
     }
 
@@ -271,6 +274,7 @@ internal static class NutritionLayout
             input.MinimumHeightRequest = 44;
             field.Padding = new Thickness(8, 0);
         }
+
         return new VerticalStackLayout { Spacing = 2, Children = { caption, field } };
     }
 
@@ -328,10 +332,12 @@ internal static class NutritionLayout
     /// <returns>The resource for both the numeric value and its progress fill.</returns>
     private static string MetricColor(NutrientBand band, bool fiberKnown)
     {
-        if (band.Target is null || (band.Target <= 0 && band.Name != "Carbohydrates") || (band.Name == "Fibre" && !fiberKnown))
+        if (band.Target is null || (band.Target <= 0 && band.Name != "Carbohydrates") ||
+            (band.Name == "Fibre" && !fiberKnown))
         {
             return Muted;
         }
+
         return band.Assessment switch
         {
             "Low" or "High" => ZoneWarning,
@@ -369,6 +375,7 @@ internal static class NutritionLayout
         {
             return band.Actual is null ? intake : $"{intake} {unit}";
         }
+
         var prefix = minimum.HasValue ? "≥" : "";
         return $"{intake} / {prefix}{FormatAmount(target)} {unit}";
     }
@@ -383,6 +390,7 @@ internal static class NutritionLayout
         {
             value = Math.Round(value, 1, MidpointRounding.AwayFromZero);
         }
+
         var text = value.ToString("N1", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
         return text.EndsWith(".0", StringComparison.Ordinal) ? text[..^2] : text;
     }
@@ -401,7 +409,9 @@ internal static class NutritionLayout
         SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level1);
         var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
         row.Add(new NutritionIcon(symbol, 42));
-        row.Add(new VerticalStackLayout { Spacing = 2, Children = { heading, NutritionControls.Text(description, true) } }, 1);
+        row.Add(
+            new VerticalStackLayout { Spacing = 2, Children = { heading, NutritionControls.Text(description, true) } },
+            1);
         var divider = new BoxView { HeightRequest = 1 };
         divider.SetDynamicResource(BoxView.ColorProperty, "DividerColor");
         return new VerticalStackLayout { Spacing = 14, Children = { row, divider } };
@@ -423,6 +433,7 @@ internal static class NutritionLayout
         {
             layout.Children.Add(Caption($"Range {range}"));
         }
+
         return Surface(layout, primary);
     }
 
@@ -439,6 +450,7 @@ internal static class NutritionLayout
         {
             nutrients.Children.Add(NutrientCard(band, fiberKnown));
         }
+
         return new DailyColumns(ring, numbers, nutrients).Host;
     }
 
@@ -454,11 +466,13 @@ internal static class NutritionLayout
         var amount = CalorieLabel(MetricAmount(calories, "kcal"), "DailyCalorieAmount", color);
         var numbers = new VerticalStackLayout
         {
-            Spacing = 3, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center, Children = { percent, amount }
+            Spacing = 3, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center,
+            Children = { percent, amount }
         };
         var ring = new Grid
         {
-            VerticalOptions = LayoutOptions.Center, Children = { new NutritionProgress(fraction ?? 0, color, circular: true), numbers }
+            VerticalOptions = LayoutOptions.Center,
+            Children = { new NutritionProgress(fraction ?? 0, color, circular: true), numbers }
         };
         return (ring, numbers);
     }
@@ -503,7 +517,10 @@ internal static class NutritionLayout
         private const double ColumnGap = 6;
         private readonly Grid _ring;
         private readonly VerticalStackLayout _numbers;
-        private readonly Grid _columns = new() { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+
+        private readonly Grid _columns = new()
+            { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+
         private ScrollView? _overflow;
         public Grid Host { get; }
 
@@ -573,6 +590,7 @@ internal static class NutritionLayout
                 _overflow = new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _columns };
                 Host.Children.Add(_overflow);
             }
+
             _overflow.WidthRequest = Host.Width;
         }
 
@@ -583,6 +601,7 @@ internal static class NutritionLayout
             {
                 return;
             }
+
             _overflow.Content = null;
             Host.Children.Remove(_overflow);
             _overflow = null;
@@ -619,6 +638,7 @@ internal static class NutritionLayout
         {
             label.SetDynamicResource(VisualElement.StyleProperty, style);
         }
+
         var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 5 };
         row.Add(new NutritionIcon(MetricIcon(name), 15, color), 0);
         row.Add(label, 1);
@@ -650,5 +670,4 @@ internal static class NutritionLayout
             "Carbohydrates" => NutritionSymbol.Carbs, "Fat" => NutritionSymbol.Fat, _ => NutritionSymbol.Fibre
         };
     }
-
 }

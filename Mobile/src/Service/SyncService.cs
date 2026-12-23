@@ -150,6 +150,7 @@ public sealed class SyncService
             {
                 throw new DataStoreException("The PC did not confirm the servings. Update the PC and sync again.");
             }
+
             await _storage.AcknowledgeAsync(batch);
 
             imported += result.Imported;

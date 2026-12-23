@@ -70,10 +70,8 @@ public sealed partial class MomentumDataService
         {
             var result = await _repository.ReadAllAsync(cancellationToken);
             result[TrainingKey] = JsonSerializer.SerializeToElement(NormalizeTraining(
-                result.TryGetValue(TrainingKey, out var current) ?
-                    JsonNode.Parse(current.GetRawText()) : null,
-                result.TryGetValue(LegacyTrainingKey, out var legacy) ?
-                    JsonNode.Parse(legacy.GetRawText()) : null));
+                result.TryGetValue(TrainingKey, out var current) ? JsonNode.Parse(current.GetRawText()) : null,
+                result.TryGetValue(LegacyTrainingKey, out var legacy) ? JsonNode.Parse(legacy.GetRawText()) : null));
 
             return result;
         }
