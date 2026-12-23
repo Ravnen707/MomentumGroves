@@ -17,10 +17,10 @@ public sealed class SupabaseProviderTests
         SupabaseConfiguration.Parse("https://momentum.invalid", "sb_publishable_example");
 
     private const string SignedIn = """
-        {"access_token":"header.eyJleHAiOjQxMDI0NDQ4MDB9.signature","refresh_token":"fake-refresh",
-         "token_type":"bearer","expires_in":3600,
-         "user":{"id":"11111111-1111-1111-1111-111111111111","email":"owner@example.invalid","email_confirmed_at":"2024-01-01T00:00:00Z"}}
-        """;
+                                    {"access_token":"header.eyJleHAiOjQxMDI0NDQ4MDB9.signature","refresh_token":"fake-refresh",
+                                     "token_type":"bearer","expires_in":3600,
+                                     "user":{"id":"11111111-1111-1111-1111-111111111111","email":"owner@example.invalid","email_confirmed_at":"2024-01-01T00:00:00Z"}}
+                                    """;
 
     [Test]
     public async Task SignedInCloudFoodReadUsesAuthenticatedCustomSchemaAndSecureStorage()
@@ -41,9 +41,9 @@ public sealed class SupabaseProviderTests
                     Assert.That(request.Headers.Authorization!.Parameter, Does.EndWith(".signature"));
                 });
                 return ScriptedHttpHandler.Json("""
-                    [{"id":4294967296,"version":"test","name":"Oats","unit":"g","kcal":370,
-                      "protein":13,"carbs":60,"fat":7,"fiber":null}]
-                    """);
+                                                [{"id":4294967296,"version":"test","name":"Oats","unit":"g","kcal":370,
+                                                  "protein":13,"carbs":60,"fat":7,"fiber":null}]
+                                                """);
             });
         using var http = new HttpClient(handler);
         var persistence = new SupabaseSessionStorage(secureStorage, Config);
@@ -66,7 +66,8 @@ public sealed class SupabaseProviderTests
     public void SignedOutCloudTrainingReadDoesNotSendADataApiRequest()
     {
         using var http = new HttpClient(new ScriptedHttpHandler());
-        var session = new SupabaseSessionService(Config, new SupabaseSessionStorage(new MemorySecureStorage(), Config), http);
+        var session =
+            new SupabaseSessionService(Config, new SupabaseSessionStorage(new MemorySecureStorage(), Config), http);
 
         var error = Assert.ThrowsAsync<DataStoreException>(() => new SupabaseTrainingStore(session).ReadAsync());
 
@@ -85,7 +86,8 @@ public sealed class SupabaseProviderTests
             request =>
             {
                 Assert.That(request.RequestUri!.AbsolutePath, Does.EndWith("/mobile_foods"));
-                using var args = System.Text.Json.JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                using var args =
+                    System.Text.Json.JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
                 Assert.That(args.RootElement.GetProperty("after_id").GetInt64(), Is.EqualTo(419));
                 return ScriptedHttpHandler.Json(
                     """[{"id":420,"version":"committed-version","name":"Server name","unit":"g","kcal":10}]""");
@@ -192,10 +194,10 @@ public sealed class SupabaseProviderTests
         {
             var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn),
                 _ => ScriptedHttpHandler.Json("""
-                    {"groups":[{"id":"g","name":"Group","programmes":[{"id":"p","title":"Programme",
-                    "exercises":[{"id":"a","name":"Press","kg":12,"image":{"legacy":true}},
-                                 {"id":"b","name":"Row","kg":15,"image":"/TrainingImages/missing.png"}]}]}]}
-                    """),
+                                              {"groups":[{"id":"g","name":"Group","programmes":[{"id":"p","title":"Programme",
+                                              "exercises":[{"id":"a","name":"Press","kg":12,"image":{"legacy":true}},
+                                                           {"id":"b","name":"Row","kg":15,"image":"/TrainingImages/missing.png"}]}]}]}
+                                              """),
                 request =>
                 {
                     Assert.That(request.RequestUri!.AbsolutePath, Does.EndWith("/missing.png"));

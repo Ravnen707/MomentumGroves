@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Configuration;
@@ -6,6 +5,7 @@ using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Local;
 using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.DTO;
+using MomentumGroves.Mobile.Models;
 
 namespace MomentumGroves.Mobile.Views;
 
@@ -17,24 +17,21 @@ public partial class MainPage : ContentPage
     private readonly IFoodStore _storage;
     private readonly DataProvider _provider;
     private readonly OpenFoodFactsService _openFoodFacts;
-    private readonly List<FoodRow> _foods = [];
-    private ObservableCollection<FoodRow> _visibleFoods = [];
-    private readonly SemaphoreSlim _refreshGate = new(1, 1);
-    private CancellationTokenSource? _refresh, _search, _lookup;
-    private bool _visible, _loaded, _openingScanner;
-    private DateTimeOffset _lastLoaded;
-    private int _accountRevision, _localRevision;
-    private string _filter = "";
-    private static readonly TimeSpan FoodFreshness = TimeSpan.FromMinutes(1);
-
-    private sealed record FoodRow(FoodDto Food, string Title, string Details);
+    private CancellationTokenSource? _lookup;
+    private bool _visible, _openingScanner;
+    private int _accountRevision;
+    private int _visit;
     private FoodDto? _editing;
+    private int _editRevision;
     private Guid _requestId = Guid.NewGuid();
-    private bool _saving, _refreshAfterMutation;
+    private bool _saving;
 
     /// <summary>
     /// Initializes the food entry screen.
     /// </summary>
+    /// <param name="storage">The selected provider's food store.</param>
+    /// <param name="openFoodFacts">The barcode lookup service.</param>
+    /// <param name="provider">The active account and provider.</param>
     public MainPage(IFoodStore storage, OpenFoodFactsService openFoodFacts, DataProvider provider)
     {
         InitializeComponent();
@@ -42,102 +39,139 @@ public partial class MainPage : ContentPage
         _provider = provider;
         _openFoodFacts = openFoodFacts;
         UnitInput.SelectedIndex = 0;
-        FoodsList.ItemsSource = _visibleFoods;
         _accountRevision = provider.AccountRevision;
     }
 
-    /// <summary>
-    /// Restores the active tab and refreshes the saved list when needed.
-    /// </summary>
-    protected override async void OnAppearing()
+    /// <summary>Clears the draft if the active account changed.</summary>
+    protected override void OnAppearing()
     {
         base.OnAppearing();
         _visible = true;
         if (_accountRevision != _provider.AccountRevision)
         {
             _accountRevision = _provider.AccountRevision;
-            _foods.Clear();
-            _visibleFoods.Clear();
-            _loaded = false;
-            if (_editing is not null)
-                ClearForm();
+            ClearForm();
         }
-
-        if (_storage is LocalFoodStore local && local.SyncRevision != _localRevision)
-            _loaded = false;
-        if (ListPanel.IsVisible && NeedsRefresh)
-            await RefreshAsync();
     }
 
+    /// <summary>Cancels a lookup when leaving the form.</summary>
     protected override void OnDisappearing()
     {
+        _visit++;
         _visible = false;
-        _refresh?.Cancel();
-        _search?.Cancel();
         _lookup?.Cancel();
-        ScanStatus.IsVisible = false;
+        FormStatus.IsVisible = false;
         base.OnDisappearing();
     }
 
-    /// <summary>
-    /// Opens the camera and fills the existing form after a successful lookup.
-    /// </summary>
-    /// <param name="sender">The initiating control.</param>
-    /// <param name="e">The button event arguments.</param>
-    private async void ScanBarcodeClicked(object sender, EventArgs e)
+    /// <summary>Keeps the active form attached while the provider confirms a save.</summary>
+    /// <returns>Whether navigation should be suppressed.</returns>
+    protected override bool OnBackButtonPressed()
     {
-        if (_openingScanner || _saving)
+        return _saving || base.OnBackButtonPressed();
+    }
+
+    /// <summary>Runs a single focused camera session against the active food draft.</summary>
+    /// <param name="mode">The requested recognition mode.</param>
+    /// <returns>The permission, capture and review task.</returns>
+    public async Task ScanAsync(FoodScan mode = FoodScan.Barcode)
+    {
+        if (!_visible || _openingScanner || _saving || _editing != null)
         {
             return;
         }
 
         _openingScanner = true;
-        PermissionStatus permission;
+        CreatePanel.IsEnabled = false;
+        var account = _accountRevision;
+        var visit = _visit;
         try
         {
-            permission = await Permissions.RequestAsync<Permissions.Camera>();
+            if (!await CameraAllowedAsync(visit) || !CurrentDraft(account, visit))
+            {
+                return;
+            }
+
+            var scanner = new FoodScannerPage(mode);
+            var cameraVisit = await CaptureAsync(scanner);
+            if (cameraVisit == null || !CurrentDraft(account, cameraVisit.Value))
+            {
+                return;
+            }
+
+            if (scanner.Barcode is { } barcode)
+            {
+                await LookupBarcodeAsync(barcode);
+            }
+            else
+            {
+                await ReviewLabelAsync(scanner.Columns, account, cameraVisit.Value);
+            }
+        }
+        catch (Exception)
+        {
+            if (CurrentDraft(account, _visit))
+            {
+                await DisplayAlert("Scanner unavailable", "Try scanning again or enter the food manually.", "OK");
+            }
         }
         finally
         {
             _openingScanner = false;
+            CreatePanel.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Checks that an asynchronous result still belongs to this form and account.</summary>
+    /// <param name="account">Original account revision.</param>
+    /// <param name="visit">Original form visit.</param>
+    /// <returns>Whether the form may receive the result.</returns>
+    private bool CurrentDraft(int account, int visit)
+    {
+        return _visible && _visit == visit && _accountRevision == account && _provider.AccountRevision == account &&
+               Window?.Page is HomePage home && home.CurrentPage == this;
+    }
+
+    /// <summary>Checks hardware and requests camera access for either scanner.</summary>
+    /// <param name="visit">The requesting form visit.</param>
+    /// <returns>Whether the camera can be opened.</returns>
+    private async Task<bool> CameraAllowedAsync(int visit)
+    {
+        if (!HasCamera())
+        {
+            await DisplayAlert("Camera unavailable", "Enter the food manually on this device.", "OK");
+            return false;
         }
 
-        if (!_visible)
+        var permission = await Permissions.RequestAsync<Permissions.Camera>();
+        if (permission == PermissionStatus.Granted)
         {
-            return;
-        }
-        if (permission != PermissionStatus.Granted)
-        {
-            await DisplayAlert("Camera access", "Allow camera access to scan barcodes.", "OK");
-            return;
+            return true;
         }
 
-        var scanner = new BarcodeScannerPage();
-        scanner.BarcodeScanned += OnScanned;
-        _openingScanner = true;
-        try
+        if (CurrentDraft(_accountRevision, visit))
         {
-            await Navigation.PushModalAsync(Nutrition.NutritionLayout.Navigation(scanner));
-        }
-        finally
-        {
-            _openingScanner = false;
+            await DisplayAlert("Camera access", "Allow camera access to scan or enter the food manually.", "OK");
         }
 
-        async void OnScanned(object? sender, string barcode)
+        return false;
+    }
+
+    /// <summary>Closes only the modal owned by this request after successful recognition.</summary>
+    /// <param name="scanner">The single-use camera page.</param>
+    /// <returns>The form visit after presenting the camera, or null on cancellation.</returns>
+    private async Task<int?> CaptureAsync(FoodScannerPage scanner)
+    {
+        var modal = Nutrition.NutritionLayout.Navigation(scanner);
+        await Navigation.PushModalAsync(modal);
+        var visit = _visit;
+        if (!await scanner.Result || Navigation.ModalStack.LastOrDefault() != modal || modal.CurrentPage != scanner)
         {
-            scanner.BarcodeScanned -= OnScanned;
-            if (Navigation.ModalStack.LastOrDefault() is not NavigationPage modal || modal.CurrentPage != scanner)
-            {
-                return;
-            }
-            await Navigation.PopModalAsync();
-            if (!_visible)
-            {
-                return;
-            }
-            await LookupBarcodeAsync(barcode);
+            return null;
         }
+
+        await Navigation.PopModalAsync();
+        return visit;
     }
 
     /// <summary>
@@ -150,8 +184,8 @@ public partial class MainPage : ContentPage
         var previous = _lookup;
         using var request = new CancellationTokenSource();
         _lookup = request;
-        ScanStatus.IsVisible = true;
-        ScanStatus.Text = "Looking up the barcode in Open Food Facts…";
+        FormStatus.IsVisible = true;
+        FormStatus.Text = "Looking up the barcode in Open Food Facts…";
         try
         {
             if (previous is not null)
@@ -161,32 +195,35 @@ public partial class MainPage : ContentPage
             }
 
             var product = await _openFoodFacts.LookupAsync(barcode, request.Token);
-            if (!_visible || request.IsCancellationRequested)
+            if (!_visible || request.IsCancellationRequested || _provider.AccountRevision != _accountRevision)
             {
-                return;
-            }
-            if (product is null)
-            {
-                ScanStatus.Text = "Product not found. You can enter it manually.";
                 return;
             }
 
-            _editing = null;
-            _requestId = Guid.NewGuid();
+            if (product is null)
+            {
+                FormStatus.Text =
+                    "Product not found. Return to Foods to scan the nutrition label or enter it manually.";
+                return;
+            }
+
+            var visit = _visit;
+            if (!await ConfirmReplacementAsync(true) || request.IsCancellationRequested ||
+                !CurrentDraft(_accountRevision, visit))
+            {
+                FormStatus.IsVisible = false;
+                return;
+            }
+
             NameInput.Text = product.Name;
-            UnitInput.SelectedIndex = product.Unit == "ml" ? 1 : 0;
-            KcalInput.Text = product.Kcal.ToString(CultureInfo.InvariantCulture);
-            ProteinInput.Text = product.Protein.ToString(CultureInfo.InvariantCulture);
-            CarbsInput.Text = product.Carbs.ToString(CultureInfo.InvariantCulture);
-            FatInput.Text = product.Fat.ToString(CultureInfo.InvariantCulture);
-            FiberInput.Text = product.Fiber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            ScanStatus.Text = "Check the nutrition values and unit before saving.";
+            ApplyScan(new LabelColumn(false, 100, product.Unit, product.Kcal, product.Protein, product.Carbs,
+                product.Fat, product.Fiber));
         }
         catch (Exception ex)
         {
             if (_visible && !request.IsCancellationRequested)
             {
-                ScanStatus.Text = "Lookup failed. " + ex.Message;
+                FormStatus.Text = "Lookup failed. " + ex.Message;
             }
         }
         finally
@@ -205,7 +242,7 @@ public partial class MainPage : ContentPage
     /// <param name="e">The button event arguments.</param>
     private async void SaveClicked(object sender, EventArgs e)
     {
-        if (_saving)
+        if (_saving || _openingScanner || _accountRevision != _provider.AccountRevision || !_visible)
         {
             return;
         }
@@ -249,45 +286,101 @@ public partial class MainPage : ContentPage
             Fat = fat,
             Fiber = fiber
         };
+        if (_createServing && food.Unit != "g")
+        {
+            var visit = _visit;
+            if (!await ConfirmVolumeAsync(food.Unit) || !CurrentDraft(_accountRevision, visit) || _saving)
+            {
+                return;
+            }
+
+            ResetServingIntent();
+        }
+
         await SaveFoodAsync(food);
     }
 
     /// <summary>
-    /// Saves the validated food and updates the list only for the initiating account.
+    /// Saves the validated food unless PC sync already acknowledged a retained local edit.
     /// </summary>
     /// <param name="food">The validated food with its original request identity.</param>
-    /// <returns>The save and deferred refresh task.</returns>
+    /// <returns>The guarded save task.</returns>
     private async Task SaveFoodAsync(FoodDto food)
     {
         var account = _provider.AccountRevision;
-        BeginMutation();
+        _saving = true;
+        _lookup?.Cancel();
+        CreatePanel.IsEnabled = false;
+        NavigationPage.SetHasBackButton(this, false);
         try
         {
+            await EnsureEditPendingAsync(food);
             var saved = await Task.Run(() => _storage.SaveAsync(food), CancellationToken.None);
             if (account == _provider.AccountRevision)
             {
-                ClearForm();
-                if (saved is not null)
-                {
-                    UpsertFood(saved);
-                }
-                else
-                {
-                    RemoveFood(food.Id);
-                    _loaded = false;
-                }
+                await FinishFoodSaveAsync(saved ?? food);
             }
         }
         catch (Exception exception)
         {
             if (_visible && account == _provider.AccountRevision)
             {
-                await DisplayAlert("Error", exception is DataStoreException ? exception.Message : "Couldn't save the food.", "OK");
+                await DisplayAlert("Error",
+                    exception is DataStoreException ? exception.Message : "Couldn't save the food.", "OK");
             }
         }
         finally
         {
-            await EndMutationAsync();
+            _saving = false;
+            CreatePanel.IsEnabled = true;
+            NavigationPage.SetHasBackButton(this, true);
+        }
+    }
+
+    /// <summary>Checks a retained local edit after PC sync advances.</summary>
+    /// <param name="food">The food being saved.</param>
+    /// <returns>The pending food lookup when a recheck is needed.</returns>
+    /// <exception cref="DataStoreException">The PC already acknowledged the food.</exception>
+    private async Task EnsureEditPendingAsync(FoodDto food)
+    {
+        if (_editing == null || _storage is not LocalFoodStore local || local.SyncRevision == _editRevision)
+        {
+            return;
+        }
+
+        if (!(await local.GetFoodsAsync()).Any(item => item.Id == food.Id))
+        {
+            throw new DataStoreException(
+                "This food has already synced to the PC. Your changes are still in this form.");
+        }
+    }
+
+    /// <summary>Closes a visible editor or clears the form after saving.</summary>
+    /// <param name="saved">The acknowledged source for any requested serving.</param>
+    /// <returns>The navigation or form reset task.</returns>
+    private async Task FinishFoodSaveAsync(FoodDto saved)
+    {
+        if (_editing != null && _visible)
+        {
+            await Navigation.PopAsync();
+            return;
+        }
+
+        var createServing = _createServing;
+        var grams = _servingGrams;
+        ClearForm();
+        FormStatus.Text = "Saved to Food Database.";
+        FormStatus.IsVisible = true;
+        if (createServing && _visible && Window?.Page is HomePage home)
+        {
+            try
+            {
+                await home.OpenServingAsync(this, saved, grams);
+            }
+            catch (Exception)
+            {
+                FormStatus.Text = "Food saved. Open Manual entry → Create Serving to finish.";
+            }
         }
     }
 
@@ -305,12 +398,20 @@ public partial class MainPage : ContentPage
     }
 
     /// <summary>
-    /// Clears the current food form.
+    /// Clears a new food or restores the original values of an edit.
     /// </summary>
+    /// <param name="sender">The reset button.</param>
+    /// <param name="e">The button event.</param>
     private void ClearClicked(object sender, EventArgs e)
     {
         _lookup?.Cancel();
-        ScanStatus.IsVisible = false;
+        FormStatus.IsVisible = false;
+        if (_editing != null)
+        {
+            EditFood(_editing);
+            return;
+        }
+
         ClearForm();
     }
 
@@ -319,6 +420,9 @@ public partial class MainPage : ContentPage
     /// </summary>
     private void ClearForm()
     {
+        ResetServingIntent();
+        Title = "Manual entry";
+        ResetButton.Text = "Clear form";
         _editing = null;
         _requestId = Guid.NewGuid();
         NameInput.Text = string.Empty;
@@ -331,194 +435,19 @@ public partial class MainPage : ContentPage
     }
 
     /// <summary>
-    /// Updates the food list after a search.
+    /// Populates the form and keeps the original PC sync revision when resetting a retained edit.
     /// </summary>
-    private async void SearchChanged(object sender, TextChangedEventArgs e)
+    /// <param name="food">The authorized row with its original concurrency version.</param>
+    public void EditFood(FoodDto food)
     {
-        var previous = _search;
-        using var request = new CancellationTokenSource();
-        _search = request;
-        try
-        {
-            if (previous is not null)
-            {
-                await previous.CancelAsync();
-                request.Token.ThrowIfCancellationRequested();
-            }
-
-            await Task.Delay(250, request.Token);
-            if (_visible && ListPanel.IsVisible && !request.IsCancellationRequested)
-            {
-                ApplySearch();
-            }
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested)
-        {
-            // A superseded request must leave the current list intact.
-        }
-        finally
-        {
-            if (_search == request)
-            {
-                _search = null;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Refreshes the visible food list unless a write or another refresh is active.
-    /// </summary>
-    /// <returns>The guarded list refresh task.</returns>
-    private async Task RefreshAsync()
-    {
-        if (!_visible || !ListPanel.IsVisible || _refresh is { IsCancellationRequested: false })
-        {
-            return;
-        }
-        if (_saving)
-        {
-            _refreshAfterMutation = true;
-            return;
-        }
-
-        using var request = new CancellationTokenSource();
-        _refresh = request;
-        var account = _provider.AccountRevision;
-        var localRevision = (_storage as LocalFoodStore)?.SyncRevision ?? 0;
-        try
-        {
-            List<FoodRow> foods;
-            await _refreshGate.WaitAsync(request.Token);
-            try
-            {
-                foods = await Task.Run(async () => (await _storage.GetFoodsAsync(request.Token))
-                    .OrderBy(food => food.Name).Select(CreateRow).ToList(), request.Token);
-            }
-            finally
-            {
-                _refreshGate.Release();
-            }
-            if (request.IsCancellationRequested || !_visible || account != _provider.AccountRevision)
-            {
-                return;
-            }
-
-            ApplyFoodRows(foods, localRevision);
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested)
-        {
-            // A superseded request must leave the current list intact.
-        }
-        catch (Exception exception)
-        {
-            if (!request.IsCancellationRequested && _visible && account == _provider.AccountRevision)
-            {
-                await DisplayAlert("Error", exception is DataStoreException ? exception.Message : "Couldn't load saved foods.", "OK");
-            }
-        }
-        finally
-        {
-            if (_refresh == request)
-            {
-                _refresh = null;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Replaces the displayed foods and clears an edit whose local row disappeared.
-    /// </summary>
-    /// <param name="foods">The current account rows in display order.</param>
-    /// <param name="localRevision">The local synchronization revision captured before the read.</param>
-    private void ApplyFoodRows(List<FoodRow> foods, int localRevision)
-    {
-        _foods.Clear();
-        _foods.AddRange(foods);
-        _loaded = true;
-        _lastLoaded = DateTimeOffset.UtcNow;
-        _localRevision = localRevision;
-        if (_editing is { CloudId: null } editing && _foods.All(row => row.Food.Id != editing.Id))
-        {
-            ClearForm();
-        }
-        ApplySearch();
-    }
-
-    private bool NeedsRefresh => !_loaded ||
-        _provider.IsCloud && DateTimeOffset.UtcNow - _lastLoaded >= FoodFreshness;
-
-    private FoodRow CreateRow(FoodDto food) => new(food, food.Name + _provider.FoodSuffix,
-        $"{food.Kcal:0.#} kcal · P {food.Protein:0.#} · C {food.Carbs:0.#} · F {food.Fat:0.#} per 100 {food.Unit}");
-
-    private bool Matches(FoodRow row) => row.Food.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase);
-
-    private void ApplySearch()
-    {
-        _filter = SearchInput.Text?.Trim() ?? "";
-        _visibleFoods = new(_foods.Where(Matches));
-        FoodsList.ItemsSource = _visibleFoods;
-    }
-
-    private void RemoveFood(Guid id)
-    {
-        var index = _foods.FindIndex(row => row.Food.Id == id);
-        if (index < 0)
-            return;
-
-        var row = _foods[index];
-        _foods.RemoveAt(index);
-        _visibleFoods.Remove(row);
-    }
-
-    private void UpsertFood(FoodDto food)
-    {
-        RemoveFood(food.Id);
-        var row = CreateRow(food);
-        var index = _foods.BinarySearch(row, Comparer<FoodRow>.Create((left, right) =>
-            StringComparer.CurrentCulture.Compare(left.Food.Name, right.Food.Name)));
-        index = index < 0 ? ~index : index;
-        _foods.Insert(index, row);
-        if (Matches(row))
-            _visibleFoods.Insert(_foods.Take(index).Count(Matches), row);
-    }
-
-    private void EditFoodClicked(object sender, EventArgs e)
-    {
-        if (!_saving && sender is Button { BindingContext: FoodRow row })
-            EditFood(row.Food);
-    }
-
-    private async void DeleteFoodClicked(object sender, EventArgs e)
-    {
-        if (!_saving && sender is Button { BindingContext: FoodRow row })
-            await DeleteFoodAsync(row.Food);
-    }
-
-    private void BeginMutation()
-    {
-        _saving = true;
+        Title = "Edit food";
+        ResetButton.Text = "Reset changes";
         _lookup?.Cancel();
-        _refresh?.Cancel();
-        CreatePanel.IsEnabled = false;
-    }
-
-    private async Task EndMutationAsync()
-    {
-        _saving = false;
-        CreatePanel.IsEnabled = true;
-        if (_refreshAfterMutation)
+        if (_editing == null && _storage is LocalFoodStore local)
         {
-            _refreshAfterMutation = false;
-            await RefreshAsync();
+            _editRevision = local.SyncRevision;
         }
-    }
 
-    /// <summary>
-    /// Populates the form for editing.
-    /// </summary>
-    private void EditFood(FoodDto food)
-    {
-        _lookup?.Cancel();
         _editing = food;
         NameInput.Text = food.Name;
         UnitInput.SelectedIndex = food.Unit == "ml" ? 1 : 0;
@@ -527,72 +456,5 @@ public partial class MainPage : ContentPage
         CarbsInput.Text = food.Carbs.ToString(CultureInfo.InvariantCulture);
         FatInput.Text = food.Fat.ToString(CultureInfo.InvariantCulture);
         FiberInput.Text = food.Fiber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-        ShowCreate();
     }
-
-    /// <summary>
-    /// Deletes a food after confirmation.
-    /// </summary>
-    private async Task DeleteFoodAsync(FoodDto food)
-    {
-        var account = _provider.AccountRevision;
-        if (!await DisplayAlert("Delete food", $"Delete {food.Name}?", "Delete", "Cancel") ||
-            !_visible || _saving || account != _provider.AccountRevision)
-            return;
-
-        BeginMutation();
-        try
-        {
-            await Task.Run(() => _storage.DeleteAsync(food), CancellationToken.None);
-            if (account == _provider.AccountRevision)
-            {
-                if (_editing?.Id == food.Id)
-                    ClearForm();
-                RemoveFood(food.Id);
-            }
-        }
-        catch (Exception exception)
-        {
-            if (_visible && account == _provider.AccountRevision)
-                await DisplayAlert("Error", exception is DataStoreException ? exception.Message : "Couldn't delete the food.", "OK");
-        }
-        finally
-        {
-            await EndMutationAsync();
-        }
-    }
-
-    /// <summary>Displays the food creation tab.</summary>
-    private void ShowCreateClicked(object sender, EventArgs e) => ShowCreate();
-
-    /// <summary>Displays the locally stored foods tab.</summary>
-    private async void ShowListClicked(object sender, EventArgs e)
-    {
-        CreateScroll.IsVisible = false;
-        ListPanel.IsVisible = true;
-        CreateTab.BackgroundColor = Color.FromArgb("#27312b");
-        CreateTab.TextColor = Colors.White;
-        ListTab.BackgroundColor = Color.FromArgb("#a6da7e");
-        ListTab.TextColor = Color.FromArgb("#101417");
-        if (_filter != (SearchInput.Text?.Trim() ?? ""))
-            ApplySearch();
-        if (NeedsRefresh)
-            await RefreshAsync();
-    }
-
-    private async void RefreshClicked(object sender, EventArgs e) => await RefreshAsync();
-
-    private void ShowCreate()
-    {
-        _search?.Cancel();
-        _refresh?.Cancel();
-        _lookup?.Cancel();
-        CreateScroll.IsVisible = true;
-        ListPanel.IsVisible = false;
-        CreateTab.BackgroundColor = Color.FromArgb("#a6da7e");
-        CreateTab.TextColor = Color.FromArgb("#101417");
-        ListTab.BackgroundColor = Color.FromArgb("#27312b");
-        ListTab.TextColor = Colors.White;
-    }
-
 }

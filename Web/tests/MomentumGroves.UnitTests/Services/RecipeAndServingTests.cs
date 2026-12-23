@@ -27,7 +27,8 @@ public sealed class RecipeAndServingTests : DatabaseServiceTests
     public void PagedRecipes_ElevenRecipes_ReturnsNewestTenThenRemainder()
     {
         var ids = Enumerable.Range(1, 11)
-            .Select(index => _service.SaveRecipe(null, new($"Recipe {index:D2}", null, [new(null, 50, ManualFood)]))).ToArray();
+            .Select(index => _service.SaveRecipe(null, new($"Recipe {index:D2}", null, [new(null, 50, ManualFood)])))
+            .ToArray();
 
         var first = JsonSerializer.SerializeToElement(_service.PagedRecipes(0));
         var second = JsonSerializer.SerializeToElement(_service.PagedRecipes(2));
@@ -36,7 +37,8 @@ public sealed class RecipeAndServingTests : DatabaseServiceTests
         Assert.That(first.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("Id").GetInt64()),
             Is.EqualTo(ids.Reverse().Take(10)));
         Assert.That(first.GetProperty("hasMore").GetBoolean(), Is.True);
-        Assert.That(second.GetProperty("items").EnumerateArray().Single().GetProperty("Id").GetInt64(), Is.EqualTo(ids[0]));
+        Assert.That(second.GetProperty("items").EnumerateArray().Single().GetProperty("Id").GetInt64(),
+            Is.EqualTo(ids[0]));
         Assert.That(second.GetProperty("hasMore").GetBoolean(), Is.False);
         Assert.That(beyond.GetProperty("items").GetArrayLength(), Is.Zero);
     }

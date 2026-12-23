@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<resources>
+    <color name="groves_dark_accent">#A6DA7E</color>
+    <color name="groves_dark_canvas">#101417</color>
+    <color name="groves_dark_panel">#182226</color>
+    <color name="groves_dark_text">#EEF2F1</color>
+    <color name="groves_light_accent">#286E48</color>
+    <color name="groves_light_canvas">#F5F8F6</color>
+    <color name="groves_light_panel">#FFFFFF</color>
+    <color name="groves_light_text">#14231D</color>
+    <color name="colorPrimary">@color/groves_light_accent</color>
+    <color name="colorPrimaryDark">@color/groves_light_canvas</color>
+    <color name="colorAccent">@color/colorPrimary</color>
+    <color name="colorActionMenuTextColor">@color/groves_light_text</color>
+    <color name="groves_surface">@color/groves_light_panel</color>
+    <style name="MauiAlertDialogTheme" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorSurface">@color/groves_surface</item>
+        <item name="colorOnSurface">@color/colorActionMenuTextColor</item>
+        <item name="android:textColorPrimary">@color/colorActionMenuTextColor</item>
+    </style>
+</resources>

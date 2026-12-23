@@ -14,10 +14,11 @@ internal static class WebDistribution
 {
     internal const string Executable = "MomentumGroves.exe";
     internal const string Inventory = "distribution.sha256";
+
     private const string Allowed = @"\A(?:[A-Za-z0-9._-]+\.dll|MomentumGroves\.exe|createdump\.exe|" +
-        @"MomentumGroves(?:\.Browser)?\.(?:runtimeconfig|deps|staticwebassets\.endpoints)\.json|src/Data/frida-fiber\.json|" +
-        @"wwwroot/(?:js|css|Logo|TrainingImages|nutrition-runtime)/[A-Za-z0-9_./ -]+\.(?:js|css|png|jpe?g|webp|wasm)(?:\.br|\.gz)?|" +
-        @"Windows\.md|CreateShortcut\.ps1|version\.json|distribution\.sha256)\z";
+                                   @"MomentumGroves(?:\.Browser)?\.(?:runtimeconfig|deps|staticwebassets\.endpoints)\.json|src/Data/frida-fiber\.json|" +
+                                   @"wwwroot/(?:js|css|Logo|TrainingImages|nutrition-runtime)/[A-Za-z0-9_./ -]+\.(?:js|css|png|jpe?g|webp|wasm)(?:\.br|\.gz)?|" +
+                                   @"Windows\.md|CreateShortcut\.ps1|version\.json|distribution\.sha256)\z";
 
     /// <summary>
     /// Extracts regular files exclusively, limiting actual expanded bytes independently of ZIP declarations.
@@ -39,7 +40,8 @@ internal static class WebDistribution
         foreach (var entry in archive.Entries)
         {
             var name = entry.FullName.Replace('\\', '/');
-            if ((entry.ExternalAttributes & 0x450) != 0 || ((entry.ExternalAttributes >> 16) & 0xf000) is not (0 or 0x8000) ||
+            if ((entry.ExternalAttributes & 0x450) != 0 ||
+                ((entry.ExternalAttributes >> 16) & 0xf000) is not (0 or 0x8000) ||
                 entry.Length > remaining || !SafeName(name))
             {
                 throw new InvalidDataException();
@@ -85,9 +87,11 @@ internal static class WebDistribution
     /// <returns>Whether every component is safe for extraction.</returns>
     internal static bool SafeName(string name)
     {
-        return name.Length <= 240 && Regex.IsMatch(name, Allowed, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) &&
-            name.Split('/').All(part => part.Length > 0 && !part.EndsWith('.') && part.Trim() == part &&
-                !Regex.IsMatch(part, @"\A(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(?:\.|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+        return name.Length <= 240 &&
+               Regex.IsMatch(name, Allowed, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) &&
+               name.Split('/').All(part => part.Length > 0 && !part.EndsWith('.') && part.Trim() == part &&
+                                           !Regex.IsMatch(part, @"\A(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(?:\.|\z)",
+                                               RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
     }
 
     /// <summary>
@@ -168,7 +172,8 @@ internal static class WebDistribution
         var contents = bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xfe })
             ? System.Text.Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2)
             : System.Text.Encoding.UTF8.GetString(bytes);
-        if (!Regex.IsMatch(contents, @"\A\uFEFF?\[LocalizedFileNames\]\r?\nMomentumGroves\.exe=@MomentumGroves,0(?:\r?\n)?\z"))
+        if (!Regex.IsMatch(contents,
+                @"\A\uFEFF?\[LocalizedFileNames\]\r?\nMomentumGroves\.exe=@MomentumGroves,0(?:\r?\n)?\z"))
         {
             throw new InvalidDataException("Unexpected shell metadata.");
         }
@@ -184,18 +189,25 @@ internal static class WebDistribution
     internal static string Verify(string root, Version version, bool installed = false)
     {
         CheckParents(new DirectoryInfo(root));
-        var files = (installed ? InstalledFiles(root) : Files(root)).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
+        var files = (installed ? InstalledFiles(root) : Files(root))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
         if (!files.Remove(Inventory) || files.Count > 8192 || files.Any(path => !SafeName(path)) ||
-            !files.Any(name => name.StartsWith("wwwroot/nutrition-runtime/_framework/MomentumGroves.Browser.", StringComparison.Ordinal) &&
+            !files.Any(name =>
+                name.StartsWith("wwwroot/nutrition-runtime/_framework/MomentumGroves.Browser.",
+                    StringComparison.Ordinal) &&
                 name.EndsWith(".wasm", StringComparison.Ordinal)))
         {
             throw new InvalidDataException();
         }
 
-        string[] required = [Executable, "MomentumGroves.dll", "MomentumGroves.deps.json", "MomentumGroves.runtimeconfig.json",
+        string[] required =
+        [
+            Executable, "MomentumGroves.dll", "MomentumGroves.deps.json", "MomentumGroves.runtimeconfig.json",
             "coreclr.dll", "hostfxr.dll", "hostpolicy.dll", "e_sqlite3.dll", "Microsoft.AspNetCore.Mvc.Razor.dll",
             "MomentumGroves.staticwebassets.endpoints.json", "src/Data/frida-fiber.json", "wwwroot/js/app.js",
-            "wwwroot/js/admin/web-update.js", "wwwroot/nutrition-runtime/_framework/dotnet.js", "version.json", "Windows.md", "CreateShortcut.ps1"];
+            "wwwroot/js/admin/web-update.js", "wwwroot/nutrition-runtime/_framework/dotnet.js", "version.json",
+            "Windows.md", "CreateShortcut.ps1"
+        ];
         var inventory = Path.Combine(root, Inventory);
         if (!required.All(files.Contains) || new FileInfo(inventory).Length > 4 * 1024 * 1024)
         {
@@ -205,7 +217,8 @@ internal static class WebDistribution
         CheckDependencies(root, files);
         foreach (var line in File.ReadLines(inventory))
         {
-            if (line.Length < 66 || line[64] != ' ' || !files.Remove(line[65..]) || Hash(Path.Combine(root, line[65..])) != line[..64])
+            if (line.Length < 66 || line[64] != ' ' || !files.Remove(line[65..]) ||
+                Hash(Path.Combine(root, line[65..])) != line[..64])
             {
                 throw new InvalidDataException();
             }
@@ -238,7 +251,8 @@ internal static class WebDistribution
         var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var library in document.RootElement.GetProperty("targets").GetProperty(target).EnumerateObject())
         {
-            foreach (var group in library.Value.EnumerateObject().Where(property => property.Name is "runtime" or "native"))
+            foreach (var group in library.Value.EnumerateObject()
+                         .Where(property => property.Name is "runtime" or "native"))
             {
                 libraries.UnionWith(group.Value.EnumerateObject()
                     .Where(asset => asset.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
@@ -267,9 +281,12 @@ internal static class WebDistribution
         using var pe = new PEReader(File.OpenRead(executable));
         var assembly = AssemblyName.GetAssemblyName(Path.Combine(root, "MomentumGroves.dll"));
         var resource = FileVersionInfo.GetVersionInfo(executable);
-        if (metadata.GetProperty("application").GetString() != "Web" || metadata.GetProperty("runtime").GetString() != "win-x64" ||
-            metadata.GetProperty("version").GetString() != version.ToString() || pe.PEHeaders.CoffHeader.Machine != Machine.Amd64 ||
-            resource.OriginalFilename != "MomentumGroves.dll" || resource.ProductVersion?.Split('+')[0] != version.ToString() ||
+        if (metadata.GetProperty("application").GetString() != "Web" ||
+            metadata.GetProperty("runtime").GetString() != "win-x64" ||
+            metadata.GetProperty("version").GetString() != version.ToString() ||
+            pe.PEHeaders.CoffHeader.Machine != Machine.Amd64 ||
+            resource.OriginalFilename != "MomentumGroves.dll" ||
+            resource.ProductVersion?.Split('+')[0] != version.ToString() ||
             assembly.Name != "MomentumGroves" || assembly.Version != new Version(version.Major, version.Minor, 0, 0))
         {
             throw new InvalidDataException();

@@ -39,7 +39,8 @@ internal static class ApplicationStartupExtension
                         UseShellExecute = true
                     });
                 }
-                catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+                catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
+                                                      or InvalidOperationException)
                 {
                     Console.Error.WriteLine($"Browser launch failed. Open {browserUrl} manually.");
                 }

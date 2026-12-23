@@ -22,22 +22,30 @@ internal sealed class PendingNutritionDetailPage : ContentPage
         _store = store;
         _change = change;
         Title = "Review pending change";
-        BackgroundColor = Color.FromArgb("#101417");
-        var layout = new VerticalStackLayout { Padding = 16, Spacing = 10,
-            Children = { Text(change.Label), Text($"{change.Date} · {change.State}", true) } };
+        var layout = new VerticalStackLayout
+        {
+            Padding = 16, Spacing = 10,
+            Children = { Text(change.Label), Text($"{change.Date} · {change.State}", true) }
+        };
         if (change.State == "Conflict")
         {
-            layout.Children.Add(Text("Refresh the diary and review the current values before reapplying this draft. This change will stay here until you discard it."));
+            layout.Children.Add(Text(
+                "Refresh the diary and review the current values before reapplying this draft. This change will stay here until you discard it."));
         }
         else if (change.State == "Review required")
         {
-            layout.Children.Add(Text("An earlier registration was not confirmed and was absent when the diary was checked. Retry only if you still want it logged."));
+            layout.Children.Add(Text(
+                "An earlier registration was not confirmed and was absent when the diary was checked. Retry only if you still want it logged."));
             layout.Children.Add(Action("Allow registration retry", () => ChangeAsync(true), true));
         }
+
         var values = change.Arguments["entry"] ?? change.Arguments["profile"] ?? change.Arguments;
-        layout.Children.Add(new Editor { Text = values.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
-            IsReadOnly = true, TextColor = Colors.White, AutoSize = EditorAutoSizeOption.TextChanges });
-        layout.Children.Add(Action("Discard pending change", () => ChangeAsync(false)));
+        layout.Children.Add(new Editor
+        {
+            Text = values.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
+            IsReadOnly = true, AutoSize = EditorAutoSizeOption.TextChanges
+        });
+        layout.Children.Add(Action("Discard pending change", () => ChangeAsync(false), destructive: true));
         layout.Children.Add(_status);
         Content = new ScrollView { Content = layout };
     }
@@ -53,7 +61,9 @@ internal sealed class PendingNutritionDetailPage : ContentPage
         {
             return;
         }
+
         _busy = true;
+        NavigationPage.SetHasBackButton(this, false);
         try
         {
             var prompt = retry ? "Retry this registration with the original ID?" : "Discard this unsynchronized draft?";
@@ -61,6 +71,7 @@ internal sealed class PendingNutritionDetailPage : ContentPage
             {
                 return;
             }
+
             if (retry)
             {
                 await _store.RetryRegistrationAsync(_change.Id);
@@ -69,15 +80,17 @@ internal sealed class PendingNutritionDetailPage : ContentPage
             {
                 await _store.DiscardPendingAsync(_change.Id);
             }
+
             await Navigation.PopAsync();
         }
         catch (Exception exception)
         {
-            _status.Text = Error(exception);
+            SetStatus(_status, Error(exception), "ErrorColor");
         }
         finally
         {
             _busy = false;
+            NavigationPage.SetHasBackButton(this, true);
         }
     }
 }

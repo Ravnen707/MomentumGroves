@@ -43,7 +43,9 @@ public class MobileFoodSyncServiceTests : DatabaseServiceTests
     private static FoodSyncDto Food()
     {
         return new()
-        { Id = Guid.NewGuid(), Name = "Apple", Unit = "g", Kcal = 50, Protein = 1, Carbs = 12, Fat = 0.2, Fiber = 3 };
+        {
+            Id = Guid.NewGuid(), Name = "Apple", Unit = "g", Kcal = 50, Protein = 1, Carbs = 12, Fat = 0.2, Fiber = 3
+        };
     }
 
     /// <summary>

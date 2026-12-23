@@ -7,15 +7,12 @@ public sealed class TrainingPage : ContentPage
 
     private readonly Label _message = new()
     {
-        TextColor = Color.FromArgb("#eef2f1"),
         HorizontalTextAlignment = TextAlignment.Center
     };
 
     private readonly Button _retry = new()
     {
-        Text = "Try again",
-        BackgroundColor = Color.FromArgb("#a6da7e"),
-        TextColor = Color.FromArgb("#101417")
+        Text = "Try again"
     };
 
     private readonly VerticalStackLayout _connectionStatus = new()
@@ -25,11 +22,13 @@ public sealed class TrainingPage : ContentPage
         VerticalOptions = LayoutOptions.Center
     };
 
+    /// <summary>Hosts the paired PC's training editor with retry controls.</summary>
+    /// <param name="address">The configured editor address.</param>
     public TrainingPage(Uri address)
     {
+        Nutrition.NutritionLayout.StyleAction(_retry, primary: true);
         _address = address;
         Title = "Training";
-        BackgroundColor = Color.FromArgb("#101417");
 
         _training.Navigating += (_, args) =>
         {

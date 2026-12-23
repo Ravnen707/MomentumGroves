@@ -24,13 +24,15 @@ internal static class MiddlewareExtension
         var modules = app.Services.GetRequiredService<JavaScriptModuleAssets>();
         app.Use(modules.ServeAsync);
 #if STANDALONE_WEB
-        var uploads = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.Combine(app.Environment.ContentRootPath, "TrainingImages"));
+        var uploads =
+ new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.Combine(app.Environment.ContentRootPath, "TrainingImages"));
         app.Lifetime.ApplicationStopped.Register(uploads.Dispose);
         app.UseStaticFiles(new StaticFileOptions
         {
             FileProvider = uploads,
             RequestPath = "/TrainingImages",
-            ContentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            ContentTypeProvider =
+ new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 [".jpg"] = "image/jpeg",
                 [".jpeg"] = "image/jpeg",
@@ -110,9 +112,10 @@ internal static class MiddlewareExtension
     {
         var path = request.Path;
         var method = request.Method;
-        return (HttpMethods.IsPost(method) && path == "/api/mobile/foods/import") ||
-            ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) &&
-             path == "/api/mobile/training/sync") ||
-            (HttpMethods.IsGet(method) && path.StartsWithSegments("/TrainingImages"));
+        return (HttpMethods.IsPost(method) &&
+                (path == "/api/mobile/foods/import" || path == "/api/mobile/foods/catalogue")) ||
+               ((HttpMethods.IsPost(method) || HttpMethods.IsGet(method)) &&
+                path == "/api/mobile/training/sync") ||
+               (HttpMethods.IsGet(method) && path.StartsWithSegments("/TrainingImages"));
     }
 }

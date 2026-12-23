@@ -26,10 +26,10 @@ public sealed class TrainingImageReferencesTests
     public void FindMissing_NestedReferences_ReturnsDistinctOriginalPaths()
     {
         const string json = """
-            {"sessions":[{"image":"/TrainingImages/front%20squat.jpg"},
-            {"image":"/TrainingImages/Front%20squat.jpg"},{"image":"/TrainingImages/Front%20squat.jpg"},
-            {"image":"/trainingimages/ignored.jpg"},{"image":"https://example.test/ignored.jpg"}]}
-            """;
+                            {"sessions":[{"image":"/TrainingImages/front%20squat.jpg"},
+                            {"image":"/TrainingImages/Front%20squat.jpg"},{"image":"/TrainingImages/Front%20squat.jpg"},
+                            {"image":"/trainingimages/ignored.jpg"},{"image":"https://example.test/ignored.jpg"}]}
+                            """;
         var imageNames = new HashSet<string>(StringComparer.Ordinal) { "front squat.jpg" };
 
         Assert.That(FindMissing(json, imageNames), Is.EqualTo(new[] { "/TrainingImages/Front%20squat.jpg" }));
@@ -41,7 +41,8 @@ public sealed class TrainingImageReferencesTests
     [Test]
     public void FindMissing_MalformedJson_ThrowsJsonException()
     {
-        Assert.That(() => FindMissing("{", new HashSet<string>(StringComparer.Ordinal)), Throws.InstanceOf<JsonException>());
+        Assert.That(() => FindMissing("{", new HashSet<string>(StringComparer.Ordinal)),
+            Throws.InstanceOf<JsonException>());
     }
 
     /// <summary>
@@ -52,7 +53,8 @@ public sealed class TrainingImageReferencesTests
     /// <returns>The missing reference paths.</returns>
     private static HashSet<string> FindMissing(string? json, IReadOnlySet<string> imageNames)
     {
-        var type = typeof(TrainingImageMigration).Assembly.GetType("MomentumGroves.Data.TrainingImages.TrainingImageReferences", throwOnError: true)!;
+        var type = typeof(TrainingImageMigration).Assembly.GetType(
+            "MomentumGroves.Data.TrainingImages.TrainingImageReferences", throwOnError: true)!;
         var method = type.GetMethod("FindMissing", BindingFlags.Static | BindingFlags.NonPublic)!;
         return (HashSet<string>)method.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [json, imageNames], null)!;
     }

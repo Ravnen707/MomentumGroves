@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using MomentumGroves.Mobile.DTO.Nutrition;
-using MomentumGroves.Mobile.Service.Supabase;
 using MomentumGroves.Mobile.ViewModels;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
@@ -9,12 +8,15 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 internal sealed class NutritionLibraryPage : ContentPage
 {
     private readonly NutritionLibraryViewModel _model;
-    private readonly Func<object, Page> _editor;
+    private readonly Func<object, Page>? _editor;
+    private readonly Func<MainPage> _foodForm;
+    private bool _reload;
+    private bool _deleting;
     private readonly Entry _query = Field("Search library");
     private readonly Label _status = Text("", true);
     private readonly Button _more;
     private readonly CollectionView _results = new() { SelectionMode = SelectionMode.Single };
-    private ObservableCollection<NutritionChoice> _matches = [];
+    private readonly ObservableCollection<NutritionChoice> _matches = [];
     private CancellationTokenSource? _request;
     private CancellationTokenSource? _debounce;
     private bool _visible;
@@ -23,15 +25,26 @@ internal sealed class NutritionLibraryPage : ContentPage
     /// <summary>
     /// Builds a paginated, searchable browser for a single library.
     /// </summary>
-    /// <param name="store">The nutrition store.</param>
-    /// <param name="kind">The library to browse.</param>
-    /// <param name="editor">Creates a diary editor for a selected source.</param>
-    public NutritionLibraryPage(SupabaseNutritionStore store, NutritionLibraryKind kind, Func<object, Page> editor)
+    /// <param name="model">The provider-specific library state.</param>
+    /// <param name="editor">Creates consumption editors when the diary is available.</param>
+    /// <param name="foodForm">Creates a fresh reusable food form for authorized edits.</param>
+    public NutritionLibraryPage(NutritionLibraryViewModel model, Func<object, Page>? editor, Func<MainPage> foodForm)
     {
-        _model = new(store, kind);
+        _model = model;
         _editor = editor;
-        Title = kind switch { NutritionLibraryKind.Recipes => "Recipes", NutritionLibraryKind.Servings => "Saved servings", _ => "Food library" };
-        BackgroundColor = Color.FromArgb("#101417");
+        _foodForm = foodForm;
+        Title = model.Kind switch
+        {
+            NutritionLibraryKind.Recipes => "Recipes", NutritionLibraryKind.Servings => "Saved servings",
+            _ => "Food Database"
+        };
+        if (model.Kind == NutritionLibraryKind.Foods)
+        {
+            var refresh = new ToolbarItem { Text = "Refresh" };
+            refresh.Clicked += async (_, _) => await ReloadAsync();
+            ToolbarItems.Add(refresh);
+        }
+
         _query.MaxLength = 200;
         _query.TextChanged += async (_, _) => await SearchAsync();
         _results.ItemsSource = _matches;
@@ -45,7 +58,11 @@ internal sealed class NutritionLibraryPage : ContentPage
             }
         };
         _more = Action("Load more", LoadAsync);
-        var layout = new Grid { Padding = 12, RowSpacing = 4, RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+        var layout = new Grid
+        {
+            Padding = 12, RowSpacing = 4,
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }
+        };
         var search = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 6 };
         search.Add(new NutritionIcon(NutritionSymbol.Search, 19), 0);
         _query.MinimumHeightRequest = 44;
@@ -58,20 +75,33 @@ internal sealed class NutritionLibraryPage : ContentPage
                 _status.IsVisible = !string.IsNullOrEmpty(_status.Text);
             }
         };
-        layout.Add(new VerticalStackLayout { Spacing = 3, Children = { NutritionLayout.Surface(search, padding: 2), _status } }, 0, 0);
+        layout.Add(
+            new VerticalStackLayout
+                { Spacing = 3, Children = { NutritionLayout.Surface(search, padding: 2), _status } }, 0, 0);
         layout.Add(_results, 0, 1);
         layout.Add(_more, 0, 2);
         Content = layout;
     }
 
     /// <summary>
-    /// Loads the first page when a user opens this library.
+    /// Resumes the current query, reloading if PC sync removed records while the section was inactive.
     /// </summary>
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         _visible = true;
-        if (!_model.Loaded)
+        if (!_model.CurrentAccount)
+        {
+            _matches.Clear();
+            SetStatus(_status, "Reopen the library for the active account.", NutritionLayout.Warning);
+            return;
+        }
+
+        if (_reload || _model.LocalFoodsChanged || _model.Query != (_query.Text?.Trim() ?? ""))
+        {
+            await ReloadAsync();
+        }
+        else if (!_model.Loaded)
         {
             await LoadAsync();
         }
@@ -88,13 +118,37 @@ internal sealed class NutritionLibraryPage : ContentPage
         base.OnDisappearing();
     }
 
+    /// <summary>Keeps the active provider attached until deletion finishes.</summary>
+    /// <returns>Whether the page consumes the back action.</returns>
+    protected override bool OnBackButtonPressed()
+    {
+        return _deleting || base.OnBackButtonPressed();
+    }
+
+    /// <summary>Restarts the current search after a change or an explicit refresh.</summary>
+    /// <returns>The first page of the refreshed results.</returns>
+    private async Task ReloadAsync()
+    {
+        if (!_visible || _deleting || !_model.CurrentAccount)
+        {
+            return;
+        }
+
+        _reload = false;
+        _request?.Cancel();
+        _model.Reset(_query.Text?.Trim() ?? "");
+        _matches.Clear();
+        await LoadAsync();
+    }
+
     /// <summary>
     /// Fetches and appends one page on demand.
     /// </summary>
     /// <returns>The page load task.</returns>
     private async Task LoadAsync()
     {
-        if (!_visible || _request is { IsCancellationRequested: false } || _model.Loaded && _model.NextCursor is null)
+        if (!_visible || !_model.CurrentAccount || _request is { IsCancellationRequested: false } ||
+            _model.Loaded && _model.NextCursor is null)
         {
             return;
         }
@@ -102,11 +156,11 @@ internal sealed class NutritionLibraryPage : ContentPage
         using var request = new CancellationTokenSource();
         _request = request;
         _more.IsEnabled = false;
-        _status.Text = "Loading…";
+        SetStatus(_status, "Loading…");
         try
         {
             var (items, cursor) = await _model.ReadAsync(request.Token);
-            if (request.IsCancellationRequested || !_visible)
+            if (request.IsCancellationRequested || !_visible || !_model.CurrentAccount)
             {
                 return;
             }
@@ -116,6 +170,7 @@ internal sealed class NutritionLibraryPage : ContentPage
             {
                 _matches.Add(item);
             }
+
             _more.Text = "Load more";
             _more.IsVisible = cursor is not null;
             DescribeMatches();
@@ -128,7 +183,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             if (_visible && !request.IsCancellationRequested)
             {
-                _status.Text = Error(exception);
+                SetStatus(_status, Error(exception), "ErrorColor");
                 _more.Text = "Retry";
                 _more.IsVisible = true;
             }
@@ -161,18 +216,9 @@ internal sealed class NutritionLibraryPage : ContentPage
             }
 
             await Task.Delay(250, request.Token);
-            if (_visible && !request.IsCancellationRequested)
+            if (_visible && !request.IsCancellationRequested && (_query.Text?.Trim() ?? "") != _model.Query)
             {
-                var query = _query.Text?.Trim() ?? "";
-                if (query == _model.Query)
-                {
-                    return;
-                }
-                var cancellation = _request?.CancelAsync() ?? Task.CompletedTask;
-                _model.Reset(query);
-                _matches = [];
-                _results.ItemsSource = _matches;
-                await Task.WhenAll(cancellation, LoadAsync());
+                await ReloadAsync();
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
@@ -193,7 +239,7 @@ internal sealed class NutritionLibraryPage : ContentPage
     /// </summary>
     private void DescribeMatches()
     {
-        _status.Text = _matches.Count == 0 ? "No matching items." : "";
+        SetStatus(_status, _matches.Count == 0 ? "No matching items." : "");
     }
 
     /// <summary>
@@ -203,37 +249,17 @@ internal sealed class NutritionLibraryPage : ContentPage
     /// <returns>The detail request and navigation task.</returns>
     private async Task OpenDetailAsync(NutritionChoice choice)
     {
-        if (_request is { IsCancellationRequested: false } || !_visible)
+        if (_request is { IsCancellationRequested: false } || !_visible || !_model.CurrentAccount)
         {
             return;
         }
 
         using var request = new CancellationTokenSource();
         _request = request;
-        _status.Text = "Loading details…";
+        SetStatus(_status, "Loading details…");
         try
         {
-            var source = await _model.ReadDetailAsync(choice, request.Token);
-            if (!_visible || request.IsCancellationRequested)
-            {
-                return;
-            }
-
-            if (source is null)
-            {
-                _status.Text = "This item is no longer available.";
-                return;
-            }
-
-            DescribeMatches();
-            if (source is NutritionFood)
-            {
-                await Navigation.PushAsync(_editor(source));
-            }
-            else
-            {
-                await Navigation.PushAsync(new NutritionSourcePage(source, _editor));
-            }
+            await ShowDetailAsync(choice, request.Token);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -241,17 +267,124 @@ internal sealed class NutritionLibraryPage : ContentPage
         }
         catch (Exception exception)
         {
-            if (_visible)
+            if (_visible && !request.IsCancellationRequested && _model.CurrentAccount)
             {
-                _status.Text = Error(exception);
+                SetStatus(_status, Error(exception), "ErrorColor");
             }
         }
         finally
         {
-            if (_request == request)
-            {
-                _request = null;
-            }
+            await FinishDetailRequestAsync(request);
+        }
+    }
+
+    /// <summary>Shows food actions or source details while the requesting account is still visible.</summary>
+    /// <param name="choice">The selected library item.</param>
+    /// <param name="token">Cancels the detail lookup when leaving the browser.</param>
+    /// <returns>The detail lookup and navigation task.</returns>
+    private async Task ShowDetailAsync(NutritionChoice choice, CancellationToken token)
+    {
+        var source = await _model.ReadDetailAsync(choice, token);
+        if (!_visible || token.IsCancellationRequested || !_model.CurrentAccount)
+        {
+            return;
+        }
+
+        if (source is null)
+        {
+            SetStatus(_status, "This item is no longer available.", NutritionLayout.Warning);
+            return;
+        }
+
+        DescribeMatches();
+        if (_model.Kind == NutritionLibraryKind.Foods)
+        {
+            await ChooseFoodActionAsync(choice, token);
+        }
+        else if (_editor != null)
+        {
+            await HomePage.PushSectionAsync(this, new NutritionSourcePage(source, _editor));
+        }
+        else if (source is MomentumGroves.Models.ServingRequest)
+        {
+            await DisplayAlert(choice.Name, choice.Details, "OK");
+        }
+    }
+
+    /// <summary>Releases the current request and applies a deferred reload when visible.</summary>
+    /// <param name="request">The completed detail request.</param>
+    /// <returns>The deferred reload task, if needed.</returns>
+    private async Task FinishDetailRequestAsync(CancellationTokenSource request)
+    {
+        if (_request != request)
+        {
+            return;
+        }
+
+        _request = null;
+        if (_reload && _visible)
+        {
+            await ReloadAsync();
+        }
+    }
+
+    /// <summary>Separates consumption from version-checked management on the same food row.</summary>
+    /// <param name="choice">The selected local or cloud food.</param>
+    /// <param name="token">Cancels work when leaving the browser or superseding the query.</param>
+    /// <returns>The selected action and any required navigation.</returns>
+    private async Task ChooseFoodActionAsync(NutritionChoice choice, CancellationToken token)
+    {
+        var options = _editor == null ? new[] { "Edit" } : new[] { "Log food or drink", "Edit" };
+        var action = await DisplayActionSheet(choice.Name, "Cancel", "Delete", options);
+        token.ThrowIfCancellationRequested();
+        if (!_model.CurrentAccount)
+        {
+            return;
+        }
+
+        if (action == "Log food or drink" && _editor != null)
+        {
+            await HomePage.PushSectionAsync(this, _editor(choice.Source));
+            return;
+        }
+
+        if (action is not ("Edit" or "Delete"))
+        {
+            return;
+        }
+
+        SetStatus(_status, "Checking saved food…");
+        var food = await _model.ResolveFoodAsync(choice, token);
+        token.ThrowIfCancellationRequested();
+        DescribeMatches();
+        if (action == "Edit")
+        {
+            var form = _foodForm();
+            form.EditFood(food);
+            _reload = true;
+            await HomePage.PushSectionAsync(this, form);
+            return;
+        }
+
+        if (!await DisplayAlert("Delete food", $"Delete {food.Name}?", "Delete", "Cancel") ||
+            token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _deleting = true;
+        NavigationPage.SetHasBackButton(this, false);
+        Content!.IsEnabled = false;
+        try
+        {
+            await _model.DeleteAsync(food);
+            _reload = true;
+        }
+        finally
+        {
+            _deleting = false;
+            NavigationPage.SetHasBackButton(this, true);
+            Content.IsEnabled = true;
         }
     }
 
@@ -273,7 +406,10 @@ internal sealed class NutritionLibraryPage : ContentPage
             _ => NutritionSymbol.Food
         });
         var arrow = new NutritionIcon(NutritionSymbol.Chevron, 13, NutritionLayout.Accent);
-        var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 10 };
+        var row = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 10
+        };
         row.Add(icon, 0);
         row.Add(new VerticalStackLayout { Spacing = 2, Children = { title, details } }, 1);
         row.Add(arrow, 2);

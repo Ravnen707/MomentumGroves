@@ -36,7 +36,8 @@ public sealed class JavaScriptModuleAssetsTests : DatabaseServiceTests
     [TestCase("app.js", "GET", Entry)]
     [TestCase("nested/dependency.js", "GET", Dependency)]
     [TestCase("app.js", "HEAD", Entry)]
-    public async Task ServeAsync_CurrentVersion_ReturnsModuleMetadataAndExpectedBody(string file, string method, string content)
+    public async Task ServeAsync_CurrentVersion_ReturnsModuleMetadataAndExpectedBody(string file, string method,
+        string content)
     {
         var request = new DefaultHttpContext();
         request.Request.Path = _assets.EntryUrl(file)[1..];
@@ -49,7 +50,8 @@ public sealed class JavaScriptModuleAssetsTests : DatabaseServiceTests
         Assert.That(request.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(request.Response.ContentType, Is.EqualTo("text/javascript; charset=utf-8"));
         Assert.That(request.Response.ContentLength, Is.EqualTo(Encoding.UTF8.GetByteCount(content)));
-        Assert.That(request.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=31536000, immutable"));
+        Assert.That(request.Response.Headers.CacheControl.ToString(),
+            Is.EqualTo("public, max-age=31536000, immutable"));
         Assert.That(Encoding.UTF8.GetString(body.ToArray()), Is.EqualTo(method == "HEAD" ? "" : content));
     }
 
@@ -107,7 +109,8 @@ public sealed class JavaScriptModuleAssetsTests : DatabaseServiceTests
     {
         var originalUrl = _assets.EntryUrl("app.js");
         Assert.That(new JavaScriptModuleAssets(Environment).EntryUrl("app.js"), Is.EqualTo(originalUrl));
-        File.WriteAllText(Path.Combine(Environment.WebRootPath, "js", "nested", "dependency.js"), "export const value = 43;");
+        File.WriteAllText(Path.Combine(Environment.WebRootPath, "js", "nested", "dependency.js"),
+            "export const value = 43;");
         var refreshed = new JavaScriptModuleAssets(Environment);
         var request = new DefaultHttpContext();
         request.Request.Method = HttpMethods.Get;

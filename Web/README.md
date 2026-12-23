@@ -350,6 +350,8 @@ To connect the two apps on a **trusted private Wi-Fi network**:
 
 The mobile food and training endpoints use the `X-Momentum-Sync-Key` header. Enter the PC's network address in the Android app because `localhost` points to the phone.
 
+The optional Android catalogue search uses the same key over HTTPS for `POST /api/mobile/foods/catalogue`. When **Search external catalogues** is checked, the PC searches its Frida dataset and sends the query to Open Food Facts. Personal library searches use Supabase directly.
+
 The import logic is designed to skip existing food names and acknowledge processed items rather than overwrite desktop foods. Keep mobile and web DTO JSON fields compatible when changing either repository.
 
 ---
@@ -592,6 +594,8 @@ Database initialization creates the `ManualRecipeIngredients` table in SQLite an
 </p>
 
 ### Food Library — My Servings
+
+Update the PC before syncing standalone Mobile servings. The authenticated food import now confirms attached serving requests and their source foods in one transaction. For Supabase, reapply the [mobile nutrition migration](docs/mobile-nutrition-integration.md) before enabling Mobile serving creation.
 
 Create a reusable serving by selecting a saved ingredient measured in grams or a saved recipe with a known meal weight. If every recipe ingredient is measured in grams, the diary also uses their combined weight when no finished weight is set. Give the serving a name, enter its fixed weight in grams, and review the nutrition for one serving before saving.
 
@@ -963,6 +967,8 @@ Sådan forbinder du de to apps på et **privat Wi-Fi-netværk, du har tillid til
 
 Mobilens endpoints til madvarer og træning bruger headeren `X-Momentum-Sync-Key`. Angiv computerens netværksadresse i Android-appen, da `localhost` henviser til telefonen.
 
+Den valgfrie katalogsøgning på Android bruger samme nøgle via HTTPS til `POST /api/mobile/foods/catalogue`. Når **Search external catalogues** er markeret, søger pc'en i Frida og sender søgeteksten til Open Food Facts. Søgninger i dit eget bibliotek går direkte til Supabase.
+
 Importen springer eksisterende madvarenavne over og kvitterer for behandlede poster, så madvarerne på computeren bevares. Sørg for, at DTO'ernes JSON-felter fortsat er kompatible, når du ændrer et af de to repositories.
 
 ---
@@ -1205,6 +1211,8 @@ Initialisering af databasen opretter tabellen `ManualRecipeIngredients` i SQLite
 </p>
 
 ### Madbibliotek — Mine portioner
+
+Opdater pc’en før synkronisering af lokale portioner fra Mobile. Den godkendte import bekræfter madvarer og tilhørende portioner i samme transaktion. Ved brug af Supabase skal [migreringen til Mobile](docs/mobile-nutrition-integration.md) køres igen, før der oprettes portioner på telefonen.
 
 Opret en genbrugelig portion ved at vælge en gemt ingrediens målt i gram eller en gemt opskrift med en kendt måltidsvægt. Hvis alle ingredienser i opskriften måles i gram, bruger maddagbogen også deres samlede vægt, når der ikke er angivet en færdigvægt. Giv portionen et navn, indtast dens faste vægt i gram, og kontrollér næringsindholdet for én portion, før du gemmer.
 

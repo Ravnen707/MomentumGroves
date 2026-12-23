@@ -10,6 +10,7 @@ internal sealed class WebReleaseSource : IDisposable
 {
     private const string Releases = "https://api.github.com/repos/Ravnen707/MomentumGroves/releases";
     private const string Assets = Releases + "/assets/";
+
     private readonly HttpClient _client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     {
         Timeout = Timeout.InfiniteTimeSpan,
@@ -40,6 +41,7 @@ internal sealed class WebReleaseSource : IDisposable
                 {
                     continue;
                 }
+
                 if (!versions.Add(release.Version))
                 {
                     throw new InvalidDataException();
@@ -69,8 +71,10 @@ internal sealed class WebReleaseSource : IDisposable
     private static WebRelease Parse(JsonElement item, string number)
     {
         if (!Version.TryParse(number, out var version) || version.Build != -1 || version.ToString() != number ||
-            version == new Version(0, 0) || version.Major > 65534 || version.Minor > 65534 || item.GetProperty("id").GetInt64() <= 0 ||
-            !item.GetProperty("published_at").TryGetDateTimeOffset(out _) || item.GetProperty("assets").GetArrayLength() != 1)
+            version == new Version(0, 0) || version.Major > 65534 || version.Minor > 65534 ||
+            item.GetProperty("id").GetInt64() <= 0 ||
+            !item.GetProperty("published_at").TryGetDateTimeOffset(out _) ||
+            item.GetProperty("assets").GetArrayLength() != 1)
         {
             throw new InvalidDataException();
         }
@@ -98,7 +102,8 @@ internal sealed class WebReleaseSource : IDisposable
     /// <param name="progress">Percentage callback for Admin.</param>
     /// <param name="token">Transfer cancellation and deadline.</param>
     /// <returns>A task completed after verification of the full payload.</returns>
-    internal async Task DownloadAsync(WebRelease release, FileStream file, Action<int> progress, CancellationToken token)
+    internal async Task DownloadAsync(WebRelease release, FileStream file, Action<int> progress,
+        CancellationToken token)
     {
         var uri = new Uri(Assets + release.AssetId);
         for (var redirects = 0; redirects <= 4; redirects++)

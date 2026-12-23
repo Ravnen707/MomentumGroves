@@ -26,7 +26,8 @@ public class DatabaseInitializationServiceTests : DatabaseServiceTests
 
         Assert.That(service.GetStatus(), Is.EqualTo(new DatabaseInitializationStatus(false, false, false)));
         var duplicate = Assert.Throws<SqliteException>(() => Sql("momentum.db", "INSERT INTO SetupProbe VALUES (1);"));
-        Assert.That(duplicate!.SqliteExtendedErrorCode, Is.EqualTo(1555), "The original primary key should still exist.");
+        Assert.That(duplicate!.SqliteExtendedErrorCode, Is.EqualTo(1555),
+            "The original primary key should still exist.");
     }
 
     /// <summary>
@@ -52,7 +53,8 @@ public class DatabaseInitializationServiceTests : DatabaseServiceTests
     /// <param name="foodsMissing">Whether the food database should be reported missing.</param>
     [TestCase("momentum.db", true, false)]
     [TestCase("food_and_recipes.db", false, true)]
-    public void GetStatus_OneLocalFileIsMissing_IdentifiesThatFile(string missing, bool momentumMissing, bool foodsMissing)
+    public void GetStatus_OneLocalFileIsMissing_IdentifiesThatFile(string missing, bool momentumMissing,
+        bool foodsMissing)
     {
         foreach (var file in new[] { "momentum.db", "food_and_recipes.db" })
         {
@@ -65,6 +67,7 @@ public class DatabaseInitializationServiceTests : DatabaseServiceTests
         using var database = new PersonalDatabase(DataPath(""));
         var service = new DatabaseInitializationService(database);
 
-        Assert.That(service.GetStatus(), Is.EqualTo(new DatabaseInitializationStatus(momentumMissing, foodsMissing, true)));
+        Assert.That(service.GetStatus(),
+            Is.EqualTo(new DatabaseInitializationStatus(momentumMissing, foodsMissing, true)));
     }
 }

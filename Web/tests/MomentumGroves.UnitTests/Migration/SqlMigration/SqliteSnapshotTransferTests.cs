@@ -29,7 +29,8 @@ public sealed class SqliteSnapshotTransferTests : DatabaseServiceTests
         Sql(snapshot, "CREATE TABLE Probe (Id INTEGER PRIMARY KEY); INSERT INTO Probe VALUES (42);");
         var original = File.ReadAllBytes(DataPath(snapshot));
 
-        Assert.That(() => Transfer(), Throws.InvalidOperationException.With.Message.Contains("Configure ConnectionStrings:Supabase first."));
+        Assert.That(() => Transfer(),
+            Throws.InvalidOperationException.With.Message.Contains("Configure ConnectionStrings:Supabase first."));
         Assert.That(File.ReadAllBytes(DataPath(snapshot)), Is.EqualTo(original));
         Assert.That(Directory.EnumerateFiles(DataPath("")).Select(Path.GetFileName), Is.EqualTo(new[] { snapshot }));
     }
@@ -39,7 +40,8 @@ public sealed class SqliteSnapshotTransferTests : DatabaseServiceTests
     /// </summary>
     private void Transfer()
     {
-        var type = typeof(PersonalDatabase).Assembly.GetType("MomentumGroves.Data.Migrations.SqliteSnapshotTransfer", throwOnError: true)!;
+        var type = typeof(PersonalDatabase).Assembly.GetType("MomentumGroves.Data.Migrations.SqliteSnapshotTransfer",
+            throwOnError: true)!;
         var transfer = type.GetMethod("Transfer", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var instance = Activator.CreateInstance(type, nonPublic: true);
         transfer.Invoke(instance, BindingFlags.DoNotWrapExceptions, null, [DataPath(""), null, false], null);

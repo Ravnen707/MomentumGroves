@@ -25,6 +25,9 @@ public sealed class SupabaseFoodStore(SupabaseSessionService session) : IFoodSto
         return foods;
     }
 
+    /// <summary>Saves a food and retains its acknowledged identity even if reloading the row fails.</summary>
+    /// <param name="food">The validated food with a stable request ID.</param>
+    /// <returns>The refreshed row, or null when only the write was acknowledged.</returns>
     public async Task<FoodDto?> SaveAsync(FoodDto food)
     {
         var result = await session.RpcAsync<Mutation>("mobile_save_food", new
@@ -37,8 +40,11 @@ public sealed class SupabaseFoodStore(SupabaseSessionService session) : IFoodSto
         // The deployed mutation returns an ID but no row/version. Read only the
         // cursor page beginning at that row using the existing authorized RPC.
         if (result.Id is not long id || id == long.MinValue)
+        {
             return null;
+        }
 
+        food.CloudId = id;
         try
         {
             var page = await session.RpcAsync<List<LibraryFood>>("mobile_foods",
@@ -51,6 +57,37 @@ public sealed class SupabaseFoodStore(SupabaseSessionService session) : IFoodSto
             return null;
         }
 
+    }
+
+    /// <summary>Creates a serving against the reviewed source version using the authenticated nutrition contract.</summary>
+    /// <param name="food">The selected cloud food.</param>
+    /// <param name="serving">The stable request and reviewed serving definition.</param>
+    /// <param name="account">The account that loaded the source.</param>
+    /// <returns>The confirmed write task.</returns>
+    /// <exception cref="DataStoreException">The association or acknowledgement is unavailable.</exception>
+    public async Task CreateServingAsync(FoodDto food, ServingRequest serving, string account)
+    {
+        if (food.CloudId == null || string.IsNullOrEmpty(food.CloudVersion))
+        {
+            throw new DataStoreException("Reload the food before saving this serving.");
+        }
+        var result = await session.CallNutritionAsync<System.Text.Json.Nodes.JsonObject>("mobile_create_serving", new
+        {
+            request_id = serving.Id, source_id = food.CloudId, expected_version = food.CloudVersion,
+            serving_name = serving.Name, grams = serving.Weight
+        }, "saved", CancellationToken.None, account).ConfigureAwait(false);
+        if (result["id"]?.GetValue<long>() is not > 0)
+        {
+            throw new DataStoreException("Serving not confirmed. Retry this save.");
+        }
+    }
+
+    /// <summary>Captures the signed-in identity before loading eligible foods.</summary>
+    /// <param name="token">Cancels an obsolete load.</param>
+    /// <returns>The immutable Supabase user identifier.</returns>
+    public async Task<string> ServingAccountAsync(CancellationToken token)
+    {
+        return (await session.GetImageSessionAsync(token).ConfigureAwait(false)).Account;
     }
 
     public async Task DeleteAsync(FoodDto food) =>

@@ -52,7 +52,8 @@ public class TrainingTests : IsolatedPageTest
         await Expect(Page.Locator("[data-box-id]")).ToHaveCountAsync(0);
         await Expect(Page.Locator("#training-days")).ToContainTextAsync("No programmes yet.");
         await Page.Locator("[data-program=progress]").ClickAsync();
-        await Expect(Page.Locator("#training-progress-category option, #training-progress-topic option")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#training-progress-category option, #training-progress-topic option"))
+            .ToHaveCountAsync(0);
         await Expect(Page.Locator("#training-progress-exercise option")).ToHaveCountAsync(1);
         await ExpectOriginalAsync(Page);
     }
@@ -113,7 +114,8 @@ public class TrainingTests : IsolatedPageTest
         {
             Name = "sample.png",
             MimeType = "image/png",
-            Buffer = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+            Buffer = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
         };
     }
 
@@ -135,7 +137,8 @@ public class TrainingTests : IsolatedPageTest
                 Interlocked.Increment(ref attempts);
             }
         };
-        await Page.RouteAsync("**/api/" + endpoint, route => route.FulfillAsync(new() { Status = 503 }), new() { Times = 1 });
+        await Page.RouteAsync("**/api/" + endpoint, route => route.FulfillAsync(new() { Status = 503 }),
+            new() { Times = 1 });
         var file = dialog.Locator("#training-image-file");
         await file.SetInputFilesAsync(SampleImage());
         await Expect(dialog.Locator("[data-image-status]")).ToContainTextAsync(message);
@@ -148,7 +151,8 @@ public class TrainingTests : IsolatedPageTest
         await SubmitAsync(dialog, dialog.Locator("[data-retry-image]"));
         await Expect(file).ToHaveValueAsync("");
         await Expect(description).ToHaveValueAsync("Keep the knees aligned");
-        await Expect(Page.Locator(".training-exercise-media img")).ToHaveAttributeAsync("src", new Regex("sample[.]png$"));
+        await Expect(Page.Locator(".training-exercise-media img"))
+            .ToHaveAttributeAsync("src", new Regex("sample[.]png$"));
         Assert.That(attempts, Is.EqualTo(uploads));
     }
 
@@ -160,7 +164,8 @@ public class TrainingTests : IsolatedPageTest
         var dialog = await OpenImageEditorAsync();
         var picker = Page.Locator("[data-image-picker]");
         var file = dialog.Locator("#training-image-file");
-        await file.SetInputFilesAsync(new FilePayload { Name = "invalid.png", MimeType = "image/png", Buffer = [1, 2, 3] });
+        await file.SetInputFilesAsync(new FilePayload
+            { Name = "invalid.png", MimeType = "image/png", Buffer = [1, 2, 3] });
         await Expect(dialog.Locator("[data-image-status]")).ToContainTextAsync("Choose a JPG");
         await Expect(file).ToHaveValueAsync(new Regex("invalid[.]png$"));
         await Expect(dialog.Locator("[data-retry-image]")).ToBeHiddenAsync();
@@ -180,7 +185,8 @@ public class TrainingTests : IsolatedPageTest
         await picker.ClickAsync();
         await dialog.Locator("[data-pick-image]").ClickAsync();
         var sample = dialog.Locator("[data-image-gallery] button").Filter(new() { HasText = "sample" });
-        await Page.RouteAsync("**/api/training/programmes", route => route.FulfillAsync(new() { Status = 400 }), new() { Times = 1 });
+        await Page.RouteAsync("**/api/training/programmes", route => route.FulfillAsync(new() { Status = 400 }),
+            new() { Times = 1 });
         await sample.ClickAsync();
         await Expect(dialog.Locator("[data-image-status]")).ToContainTextAsync("Could not save the exercise picture");
         await Expect(dialog).ToBeVisibleAsync();
@@ -244,7 +250,8 @@ public class TrainingTests : IsolatedPageTest
     private async Task CheckProgressAsync(string count)
     {
         await Expect(Page.Locator("[data-done]")).ToBeEnabledAsync();
-        await Expect(Page.Locator("#training-progress-weeks .training-chart-column strong").Last).ToHaveTextAsync(count);
+        await Expect(Page.Locator("#training-progress-weeks .training-chart-column strong").Last)
+            .ToHaveTextAsync(count);
         await Expect(Page.Locator("#training-progress-stats strong")).ToHaveTextAsync(new[] { count, count, count });
         await Page.Locator("[data-program=progress]").ClickAsync();
         await Expect(Page.Locator("#training-progress-category option:checked")).ToHaveTextAsync("Weekly strength");

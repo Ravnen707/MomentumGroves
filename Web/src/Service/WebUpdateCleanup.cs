@@ -8,7 +8,7 @@ internal static class WebUpdateCleanup
     /// <param name="operation">Idempotent operation with its own validation.</param>
     public static void Retry(Action operation)
     {
-        for (var attempt = 0; ; attempt++)
+        for (var attempt = 0;; attempt++)
         {
             try
             {
@@ -16,7 +16,8 @@ internal static class WebUpdateCleanup
                 return;
             }
             catch (Exception error) when (attempt < 5 && error.HResult is
-                unchecked((int)0x80070005) or unchecked((int)0x80070020) or unchecked((int)0x80070021))
+                                              unchecked((int)0x80070005) or unchecked((int)0x80070020)
+                                              or unchecked((int)0x80070021))
             {
                 Thread.Sleep(100 << attempt);
             }
@@ -32,7 +33,9 @@ internal static class WebUpdateCleanup
         var directories = new HashSet<string> { Path.Combine(workspace, "candidate") };
         foreach (var path in staged.Keys)
         {
-            for (var parent = Path.GetDirectoryName(path); parent != workspace && parent != null; parent = Path.GetDirectoryName(parent))
+            for (var parent = Path.GetDirectoryName(path);
+                 parent != workspace && parent != null;
+                 parent = Path.GetDirectoryName(parent))
             {
                 directories.Add(parent);
             }
@@ -107,6 +110,7 @@ internal static class WebUpdateCleanup
         {
             throw new InvalidDataException();
         }
+
         RemoveVerifiedTree(root, files, children, Path.Combine(root, WebDistribution.Inventory));
     }
 
@@ -115,7 +119,8 @@ internal static class WebUpdateCleanup
     /// <param name="files">Individual files matched against their digests.</param>
     /// <param name="children">Validated descendants.</param>
     /// <param name="inventory">Optional inventory required to resume recovery cleanup.</param>
-    private static void RemoveVerifiedTree(string root, IEnumerable<string> files, IEnumerable<string> children, string? inventory = null)
+    private static void RemoveVerifiedTree(string root, IEnumerable<string> files, IEnumerable<string> children,
+        string? inventory = null)
     {
         foreach (var file in files.Where(file => file != inventory))
         {

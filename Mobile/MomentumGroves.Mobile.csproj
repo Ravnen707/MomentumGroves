@@ -16,13 +16,35 @@
     </PropertyGroup>
     <ItemGroup>
         <AndroidAsset Include="Distribution\Public.txt" LogicalName="distribution.txt" />
+        <AndroidJavaSource Remove="Platforms\Android\LabelReader.java" />
+        <AndroidJavaSource Include="Platforms\Android\LabelReader.java" Bind="false" />
+        <ProguardConfiguration Include="Platforms\Android\label-reader.pro" />
         <Compile Remove="tests\**" />
         <ProjectReference Include="..\MomentumGroves.Infrastructure\MomentumGroves.Infrastructure.csproj" />
         <ProjectReference Include="..\MomentumGroves.Core\MomentumGroves.Core.csproj" />
     </ItemGroup>
+    <!-- Only Debug replaces the production updater. All other configurations retain enforcement. -->
+    <Choose>
+        <When Condition="'$(Configuration)' == 'Debug'">
+            <ItemGroup>
+                <Compile Remove="App.ProductionUpdates.cs;Views/UpdatesPage.cs;src/ViewModels/UpdateViewModel.cs" />
+                <Compile Remove="src/Service/GitHubUpdateSource.cs;src/Service/UpdateService.cs;Platforms/Android/UpdateInstaller.cs" />
+            </ItemGroup>
+        </When>
+        <Otherwise>
+            <ItemGroup>
+                <Compile Remove="App.DevelopmentUpdates.cs;Views/DevelopmentUpdatesPage.cs" />
+            </ItemGroup>
+        </Otherwise>
+    </Choose>
     <ItemGroup>
         <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
+        <!-- Align KTX with the resolved AndroidX libraries. Activity.Ktx also aligns SavedState and Lifecycle Runtime/ViewModel. -->
+        <PackageReference Include="Xamarin.AndroidX.Activity.Ktx" Version="1.13.0.1" />
+        <PackageReference Include="Xamarin.AndroidX.Collection.Ktx" Version="1.6.0.1" />
+        <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx" Version="2.11.0.1" />
         <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.4.0" />
+        <PackageReference Include="Xamarin.Google.MLKit.TextRecognition" Version="116.0.1.8" />
         <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\Images\momentum_groves_logo.png" ForegroundScale="0.72" />
         <MauiImage Include="Resources\Images\momentum_groves_logo.png" />
         <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#286E58" BaseSize="128,128" />
