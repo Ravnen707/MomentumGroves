@@ -2,7 +2,16 @@
 
 ## Release overview
 
-Web 1.5 makes consecutive Windows updates more reliable and helps you recover from an interrupted installation without losing recovery files.
+Web 1.5 improves recovery between Windows updates and lets you import servings with foods from Mobile 2.0.
+
+## Mobile 2.0 integration
+
+- Standalone sync now accepts servings alongside their gram-based foods. Web validates each serving and checks its food association on retries to prevent duplicate imports.
+- Web and Mobile now use the same code to calculate recipe totals and validate and scale servings. Fibre stays unknown when no ingredient supplies a value.
+
+## Supabase setup
+
+For Mobile serving creation, database administrators must reapply the [Mobile nutrition migration](docs/sql/momentum-groves-mobile-nutrition.sql) following the [integration instructions](docs/mobile-nutrition-integration.md). It adds the account-checked serving creation function without changing existing records. Installing the Windows update does not apply the migration.
 
 ## Windows updates
 

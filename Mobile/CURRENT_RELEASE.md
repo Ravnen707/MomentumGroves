@@ -2,20 +2,36 @@
 
 ## Release overview
 
-Mobile now opens on Nutrition. A bottom navigation bar connects Nutrition, Foods, Training and More. The main sections use a shared light or dark palette with a green highlight for the selected tab.
+Mobile opens on Nutrition. Switch between Nutrition, Foods, Training and More from any ordinary page, then return to the same screen with your scroll position, selections and unfinished forms intact. Back takes you up one level within the current section.
 
-## Nutrition
+## Navigation and appearance
 
-- In Supabase mode, select a date to see calorie progress and four nutrient rows for protein, carbohydrates, fat and fibre. Expand Nutritional details for ranges and assessments or Goals for the targets in effect on that date.
-- Toggle Sick day and Cheat day directly below the date. Blue highlights identify sick days and gold highlights identify cheat days in the overview and diary. If both flags are set, both buttons remain highlighted and the day uses blue.
-- Refresh the day or review pending changes from the overview or diary.
+- Charcoal and green is the default theme. Mobile remembers your choice of light or dark mode.
+- Sick days use blue and Cheat days use gold across cards, buttons, navigation and progress tracks, even before you log anything. If both flags are set, both buttons stay highlighted and blue takes precedence.
+- Find Settings, PC Settings and Application Updates under More.
 
-## Foods
+## Daily nutrition and diary
 
-- Use Register Intake in Supabase mode to log food and drinks, browse foods, servings and recipes, or edit, move and delete diary entries. Nutrition and the diary share the selected date.
-- Use Add Food to create a reusable food by barcode or manual entry. My Foods opens the saved list. Devices without a camera can use manual entry.
+- In Supabase mode, select a date to see a larger calorie ring with your percentage and consumed and target calories. Four compact cards show protein, carbohydrates, fat and fibre against the targets in effect that day.
+- Nutrient colours follow Web assessments. Fibre uses a minimum target and stays unknown when unavailable. The overview flags incomplete fibre data and pauses assessment on Sick days.
+- Change day flags below the date, refresh the overview or review pending changes in Nutrition. **Foods → Log** shares the selected date and lets you refresh, edit, move or delete entries.
 
-## Training and More
+## Logging food and drinks
 
-- Open My programmes for exercise details, images, weight entry and available weekly completion tracking. In Supabase mode, Calculator now opens from Training using the selected nutrition date.
-- Find Settings, PC Settings and Application Updates under More. Standalone users can still manage foods, use downloaded programmes and sync with a paired PC.
+- In Supabase mode, **Foods → Log food or drink** searches only your saved foods and drinks, servings and recipes. One search covers all three libraries, even when your PC is off.
+- Choose **Manual food** or **Manual drink** to log an item without adding it to your library.
+- Adjust the quantity and review nutrition before saving. Use measured amounts, pieces, whole servings or recipe portions as applicable. Saved entries retain their nutritional values when the source changes.
+- Mobile checks for changed or deleted selections before saving, identifies cached results and distinguishes pending changes from confirmed saves.
+
+## Adding foods and servings
+
+- Under **Add Food**, choose **Scan barcode**, **Scan Nutrition Field** or **Manual entry**. Use **Food Database** to search and manage saved foods.
+- Scan Danish or English nutrition labels on the device. Review values per 100 g, per 100 ml or per serving. When both columns are available, choose either or **Both**. Mobile uses the printed standard values when you choose both.
+- Create a serving from an existing gram-based food or continue to serving creation after saving a scanned food. Review and save the serving separately. Cancelling leaves the food intact. Mobile never converts millilitres to grams automatically.
+- Standalone users can sync pending foods and their servings with an updated PC. Supabase serving creation requires the updated Mobile nutrition migration.
+
+## Training
+
+- **My programmes** remembers your selection and refreshes when you open the page or programme list. If the refresh fails, the previous list remains available.
+- View the selected programme’s description, exercise count, images and weight controls. In Supabase mode, use **Completed this week** for eligible programmes. Checkmarks show confirmed completions without changing them when you switch programmes.
+- Open **Calculator** from Training in Supabase mode to work with the selected nutrition date.
