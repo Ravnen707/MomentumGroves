@@ -9,6 +9,19 @@
     <Style TargetType="Label">
       <Setter Property="TextColor" Value="{DynamicResource InkColor}" />
     </Style>
+    <Style x:Key="DailyNutrientValue" TargetType="Label">
+      <Setter Property="FontAutoScalingEnabled" Value="True" />
+    </Style>
+    <Style x:Key="DailyNutrientName" TargetType="Label" BasedOn="{StaticResource DailyNutrientValue}">
+      <Setter Property="FontAttributes" Value="Bold" />
+      <Setter Property="FontSize" Value="15" />
+    </Style>
+    <Style x:Key="DailyCaloriePercentage" TargetType="Label" BasedOn="{StaticResource DailyNutrientName}">
+      <Setter Property="FontSize" Value="22" />
+    </Style>
+    <Style x:Key="DailyCalorieAmount" TargetType="Label" BasedOn="{StaticResource DailyNutrientValue}">
+      <Setter Property="FontSize" Value="12" />
+    </Style>
     <Style TargetType="Entry">
       <Setter Property="TextColor" Value="{DynamicResource InkColor}" />
       <Setter Property="PlaceholderColor" Value="{DynamicResource MutedColor}" />

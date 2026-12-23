@@ -349,7 +349,7 @@ internal sealed class NutritionView : ContentView
         _overview.Children.Add(Text(effective, true));
         if (bands.Count == 5)
         {
-            _overview.Children.Add(NutritionLayout.DailySummary(bands, day.SickDay, day.FiberActive && completeFiber));
+            _overview.Children.Add(NutritionLayout.DailySummary(bands, day.FiberActive && completeFiber));
         }
         if (!day.FiberActive || day.Entries.Count > 0 && !completeFiber)
         {

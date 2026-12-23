@@ -2,6 +2,9 @@
 
 internal sealed class NutritionProgress : GraphicsView
 {
+    private const float RingRadius = .43f;
+    private const float RingStroke = .091f;
+    public const double InnerDiameterRatio = 2 * RingRadius - RingStroke;
     private static readonly BindableProperty ForegroundProperty = BindableProperty.Create("Foreground", typeof(Color), typeof(NutritionProgress));
     private static readonly BindableProperty TrackColorProperty = BindableProperty.Create("TrackColor", typeof(Color), typeof(NutritionProgress));
 
@@ -10,20 +13,24 @@ internal sealed class NutritionProgress : GraphicsView
     /// </summary>
     /// <param name="fraction">The consumed fraction. Only the drawn fill is capped at one.</param>
     /// <param name="circular">Whether to draw a circular track.</param>
-    public NutritionProgress(double fraction, bool circular = false)
+    /// <param name="foreground">The dynamic assessment colour used by the associated value.</param>
+    public NutritionProgress(double fraction, string foreground, bool circular = false)
     {
         PropertyChanged += (_, args) =>
         {
             if ((args.PropertyName == ForegroundProperty.PropertyName || args.PropertyName == TrackColorProperty.PropertyName)
-                && GetValue(ForegroundProperty) is Color foreground && GetValue(TrackColorProperty) is Color line)
+                && GetValue(ForegroundProperty) is Color fill && GetValue(TrackColorProperty) is Color line)
             {
-                Drawable = new Track(fraction, foreground, circular, line);
+                Drawable = new Track(fraction, fill, circular, line);
                 Invalidate();
             }
         };
         SetDynamicResource(TrackColorProperty, circular ? "RingTrack" : "ProgressTrack");
-        SetDynamicResource(ForegroundProperty, NutritionLayout.Accent);
-        HeightRequest = circular ? 96 : 6;
+        SetDynamicResource(ForegroundProperty, foreground);
+        if (!circular)
+        {
+            HeightRequest = 6;
+        }
         InputTransparent = true;
         AutomationProperties.SetExcludedWithChildren(this, true);
     }
@@ -71,9 +78,9 @@ internal sealed class NutritionProgress : GraphicsView
             }
 
             var size = Math.Min(dirtyRect.Width, dirtyRect.Height);
-            var radiusRing = size * .43f;
+            var radiusRing = size * RingRadius;
             var center = new PointF(dirtyRect.Center.X, dirtyRect.Center.Y);
-            canvas.StrokeSize = size * .091f;
+            canvas.StrokeSize = size * RingStroke;
             canvas.StrokeLineCap = LineCap.Round;
             canvas.StrokeColor = _line;
             canvas.DrawCircle(center.X, center.Y, radiusRing);
