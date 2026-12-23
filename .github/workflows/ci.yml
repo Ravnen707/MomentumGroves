@@ -172,9 +172,9 @@ jobs:
 
   required:
     # A skipped job must never reuse the required check context for metadata edits.
-    name: CI / ${{ (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared') && 'Required' || 'Metadata edit' }}
+    name: CI / ${{ (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared' || github.event.label.name == 'version:mobile-major' || github.event.label.name == 'version:web-major') && 'Required' || 'Metadata edit' }}
     needs: [web, android]
-    if: ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared') }}
+    if: ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared' || github.event.label.name == 'version:mobile-major' || github.event.label.name == 'version:web-major') }}
     permissions:
       actions: read
       contents: read
@@ -240,8 +240,8 @@ jobs:
           jq -e --arg sha "$HEAD_SHA" --arg base "$GITHUB_BASE_REF" '.head.sha == $sha and .base.ref == $base' <<< "$metadata" >/dev/null
           required=$(jq -r '
             .labels[].name | ascii_downcase |
-            if . == "release:web" then "Web"
-            elif . == "release:mobile" then "Mobile"
+            if . == "release:web" or . == "version:web-major" then "Web"
+            elif . == "release:mobile" or . == "version:mobile-major" then "Mobile"
             elif . == "release:shared" then "Web", "Mobile"
             else empty end | . + "/CURRENT_RELEASE.md"
           ' <<< "$metadata" | sort -u)

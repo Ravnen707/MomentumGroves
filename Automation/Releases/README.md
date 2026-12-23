@@ -5,13 +5,18 @@ Squash feature PRs into `dev-master` for integration. Promote the repository's o
 | Production PR labels | Request |
 | --- | --- |
 | No target | Skip publication |
-| `release:mobile` | Mobile |
-| `release:web` | Web |
-| `release:shared` or both individual targets | Mobile and Web once each |
-| `version:mobile-major` | Major increment for a selected Mobile target |
-| `version:web-major` | Major increment for a selected Web target |
+| `release:mobile` | Mobile minor |
+| `release:web` | Web minor |
+| `release:shared` or both normal labels | Mobile minor and Web minor |
+| `version:mobile-major` | Mobile major |
+| `version:web-major` | Web major |
+| `version:mobile-major` and `release:web` | Mobile major and Web minor |
+| `release:mobile` and `version:web-major` | Mobile minor and Web major |
+| Both major labels | Mobile major and Web major |
 
-Overlapping targets count once. A major label without its target fails validation for the entire request before any reservation. The workflow holds the existing `mobile-production` concurrency group through both jobs. Shared requests finish Mobile first and require that exact release ID for Web. No Mobile latest means Web stops before reservation. Bootstrap Mobile first or request both.
+Each major label selects its application on its own and overrides the normal or shared increment for that application only. Overlapping targets count once. CI requires a changed `CURRENT_RELEASE.md` for each selected application.
+
+The workflow holds the existing `mobile-production` concurrency group through both jobs. Shared requests finish Mobile first and require that exact release ID for Web. No Mobile latest means Web stops before reservation. Bootstrap Mobile first or request both.
 
 On the first promotion that introduces the merge trigger, confirm that **Production release** ran for the resulting merge SHA. Keep main at that SHA until reconciled. If no run started, confirm the updated workflow is available on main and check reservations, drafts and published releases before dispatching missing targets individually, Mobile first.
 
