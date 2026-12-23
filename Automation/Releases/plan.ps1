@@ -69,10 +69,11 @@ if ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch') {
 
 $increments = @{}
 foreach ($app in 'mobile','web') {
-    $selected = $labels -ccontains 'release:shared' -or $labels -ccontains "release:$app"
-    $major = $labels -ccontains "version:$app-major"
-    if ($major -and !$selected) { throw "Major increment requires a $app release target." }
-    if ($selected) { $increments[$app] = if ($major) { 'major' } else { 'minor' } }
+    if ($labels -ccontains "version:${app}-major") {
+        $increments[$app] = 'major'
+    } elseif ($labels -ccontains 'release:shared' -or $labels -ccontains "release:$app") {
+        $increments[$app] = 'minor'
+    }
 }
 foreach ($app in $increments.Keys) {
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "$app=$($increments[$app])"
