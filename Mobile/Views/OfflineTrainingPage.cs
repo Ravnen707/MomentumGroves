@@ -95,7 +95,7 @@ public sealed class OfflineTrainingPage : ContentPage
         {
             if (_sync.IsConfigured)
             {
-                await Navigation.PushAsync(new TrainingPage(_sync.EditorAddress));
+                await HomePage.PushSectionAsync(this, new TrainingPage(_sync.EditorAddress));
             }
         };
 
@@ -603,41 +603,60 @@ public sealed class OfflineTrainingPage : ContentPage
         if (previousSelection != _displayedId || rows.Count != _rows.Count ||
             !rows.Select(row => row.Exercise?.Id).SequenceEqual(_rows.Select(row => row.Exercise?.Id)))
         {
-            _images?.Cancel();
-            _imageRange = (-1, -1);
-            _programmes.ItemsSource = null;
-            _rows.Clear();
-            foreach (var row in rows)
-            {
-                _rows.Add(row.Exercise is { } exercise ? CreateRow(exercise) : new(row.Title, row.Subtitle));
-            }
-            _programmes.ItemsSource = _rows;
-            LoadVisibleImages(0, 5);
+            ReplaceProgrammeRows(rows);
             return;
         }
 
         var changedIds = changed?.ToHashSet() ?? [];
         for (var index = 0; index < rows.Count; index++)
         {
-            var row = rows[index];
-            if (row.Exercise is { } exercise)
-            {
-                if (exercise != _rows[index].Exercise || changedIds.Contains(exercise.Id))
-                {
-                    _rows[index] = CreateRow(exercise);
-                }
-            }
-            else if (row.Title != _rows[index].Title || row.Subtitle != _rows[index].Subtitle)
-            {
-                _rows[index] = new(row.Title, row.Subtitle);
-            }
+            RefreshProgrammeRow(index, rows[index], changedIds);
         }
     }
 
-    private TrainingRow CreateRow(Exercise exercise) => new(exercise.Name, null, exercise)
+    /// <summary>Rebinds the full list when the programme or exercise order changes.</summary>
+    /// <param name="rows">The selected programme's heading and exercises.</param>
+    private void ReplaceProgrammeRows(IEnumerable<(string Title, string? Subtitle, Exercise? Exercise)> rows)
     {
-        Picture = exercise.Image is { } reference ? _imageSources.GetValueOrDefault(reference) : null
-    };
+        _images?.Cancel();
+        _imageRange = (-1, -1);
+        _programmes.ItemsSource = null;
+        _rows.Clear();
+        foreach (var row in rows)
+        {
+            _rows.Add(row.Exercise is { } exercise ? CreateRow(exercise) : new(row.Title, row.Subtitle));
+        }
+        _programmes.ItemsSource = _rows;
+        LoadVisibleImages(0, 5);
+    }
+
+    /// <summary>Replaces only a changed exercise or heading in the current programme.</summary>
+    /// <param name="index">The existing row position.</param>
+    /// <param name="row">The latest programme data.</param>
+    /// <param name="changedIds">Exercises with a changed pending status.</param>
+    private void RefreshProgrammeRow(int index, (string Title, string? Subtitle, Exercise? Exercise) row, HashSet<string> changedIds)
+    {
+        var current = _rows[index];
+        if (row.Exercise is { } exercise && (exercise != current.Exercise || changedIds.Contains(exercise.Id)))
+        {
+            _rows[index] = CreateRow(exercise);
+        }
+        else if (row.Exercise == null && (row.Title != current.Title || row.Subtitle != current.Subtitle))
+        {
+            _rows[index] = new(row.Title, row.Subtitle);
+        }
+    }
+
+    /// <summary>Builds an exercise row using the cached picture when available.</summary>
+    /// <param name="exercise">The exercise to display.</param>
+    /// <returns>The bound exercise row.</returns>
+    private TrainingRow CreateRow(Exercise exercise)
+    {
+        return new TrainingRow(exercise.Name, null, exercise)
+        {
+            Picture = exercise.Image is { } reference ? _imageSources.GetValueOrDefault(reference) : null
+        };
+    }
 
     private void UpdateRows(IEnumerable<string> changed, Exercise? updated = null)
     {

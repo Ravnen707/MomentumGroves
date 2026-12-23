@@ -119,7 +119,7 @@ internal sealed class PendingNutritionPage : ContentPage
         try
         {
             var details = new PendingNutritionDetailPage(_store, change);
-            await Navigation.PushAsync(details);
+            await HomePage.PushSectionAsync(this, details);
         }
         finally
         {

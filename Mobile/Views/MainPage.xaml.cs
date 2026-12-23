@@ -2,6 +2,7 @@ using System.Globalization;
 using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
+using MomentumGroves.Mobile.Data.Local;
 using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.DTO;
 
@@ -19,6 +20,7 @@ public partial class MainPage : ContentPage
     private bool _visible, _openingScanner;
     private int _accountRevision;
     private FoodDto? _editing;
+    private int _editRevision;
     private Guid _requestId = Guid.NewGuid();
     private bool _saving;
 
@@ -243,7 +245,7 @@ public partial class MainPage : ContentPage
     }
 
     /// <summary>
-    /// Saves the validated food and clears only the initiating account’s form.
+    /// Saves the validated food unless PC sync already acknowledged a retained local edit.
     /// </summary>
     /// <param name="food">The validated food with its original request identity.</param>
     /// <returns>The guarded save task.</returns>
@@ -256,19 +258,11 @@ public partial class MainPage : ContentPage
         NavigationPage.SetHasBackButton(this, false);
         try
         {
+            await EnsureEditPendingAsync(food);
             await Task.Run(() => _storage.SaveAsync(food), CancellationToken.None);
             if (account == _provider.AccountRevision)
             {
-                if (_editing != null && _visible)
-                {
-                    await Navigation.PopAsync();
-                }
-                else
-                {
-                    ClearForm();
-                    FormStatus.Text = "Saved to Food Database.";
-                    FormStatus.IsVisible = true;
-                }
+                await FinishFoodSaveAsync();
             }
         }
         catch (Exception exception)
@@ -284,6 +278,36 @@ public partial class MainPage : ContentPage
             CreatePanel.IsEnabled = true;
             NavigationPage.SetHasBackButton(this, true);
         }
+    }
+
+    /// <summary>Checks a retained local edit after PC sync advances.</summary>
+    /// <param name="food">The food being saved.</param>
+    /// <returns>The pending food lookup when a recheck is needed.</returns>
+    /// <exception cref="DataStoreException">The PC already acknowledged the food.</exception>
+    private async Task EnsureEditPendingAsync(FoodDto food)
+    {
+        if (_editing == null || _storage is not LocalFoodStore local || local.SyncRevision == _editRevision)
+        {
+            return;
+        }
+        if (!(await local.GetFoodsAsync()).Any(item => item.Id == food.Id))
+        {
+            throw new DataStoreException("This food has already synced to the PC. Your changes are still in this form.");
+        }
+    }
+
+    /// <summary>Closes a visible editor or clears the form after saving.</summary>
+    /// <returns>The navigation or form reset task.</returns>
+    private async Task FinishFoodSaveAsync()
+    {
+        if (_editing != null && _visible)
+        {
+            await Navigation.PopAsync();
+            return;
+        }
+        ClearForm();
+        FormStatus.Text = "Saved to Food Database.";
+        FormStatus.IsVisible = true;
     }
 
     /// <summary>
@@ -335,7 +359,7 @@ public partial class MainPage : ContentPage
     }
 
     /// <summary>
-    /// Populates the form for editing.
+    /// Populates the form and keeps the original PC sync revision when resetting a retained edit.
     /// </summary>
     /// <param name="food">The authorized row with its original concurrency version.</param>
     public void EditFood(FoodDto food)
@@ -343,6 +367,10 @@ public partial class MainPage : ContentPage
         Title = "Edit food";
         ResetButton.Text = "Reset changes";
         _lookup?.Cancel();
+        if (_editing == null && _storage is LocalFoodStore local)
+        {
+            _editRevision = local.SyncRevision;
+        }
         _editing = food;
         NameInput.Text = food.Name;
         UnitInput.SelectedIndex = food.Unit == "ml" ? 1 : 0;

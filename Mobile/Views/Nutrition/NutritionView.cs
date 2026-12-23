@@ -121,6 +121,7 @@ internal sealed class NutritionView : ContentView
         {
             return;
         }
+        var dateChanged = _date.Date != Date.ToDateTime(TimeOnly.MinValue);
         _date.Date = Date.ToDateTime(TimeOnly.MinValue);
         _visible = true;
         _store.QueueChanged += OnQueueChanged;
@@ -131,7 +132,7 @@ internal sealed class NutritionView : ContentView
         }
         var returning = _returningFromChild;
         _returningFromChild = false;
-        if (!returning || _model.Day?.Date != CalendarDate.ToKey(Date) || _observedSyncRevision != _store.SyncRevision)
+        if (!returning || dateChanged || _model.Day?.Date != CalendarDate.ToKey(Date) || _observedSyncRevision != _store.SyncRevision)
         {
             await LoadAsync();
         }
@@ -480,7 +481,7 @@ internal sealed class NutritionView : ContentView
         _returningFromChild = true;
         try
         {
-            await _host.Navigation.PushAsync(create());
+            await HomePage.PushSectionAsync(_host, create());
         }
         catch (Exception exception)
         {
@@ -566,14 +567,7 @@ internal sealed class NutritionView : ContentView
             }
             NavigationPage.SetHasBackButton(_host, false);
             await _model.DeleteAsync(date, entry);
-            if (Date != date || _model.Day is not { } day || day.Date != CalendarDate.ToKey(date) || _model.Settings is not { } settings)
-            {
-                return;
-            }
-            _model.Entries.Remove(entry);
-            _model.Apply(day with { Entries = [.. _model.Entries] }, settings);
-            UpdateOverview();
-            SetStatus(_status, "Entry deleted.");
+            ApplyDeletedEntry(date, entry);
         }
         catch (NutritionQueuedException exception)
         {
@@ -596,6 +590,21 @@ internal sealed class NutritionView : ContentView
             SetStatus(_status, _model.Entries.Any(item => item.Entry["id"]?.ToString() == entry.Entry["id"]?.ToString())
                 ? $"{failure} Review the diary before deleting again." : "The entry is absent from the refreshed diary.", NutritionLayout.Warning);
         }
+    }
+
+    /// <summary>Updates the overview only if it still displays the deleted entry's day.</summary>
+    /// <param name="date">The date captured before confirmation.</param>
+    /// <param name="entry">The deleted diary entry.</param>
+    private void ApplyDeletedEntry(DateOnly date, DiaryEntry entry)
+    {
+        if (Date != date || _model.Day is not { } day || day.Date != CalendarDate.ToKey(date) || _model.Settings is not { } settings)
+        {
+            return;
+        }
+        _model.Entries.Remove(entry);
+        _model.Apply(day with { Entries = [.. _model.Entries] }, settings);
+        UpdateOverview();
+        SetStatus(_status, "Entry deleted.");
     }
 
     /// <summary>

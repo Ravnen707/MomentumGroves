@@ -31,6 +31,8 @@ See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects
 
 Momentum Groves Mobile is the Android companion to the Momentum Groves web app. Use it to save foods away from your PC and take your training programmes to the gym. You can read downloaded programmes and change exercise weights while the PC is off. When you’re back at the PC, one tap syncs both sections.
 
+Use the bottom bar to switch sections and return to the page you left, including unsaved input. Back takes you up one level within the section. Close the barcode scanner to return to the form and bottom bar.
+
 | Home screen | What it does |
 | --- | --- |
 | **Training** | View downloaded programmes, exercise details, and cached pictures. Edit weights in kilograms and save them on the phone. |
@@ -163,6 +165,8 @@ Se [monorepoets arkitekturoverblik](../ARCHITECTURE.md) for fælles projekter, g
 ### Overblik
 
 Momentum Groves Mobile er Android-appen til Momentum Groves-webappen. Brug den til at gemme madvarer væk fra din pc og tage dine træningsprogrammer med i træningscenteret. Du kan se downloadede programmer og ændre træningsvægte, mens pc’en er slukket. Når du er tilbage ved pc’en, kan du synkronisere begge områder med ét tryk.
+
+Brug bundmenuen til at skifte sektion og vende tilbage til den side, du forlod, med dine ikke-gemte indtastninger. Tilbage fører dig ét niveau op i sektionen. Luk stregkodescanneren for at vende tilbage til formularen og bundmenuen.
 
 | Startmenu | Funktion |
 | --- | --- |

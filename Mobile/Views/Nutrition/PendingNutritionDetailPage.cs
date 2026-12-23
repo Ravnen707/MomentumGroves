@@ -53,6 +53,7 @@ internal sealed class PendingNutritionDetailPage : ContentPage
             return;
         }
         _busy = true;
+        NavigationPage.SetHasBackButton(this, false);
         try
         {
             var prompt = retry ? "Retry this registration with the original ID?" : "Discard this unsynchronized draft?";
@@ -77,6 +78,7 @@ internal sealed class PendingNutritionDetailPage : ContentPage
         finally
         {
             _busy = false;
+            NavigationPage.SetHasBackButton(this, true);
         }
     }
 }

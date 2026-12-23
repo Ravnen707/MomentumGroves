@@ -58,9 +58,9 @@ public partial class App : Application
     }
 
     /// <summary>Registers nutrition replay independently of the production update lifecycle.</summary>
-    /// <param name="navigation">The application's normal navigation stack.</param>
+    /// <param name="navigation">The shell retaining the application's section stacks.</param>
     /// <returns>The window with launch and foreground synchronization enabled.</returns>
-    private Window CreateSyncWindow(NavigationPage navigation)
+    private Window CreateSyncWindow(HomePage navigation)
     {
         var window = new Window(navigation);
         window.Created += (_, _) => StartNutritionSync();

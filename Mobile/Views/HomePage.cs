@@ -8,13 +8,13 @@ using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
 namespace MomentumGroves.Mobile.Views;
 
-public sealed class HomePage : ContentPage
+public sealed class HomePage : Shell
 {
     private readonly IServiceProvider _services;
     private readonly DataProvider _provider;
-    private readonly Grid _body = new();
-    private readonly Grid _tabs = new() { Padding = new Thickness(4, 6) };
-    private readonly List<View> _sections = [];
+    private readonly TabBar _sections = new();
+    private const int NutritionIndex = 0;
+    private const int MoreIndex = 3;
     private readonly (string Title, NutritionSymbol Symbol)[] _items =
     [
         ("Nutrition", NutritionSymbol.Calories), ("Foods", NutritionSymbol.Food),
@@ -22,9 +22,9 @@ public sealed class HomePage : ContentPage
     ];
     private NutritionView? _nutrition;
     private int _accountRevision;
-    private int _selected;
     private MainPage? _creation;
-    private bool _visible;
+    private OfflineTrainingPage? _trainingPage;
+    private bool _pushing;
     private bool _opening;
 
     /// <summary>Creates persistent section navigation above the Android system controls.</summary>
@@ -35,50 +35,83 @@ public sealed class HomePage : ContentPage
         _services = services;
         _provider = provider;
         Title = "Momentum Groves";
-        NavigationPage.SetHasNavigationBar(this, false);
-        _tabs.SetDynamicResource(BackgroundColorProperty, "PanelColor");
-        var root = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
-        root.Add(_body);
-        root.Add(_tabs, 0, 1);
-        Content = root;
-        BuildSections();
+        FlyoutBehavior = FlyoutBehavior.Disabled;
+        SetTabBarIsVisible(this, false);
+        SetDynamicResource(Shell.BackgroundColorProperty, "PanelColor");
+        SetDynamicResource(Shell.ForegroundColorProperty, NutritionLayout.Ink);
+        SetDynamicResource(Shell.TitleColorProperty, NutritionLayout.Ink);
+        BuildAccountSections();
+        AddSection(MoreIndex, new ContentPage { Content = BuildMore() });
+        Items.Add(_sections);
     }
 
-    /// <summary>Creates account-scoped sections without loading hidden pages.</summary>
-    private void BuildSections()
+    /// <summary>Replaces private section stacks only when the signed-in account changes.</summary>
+    private void BuildAccountSections()
     {
         _accountRevision = _provider.AccountRevision;
         _creation = null;
+        _trainingPage = null;
+        _nutrition?.Deactivate();
         _nutrition = null;
         ((App)Application.Current!).SelectDay(false, false);
-        _body.Children.Clear();
-        _sections.Clear();
+        if (_sections.Items.Count != 0)
+        {
+            for (var index = MoreIndex - 1; index >= 0; index--)
+            {
+                _sections.Items.RemoveAt(index);
+            }
+        }
+        AddSection(NutritionIndex, BuildNutrition());
+        AddSection(1, new ContentPage { Content = BuildFoods() });
+        AddSection(2, new ContentPage { Content = BuildTraining() });
+    }
+
+    /// <summary>Creates one persistent Shell stack with a menu at its root.</summary>
+    /// <param name="index">The section position in the bottom bar.</param>
+    /// <param name="root">The menu that owns the section.</param>
+    private void AddSection(int index, ContentPage root)
+    {
+        var title = _items[index].Title;
+        root.Title = title;
+        SetNavBarIsVisible(root, false);
+        PreparePage(root, index);
+        var content = new ShellContent { Title = title, Content = root };
+        _sections.Items.Insert(index, new Tab { Title = title, Items = { content } });
+    }
+
+    /// <summary>Attaches dated reads to the Nutrition root's visibility.</summary>
+    /// <returns>The account's daily overview or standalone guidance.</returns>
+    private ContentPage BuildNutrition()
+    {
+        var root = new ContentPage();
         if (_provider.IsCloud)
         {
             var store = _services.GetRequiredService<SupabaseNutritionStore>();
-            _nutrition = new NutritionView(store, this, new NutritionDayViewModel(store));
-            _sections.Add(_nutrition);
+            var nutrition = new NutritionView(store, root, new NutritionDayViewModel(store));
+            root.Content = nutrition;
+            root.Appearing += async (_, _) => await nutrition.ActivateAsync();
+            root.Disappearing += (_, _) => nutrition.Deactivate();
+            _nutrition = nutrition;
         }
         else
         {
             var local = Menu("Nutrition", "Daily monitoring", NutritionSymbol.Calories);
             local.Children.Add(NutritionLayout.Section("Standalone mode",
                 Text("You can save foods and sync them with your PC. To use the daily diary, configure Supabase in More → Settings.")));
-            _sections.Add(new ScrollView { Content = local });
+            root.Content = new ScrollView { Content = local };
         }
+        return root;
+    }
 
-        _sections.Add(BuildFoods());
-        _sections.Add(BuildTraining());
+    /// <summary>Creates settings and update destinations for the More stack.</summary>
+    /// <returns>The scrollable management menu.</returns>
+    private View BuildMore()
+    {
         var more = Menu("More", "Momentum Groves", NutritionSymbol.More);
         more.Children.Add(Link("Settings", NutritionSymbol.Settings, _services.GetRequiredService<DataSettingsPage>));
         more.Children.Add(Link("PC Settings", NutritionSymbol.Refresh, _services.GetRequiredService<PcSyncPage>));
         more.Children.Add(Link("Application Updates", NutritionSymbol.Queue, _services.GetRequiredService<UpdatesPage>));
-        _sections.Add(new ScrollView { Content = more });
-        foreach (var section in _sections)
-        {
-            _body.Add(section);
-        }
-        SelectSection(_selected);
+        return new ScrollView { Content = more };
     }
 
     /// <summary>Separates consumption from the reusable food library.</summary>
@@ -134,7 +167,8 @@ public sealed class HomePage : ContentPage
     private View BuildTraining()
     {
         var training = Menu("Training", "Programmes and exercise weights", NutritionSymbol.Training);
-        training.Children.Add(Link("My programmes", NutritionSymbol.Training, _services.GetRequiredService<OfflineTrainingPage>, tile: true));
+        training.Children.Add(Link("My programmes", NutritionSymbol.Training,
+            () => _trainingPage ??= _services.GetRequiredService<OfflineTrainingPage>(), tile: true));
         if (_nutrition != null)
         {
             training.Children.Add(Card("Calculator", NutritionSymbol.Calculator, OpenCalculatorAsync));
@@ -188,7 +222,7 @@ public sealed class HomePage : ContentPage
             food = _creation ??= _services.GetRequiredService<MainPage>();
             return Task.FromResult<Page?>(food);
         });
-        if (scan && food != null && Navigation.NavigationStack.LastOrDefault() == food)
+        if (scan && food != null && CurrentPage == food)
         {
             await food.ScanAsync();
         }
@@ -206,7 +240,8 @@ public sealed class HomePage : ContentPage
     /// <returns>The navigation task.</returns>
     private async Task OpenAsync(Func<Task<Page?>> resolve)
     {
-        if (_opening || !_visible)
+        var source = CurrentPage;
+        if (_opening || source == null || Window?.Page != this)
         {
             return;
         }
@@ -214,9 +249,9 @@ public sealed class HomePage : ContentPage
         try
         {
             var page = await resolve();
-            if (_visible && page != null)
+            if (page != null)
             {
-                await Navigation.PushAsync(page);
+                await PushSectionAsync(source, page);
             }
         }
         catch (Exception exception)
@@ -229,37 +264,108 @@ public sealed class HomePage : ContentPage
         }
     }
 
-    /// <summary>Changes sections while keeping each menu's scroll position.</summary>
-    /// <param name="index">The selected tab index.</param>
-    private void SelectSection(int index)
+    /// <summary>Pushes ordinary destinations onto the initiating section while leaving modal navigation independent.</summary>
+    /// <param name="source">The visible page initiating the push.</param>
+    /// <param name="destination">The new ordinary page.</param>
+    /// <returns>The guarded section push.</returns>
+    public static async Task PushSectionAsync(Page source, Page destination)
     {
-        if (_opening || _nutrition?.Busy == true)
+        if (source.Window?.Page is not HomePage home || home.CurrentPage != source || home._pushing ||
+            source.Navigation.ModalStack.Count != 0 || source.Navigation.NavigationStack.Contains(destination))
         {
             return;
         }
-        _nutrition?.Deactivate();
-        _selected = index;
-        _tabs.Children.Clear();
-        _tabs.ColumnDefinitions.Clear();
+
+        home._pushing = true;
+        try
+        {
+            var index = home._sections.Items.IndexOf(home._sections.CurrentItem);
+            home.PreparePage((ContentPage)destination, index);
+            await source.Navigation.PushAsync(destination);
+        }
+        finally
+        {
+            home._pushing = false;
+        }
+    }
+
+    /// <summary>Gives ordinary pages a shared template and mirrors existing write guards in Shell's toolbar.</summary>
+    /// <param name="page">The root or nested content page.</param>
+    /// <param name="section">The owning section index.</param>
+    private void PreparePage(ContentPage page, int section)
+    {
+        if (page.ControlTemplate != null)
+        {
+            return;
+        }
+        SetTabBarIsVisible(page, false);
+        page.ControlTemplate = new ControlTemplate(() => SectionLayout(section));
+        page.PropertyChanged += UpdateBackButton;
+    }
+
+    /// <summary>Mirrors the page's write guard in the Shell toolbar.</summary>
+    /// <param name="sender">The page reporting a property change.</param>
+    /// <param name="args">The changed property.</param>
+    private static void UpdateBackButton(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == NavigationPage.HasBackButtonProperty.PropertyName && sender is ContentPage page)
+        {
+            var enabled = NavigationPage.GetHasBackButton(page);
+            SetBackButtonBehavior(page, new BackButtonBehavior { IsEnabled = enabled, IsVisible = enabled });
+        }
+    }
+
+    /// <summary>Allocates separate content and navigation rows so the last control remains reachable.</summary>
+    /// <param name="section">The stack owning the displayed page.</param>
+    /// <returns>The page template with the original bottom bar.</returns>
+    private Grid SectionLayout(int section)
+    {
+        var tabs = new Grid { Padding = new Thickness(4, 6) };
+        tabs.SetDynamicResource(VisualElement.BackgroundColorProperty, "PanelColor");
         for (var i = 0; i < _items.Length; i++)
         {
-            _sections[i].IsVisible = i == index;
-            _tabs.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            _tabs.Add(Tab(i), i);
+            tabs.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            tabs.Add(TabButton(i, section), i);
         }
-        if (_visible && _nutrition?.IsVisible == true)
+        var root = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+        root.Add(new ContentPresenter());
+        root.Add(tabs, 0, 1);
+        return root;
+    }
+
+    /// <summary>Changes the active stack without pushing or popping any of its pages.</summary>
+    /// <param name="index">The requested main section.</param>
+    private void SelectSection(int index)
+    {
+        if (_opening || _pushing || _nutrition?.Busy == true || Window?.Page != this || CurrentPage is not { } current ||
+            !NavigationPage.GetHasBackButton(current) || current.Navigation.ModalStack.Count != 0)
         {
-            _ = _nutrition.ActivateAsync();
+            return;
         }
+        if (_accountRevision != _provider.AccountRevision)
+        {
+            BuildAccountSections();
+        }
+        var target = _sections.Items[index];
+        if (_sections.CurrentItem == target)
+        {
+            return;
+        }
+        if (current is ContentPage page)
+        {
+            SectionScroll.Remember(page);
+        }
+        _sections.CurrentItem = target;
     }
 
     /// <summary>Creates a labelled native tab button with a highlighted selected icon.</summary>
     /// <param name="index">The destination index.</param>
+    /// <param name="section">The section owning this bar.</param>
     /// <returns>The tab control.</returns>
-    private View Tab(int index)
+    private View TabButton(int index, int section)
     {
         var (title, symbol) = _items[index];
-        var selected = index == _selected;
+        var selected = index == section;
         var color = selected ? NutritionLayout.Accent : NutritionLayout.Ink;
         var label = Text(title);
         label.FontSize = 12;
@@ -279,12 +385,12 @@ public sealed class HomePage : ContentPage
         };
         if (selected)
         {
-            button.SetDynamicResource(BackgroundColorProperty, "HighlightColor");
+            button.SetDynamicResource(VisualElement.BackgroundColorProperty, "HighlightColor");
         }
         SemanticProperties.SetDescription(button, selected ? $"{title}, selected" : title);
         button.Clicked += (_, _) =>
         {
-            if (index != _selected)
+            if (index != section)
             {
                 SelectSection(index);
             }
@@ -292,42 +398,23 @@ public sealed class HomePage : ContentPage
         return new Grid { Children = { button, face } };
     }
 
-    /// <summary>Replaces old account data before resuming the selected section.</summary>
-    protected override void OnAppearing()
-    {
-        base.OnAppearing();
-        if (_accountRevision != _provider.AccountRevision)
-        {
-            BuildSections();
-        }
-        _visible = true;
-        if (_nutrition?.IsVisible == true)
-        {
-            _ = _nutrition.ActivateAsync();
-        }
-    }
-
-    /// <summary>Stops dated reads and listeners while another page is open.</summary>
-    protected override void OnDisappearing()
-    {
-        _visible = false;
-        _nutrition?.Deactivate();
-        base.OnDisappearing();
-    }
-
-    /// <summary>Returns from secondary sections to Nutrition.</summary>
-    /// <returns>Whether section navigation consumed the back action.</returns>
+    /// <summary>Lets Shell handle nested and modal back actions before returning a secondary root to Nutrition.</summary>
+    /// <returns>Whether the current navigation hierarchy handled Back.</returns>
     protected override bool OnBackButtonPressed()
     {
-        if (_opening || _nutrition?.Busy == true)
-        {
-            return true;
-        }
-        if (_selected == 0)
+        if (Navigation.ModalStack.Count > 0)
         {
             return base.OnBackButtonPressed();
         }
-        SelectSection(0);
+        if (_opening || _pushing || _nutrition?.Busy == true || CurrentPage is { } page && !NavigationPage.GetHasBackButton(page))
+        {
+            return true;
+        }
+        if (_sections.CurrentItem.Stack.Count > 1 || _sections.CurrentItem == _sections.Items[NutritionIndex])
+        {
+            return base.OnBackButtonPressed();
+        }
+        SelectSection(NutritionIndex);
         return true;
     }
 }

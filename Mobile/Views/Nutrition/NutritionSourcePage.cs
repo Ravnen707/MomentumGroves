@@ -93,7 +93,7 @@ internal sealed class NutritionSourcePage : ContentPage
         _opening = true;
         try
         {
-            await Navigation.PushAsync(_editor(_source));
+            await HomePage.PushSectionAsync(this, _editor(_source));
         }
         catch (Exception exception)
         {

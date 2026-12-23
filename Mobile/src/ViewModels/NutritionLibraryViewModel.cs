@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
+using MomentumGroves.Mobile.Data.Local;
 using MomentumGroves.Mobile.DTO;
 using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Mobile.DTO.Nutrition;
@@ -14,6 +15,8 @@ internal sealed class NutritionLibraryViewModel
     private readonly IFoodStore _foods;
     private readonly DataProvider _provider;
     private readonly int _account;
+    private int _localRevision;
+    public bool LocalFoodsChanged => _foods is LocalFoodStore local && local.SyncRevision != _localRevision;
     public bool CurrentAccount => _account == _provider.AccountRevision;
     public NutritionLibraryKind Kind { get; }
     public string Query { get; private set; } = "";
@@ -136,12 +139,16 @@ internal sealed class NutritionLibraryViewModel
     }
 
     /// <summary>
-    /// Advances the cursor after a confirmed page.
+    /// Advances the cursor and records the standalone sync revision after a confirmed page.
     /// </summary>
     /// <param name="cursor">The next cursor, if any.</param>
     public void Apply(long? cursor)
     {
         NextCursor = cursor;
+        if (_foods is LocalFoodStore local)
+        {
+            _localRevision = local.SyncRevision;
+        }
         Loaded = true;
     }
 

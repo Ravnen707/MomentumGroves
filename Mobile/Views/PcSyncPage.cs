@@ -24,7 +24,7 @@ public sealed class PcSyncPage : ContentPage
 
     private readonly Label _status = Nutrition.NutritionControls.Text("", true);
     private CancellationTokenSource? _activeSync;
-    private int _appearance;
+    private bool _initialized;
     private readonly bool _canSync;
 
     /// <summary>Displays the paired PC connection and available sync actions.</summary>
@@ -67,17 +67,17 @@ public sealed class PcSyncPage : ContentPage
     }
 
     /// <summary>
-    /// Loads the current PC settings unless a previous transfer is still finishing.
+    /// Loads saved settings once per visit so returning to this stack preserves edited fields.
     /// </summary>
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_activeSync is not null)
+        if (_initialized)
         {
             return;
         }
 
-        var appearance = ++_appearance;
+        _initialized = true;
         _address.Text = _foodSync.Address;
         _fingerprint.Text = _foodSync.CertificateFingerprint;
         _key.Text = "";
@@ -90,34 +90,23 @@ public sealed class PcSyncPage : ContentPage
         _key.IsEnabled = _sync.IsEnabled = false;
         try
         {
-            var secret = await _foodSync.GetSecretAsync();
-            if (appearance == _appearance)
-            {
-                _key.Text = secret;
-            }
+            _key.Text = await _foodSync.GetSecretAsync();
         }
         catch (Exception)
         {
-            if (appearance == _appearance)
-            {
-                _status.Text = "Couldn't read the saved sync key. Enter it again.";
-            }
+            _status.Text = "Couldn't read the saved sync key. Enter it again.";
         }
         finally
         {
-            if (appearance == _appearance)
-            {
-                _key.IsEnabled = _sync.IsEnabled = true;
-            }
+            _key.IsEnabled = _sync.IsEnabled = true;
         }
     }
 
     /// <summary>
-    /// Stops new transfers and invalidates outstanding settings reads when this page leaves the screen.
+    /// Cancels an active transfer when the page leaves the screen.
     /// </summary>
     protected override void OnDisappearing()
     {
-        _appearance++;
         _activeSync?.Cancel();
         base.OnDisappearing();
     }
@@ -173,20 +162,8 @@ public sealed class PcSyncPage : ContentPage
 
             token.ThrowIfCancellationRequested();
             var results = await Task.WhenAll(
-                SyncSectionAsync("Food", token, async () =>
-                {
-                    var result = await _foodSync.TransferAsync(token);
-                    return result.sent == 0
-                        ? "There were no pending foods."
-                        : $"Added {result.imported}. Already on PC: {result.skipped}.";
-                }),
-                SyncSectionAsync("Training", token, async () =>
-                {
-                    var conflicts = await _trainingSync.SyncAsync(token);
-                    return conflicts == 0
-                        ? "Up to date."
-                        : $"Synced. Review {conflicts} unresolved weights in Training.";
-                }));
+                SyncSectionAsync("Food", token, () => TransferFoodsAsync(token)),
+                SyncSectionAsync("Training", token, () => SyncTrainingAsync(token)));
             _status.Text = string.Join(Environment.NewLine, results);
         }
         catch (OperationCanceledException error)
@@ -204,6 +181,24 @@ public sealed class PcSyncPage : ContentPage
             _address.IsEnabled = _key.IsEnabled = _fingerprint.IsEnabled = _sync.IsEnabled = true;
             _activeSync = null;
         }
+    }
+
+    /// <summary>Transfers pending foods and reports the PC acknowledgement.</summary>
+    /// <param name="token">The active sync cancellation token.</param>
+    /// <returns>The food transfer summary.</returns>
+    private async Task<string> TransferFoodsAsync(CancellationToken token)
+    {
+        var result = await _foodSync.TransferAsync(token);
+        return result.sent == 0 ? "There were no pending foods." : $"Added {result.imported}. Already on PC: {result.skipped}.";
+    }
+
+    /// <summary>Synchronizes training and reports unresolved weight conflicts.</summary>
+    /// <param name="token">The active sync cancellation token.</param>
+    /// <returns>The training sync summary.</returns>
+    private async Task<string> SyncTrainingAsync(CancellationToken token)
+    {
+        var conflicts = await _trainingSync.SyncAsync(token);
+        return conflicts == 0 ? "Up to date." : $"Synced. Review {conflicts} unresolved weights in Training.";
     }
 
     /// <summary>

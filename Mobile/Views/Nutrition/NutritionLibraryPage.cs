@@ -73,7 +73,7 @@ internal sealed class NutritionLibraryPage : ContentPage
     }
 
     /// <summary>
-    /// Loads the first page when a user opens this library.
+    /// Resumes the current query, reloading if PC sync removed records while the section was inactive.
     /// </summary>
     protected override async void OnAppearing()
     {
@@ -85,7 +85,7 @@ internal sealed class NutritionLibraryPage : ContentPage
             SetStatus(_status, "Reopen the library for the active account.", NutritionLayout.Warning);
             return;
         }
-        if (_reload || _model.Query != (_query.Text?.Trim() ?? ""))
+        if (_reload || _model.LocalFoodsChanged || _model.Query != (_query.Text?.Trim() ?? ""))
         {
             await ReloadAsync();
         }
@@ -201,13 +201,8 @@ internal sealed class NutritionLibraryPage : ContentPage
             }
 
             await Task.Delay(250, request.Token);
-            if (_visible && !request.IsCancellationRequested)
+            if (_visible && !request.IsCancellationRequested && (_query.Text?.Trim() ?? "") != _model.Query)
             {
-                var query = _query.Text?.Trim() ?? "";
-                if (query == _model.Query)
-                {
-                    return;
-                }
                 await ReloadAsync();
             }
         }
@@ -249,27 +244,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         SetStatus(_status, "Loading details…");
         try
         {
-            var source = await _model.ReadDetailAsync(choice, request.Token);
-            if (!_visible || request.IsCancellationRequested || !_model.CurrentAccount)
-            {
-                return;
-            }
-
-            if (source is null)
-            {
-                SetStatus(_status, "This item is no longer available.", NutritionLayout.Warning);
-                return;
-            }
-
-            DescribeMatches();
-            if (_model.Kind == NutritionLibraryKind.Foods)
-            {
-                await ChooseFoodActionAsync(choice, request.Token);
-            }
-            else if (_editor != null)
-            {
-                await Navigation.PushAsync(new NutritionSourcePage(source, _editor));
-            }
+            await ShowDetailAsync(choice, request.Token);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -284,14 +259,50 @@ internal sealed class NutritionLibraryPage : ContentPage
         }
         finally
         {
-            if (_request == request)
-            {
-                _request = null;
-                if (_reload && _visible)
-                {
-                    await ReloadAsync();
-                }
-            }
+            await FinishDetailRequestAsync(request);
+        }
+    }
+
+    /// <summary>Shows food actions or source details while the requesting account is still visible.</summary>
+    /// <param name="choice">The selected library item.</param>
+    /// <param name="token">Cancels the detail lookup when leaving the browser.</param>
+    /// <returns>The detail lookup and navigation task.</returns>
+    private async Task ShowDetailAsync(NutritionChoice choice, CancellationToken token)
+    {
+        var source = await _model.ReadDetailAsync(choice, token);
+        if (!_visible || token.IsCancellationRequested || !_model.CurrentAccount)
+        {
+            return;
+        }
+        if (source is null)
+        {
+            SetStatus(_status, "This item is no longer available.", NutritionLayout.Warning);
+            return;
+        }
+        DescribeMatches();
+        if (_model.Kind == NutritionLibraryKind.Foods)
+        {
+            await ChooseFoodActionAsync(choice, token);
+        }
+        else if (_editor != null)
+        {
+            await HomePage.PushSectionAsync(this, new NutritionSourcePage(source, _editor));
+        }
+    }
+
+    /// <summary>Releases the current request and applies a deferred reload when visible.</summary>
+    /// <param name="request">The completed detail request.</param>
+    /// <returns>The deferred reload task, if needed.</returns>
+    private async Task FinishDetailRequestAsync(CancellationTokenSource request)
+    {
+        if (_request != request)
+        {
+            return;
+        }
+        _request = null;
+        if (_reload && _visible)
+        {
+            await ReloadAsync();
         }
     }
 
@@ -310,7 +321,7 @@ internal sealed class NutritionLibraryPage : ContentPage
         }
         if (action == "Log food or drink" && _editor != null)
         {
-            await Navigation.PushAsync(_editor(choice.Source));
+            await HomePage.PushSectionAsync(this, _editor(choice.Source));
             return;
         }
         if (action is not ("Edit" or "Delete"))
@@ -327,7 +338,7 @@ internal sealed class NutritionLibraryPage : ContentPage
             var form = _foodForm();
             form.EditFood(food);
             _reload = true;
-            await Navigation.PushAsync(form);
+            await HomePage.PushSectionAsync(this, form);
             return;
         }
         if (!await DisplayAlert("Delete food", $"Delete {food.Name}?", "Delete", "Cancel") || token.IsCancellationRequested)

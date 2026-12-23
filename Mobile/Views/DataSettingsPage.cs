@@ -151,8 +151,12 @@ public sealed class DataSettingsPage : ContentPage
         _actions.Children.Add(button);
     }
 
+    /// <summary>Keeps the active account stable until the settings operation has finished.</summary>
+    /// <param name="action">The account or configuration operation.</param>
+    /// <returns>The guarded operation and status update.</returns>
     private async Task RunAsync(Func<Task> action)
     {
+        NavigationPage.SetHasBackButton(this, false);
         _actions.IsEnabled = false;
         try
         {
@@ -169,6 +173,7 @@ public sealed class DataSettingsPage : ContentPage
         finally
         {
             _actions.IsEnabled = true;
+            NavigationPage.SetHasBackButton(this, true);
         }
     }
 
