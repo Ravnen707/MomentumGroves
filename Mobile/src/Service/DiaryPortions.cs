@@ -156,40 +156,8 @@ internal static class DiaryPortions
         return entry;
     }
 
-    /// <summary>Creates a reviewable Web catalogue portion without filling missing values.</summary>
-    /// <param name="date">The selected diary date.</param>
-    /// <param name="name">The product name.</param>
-    /// <param name="source">The provider attribution.</param>
-    /// <param name="drink">Whether the provider reports drink volumes.</param>
-    /// <param name="values">Nutrition per 100 g or 100 ml.</param>
-    /// <returns>The initial registration snapshot.</returns>
-    public static JsonObject CreateCatalogue(DateOnly date, string name, string source, bool drink, Nutrients values)
-    {
-        var entry = Create(date, drink, null);
-        entry["name"] = name;
-        entry["source"] = source;
-        var basis = Encode(values);
-        foreach (var key in NutrientKeys)
-        {
-            entry.Remove(key);
-        }
-        if (drink)
-        {
-            RoundInput(basis);
-            entry["ml"] = 500;
-            entry[GramsKey] = 500;
-            entry[DrinkBasisKey] = basis;
-        }
-        else
-        {
-            AddIngredient(entry, source, "search", 100, "g", values, basis);
-            ValidateTotals(entry);
-        }
-        return entry;
-    }
-
     /// <summary>Matches Web's two-decimal nutrition input formatting before saving a portion.</summary>
-    /// <param name="values">The recipe portion or drink basis shown in Web's fields.</param>
+    /// <param name="values">The recipe portion shown in Web's fields.</param>
     private static void RoundInput(JsonObject values)
     {
         foreach (var key in NutrientKeys)

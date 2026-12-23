@@ -410,14 +410,13 @@ internal sealed class NutritionView : ContentView
 
     /// <summary>Captures the selected date for the lifetime of a searchable registration.</summary>
     /// <param name="library">Creates an account-bound cursor for each source.</param>
-    /// <param name="pc">The authorized PC catalogue connection.</param>
     /// <param name="source">Optional initial selection from a library shortcut.</param>
     /// <returns>The registration page.</returns>
-    public Page CreateRegistration(Func<NutritionLibraryKind, NutritionLibraryViewModel> library, SyncService pc, object? source = null)
+    public Page CreateRegistration(Func<NutritionLibraryKind, NutritionLibraryViewModel> library, object? source = null)
     {
         var date = Date;
         return new DiaryEditorPage(_store, date, DiaryPortions.Create(date, false, source), null,
-            saved => ApplyEntry(date, saved), ApplyDay, library, pc, source);
+            saved => ApplyEntry(date, saved), ApplyDay, library, source);
     }
 
     /// <summary>

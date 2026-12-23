@@ -9,7 +9,7 @@ using FoodSyncDto = MomentumGroves.Models.FoodSyncDto;
 namespace MomentumGroves.Mobile.Service;
 
 /// <summary>Transfers pending foods and removes only desktop-acknowledged local entries.</summary>
-public sealed partial class SyncService
+public sealed class SyncService
 {
     private readonly LocalFoodStore _storage;
     private const string AddressKey = "pc_sync_address";

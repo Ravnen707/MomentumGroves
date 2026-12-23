@@ -147,7 +147,7 @@ public sealed class HomePage : Shell
     /// <returns>The registration navigation task.</returns>
     private Task ChooseConsumptionAsync()
     {
-        return OpenAsync(() => Task.FromResult<Page?>(_nutrition!.CreateRegistration(NewLibrary, _services.GetRequiredService<Service.SyncService>())));
+        return OpenAsync(() => Task.FromResult<Page?>(_nutrition!.CreateRegistration(NewLibrary)));
     }
 
     /// <summary>Gives each browser or intake query an independent provider-scoped cursor.</summary>
@@ -165,7 +165,7 @@ public sealed class HomePage : Shell
     {
         var model = NewLibrary(kind);
         var diary = _nutrition;
-        return new NutritionLibraryPage(model, diary == null ? null : source => diary.CreateRegistration(NewLibrary, _services.GetRequiredService<Service.SyncService>(), source), _services.GetRequiredService<MainPage>);
+        return new NutritionLibraryPage(model, diary == null ? null : source => diary.CreateRegistration(NewLibrary, source), _services.GetRequiredService<MainPage>);
     }
 
     /// <summary>Groups programme access and the dated calculator.</summary>

@@ -11,8 +11,6 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 partial class DiaryEditorPage
 {
     private const string Library = "Search";
-    private const string External = "Frida and Open Food Facts";
-    private readonly CheckBox _external = new();
     private const string ManualFood = "Manual food";
     private const string ManualDrink = "Manual drink";
     private readonly SupabaseNutritionStore _store;
@@ -21,7 +19,6 @@ partial class DiaryEditorPage
     private readonly Action<DiaryDay> _refreshed;
     private readonly Func<NutritionLibraryKind, NutritionLibraryViewModel>? _library;
     private readonly NutritionLibraryViewModel? _account;
-    private readonly SyncService? _pc;
     private readonly VerticalStackLayout _body = new() { Spacing = 6 };
     private readonly ContentView _slot = new();
     private readonly Picker _mode = new() { Title = "Intake source", ItemsSource = new[] { Library, ManualFood, ManualDrink } };
@@ -32,15 +29,13 @@ partial class DiaryEditorPage
     private readonly Dictionary<string, IntakeForm> _manual = [];
     private IntakeForm? _active;
     private IntakeForm? _selected;
-    private IntakeForm? _externalDraft;
     private NutritionLibraryViewModel? _reader;
     private NutritionChoice? _choice;
     private JsonObject? _snapshot;
     private CancellationTokenSource? _request;
     private Window? _window;
     private bool _visible;
-    private string Mode => _mode.SelectedItem is string selected && selected != Library
-        ? selected : _external.IsChecked ? External : Library;
+    private string Mode => _mode.SelectedItem as string ?? Library;
     private bool Current => _account?.CurrentAccount ?? true;
 
     /// <summary>Hosts independent manual drafts and one selected library portion on the existing editor route.</summary>
@@ -51,18 +46,16 @@ partial class DiaryEditorPage
     /// <param name="confirmed">Publishes confirmed changes to the shared diary.</param>
     /// <param name="refreshed">Reconciles a refreshed day.</param>
     /// <param name="library">Creates independent search cursors for new registrations.</param>
-    /// <param name="pc">Optional authenticated catalogue access.</param>
     /// <param name="source">An initial selection from the existing library browser.</param>
     public DiaryEditorPage(SupabaseNutritionStore store, DateOnly date, JsonObject entry, string? version,
         Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed, Func<NutritionLibraryKind, NutritionLibraryViewModel>? library = null,
-        SyncService? pc = null, object? source = null)
+        object? source = null)
     {
         _store = store;
         _date = date;
         _confirmed = confirmed;
         _refreshed = refreshed;
         _library = library;
-        _pc = pc;
         _account = library?.Invoke(NutritionLibraryKind.Foods);
         Title = version == null ? "Register intake" : "Edit entry";
         if (library == null)
@@ -95,13 +88,6 @@ partial class DiaryEditorPage
         _mode.SelectedIndexChanged += (_, _) => SwitchMode();
         _query.MaxLength = 200;
         _query.TextChanged += async (_, _) => await SearchAsync();
-        const string caption = "Search external catalogues";
-        SemanticProperties.SetDescription(_external, caption);
-        _external.CheckedChanged += (_, _) => SwitchMode();
-        _search.Children.Add(new HorizontalStackLayout
-        {
-            Spacing = 6, Children = { _external, Text(caption) }
-        });
         _search.Children.Add(_query);
         _search.Children.Add(_message);
         _search.Children.Add(_matches);
@@ -128,7 +114,7 @@ partial class DiaryEditorPage
         _mode.IsEnabled = _search.IsEnabled = _active?.Locked != true;
     }
 
-    /// <summary>Changes input modes without forwarding a library query to an external catalogue.</summary>
+    /// <summary>Switches between the library and independent manual drafts.</summary>
     private void SwitchMode()
     {
         _request?.Cancel();
@@ -144,16 +130,8 @@ partial class DiaryEditorPage
             ShowForm(form);
             return;
         }
-        ShowForm(Mode == Library ? _selected : _externalDraft);
-        _query.Placeholder = Mode == Library ? "Search foods, drinks, servings and recipes" : $"Search {Mode}";
-        if (string.IsNullOrEmpty(_query.Text))
-        {
-            _ = SearchAsync();
-        }
-        else
-        {
-            _query.Text = "";
-        }
+        ShowForm(_selected);
+        _ = SearchAsync();
     }
 
     /// <summary>Creates a draft retaining the editor's original diary date.</summary>
@@ -237,25 +215,13 @@ partial class DiaryEditorPage
             SetStatus(_message, _active != null ? "Search again to change the selected item." : "Search by name or choose manual entry.");
             return;
         }
-        if (Mode != Library && query.Length is < 2 or > 80)
-        {
-            SetStatus(_message, "Enter 2–80 characters for catalogue search.");
-            return;
-        }
         using var request = new CancellationTokenSource();
         _request = request;
         SetStatus(_message, "Searching…");
         try
         {
             await Task.Delay(300, request.Token);
-            if (Mode == Library)
-            {
-                await SearchLibrariesAsync(query, request.Token);
-            }
-            else
-            {
-                await SearchCatalogueAsync(query, request.Token);
-            }
+            await SearchLibrariesAsync(query, request.Token);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -289,67 +255,6 @@ partial class DiaryEditorPage
         if (_request == request)
         {
             _request = null;
-        }
-    }
-
-    /// <summary>Searches both external providers and retains results if one is unavailable.</summary>
-    /// <param name="query">The trimmed catalogue search.</param>
-    /// <param name="token">Cancels obsolete searches.</param>
-    /// <returns>The catalogue rendering task.</returns>
-    private async Task SearchCatalogueAsync(string query, CancellationToken token)
-    {
-        var warnings = new List<string>();
-        foreach (var drinks in new[] { false, true })
-        {
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                var products = await _pc!.SearchCatalogueAsync(query, drinks, token);
-                if (!Live(token))
-                {
-                    return;
-                }
-                ShowCatalogue(products, drinks);
-            }
-            catch (Exception error) when (!token.IsCancellationRequested)
-            {
-                warnings.Add($"{(drinks ? "Open Food Facts" : "Frida")}: {Error(error)}");
-            }
-        }
-        if (Live(token))
-        {
-            SetStatus(_message, warnings.Count > 0 ? string.Join("\n", warnings) :
-                _matches.Children.Count == 0 ? "No matching items." : "");
-        }
-    }
-
-    /// <summary>Offers labelled catalogue snapshots for explicit review.</summary>
-    /// <param name="products">The matching products.</param>
-    /// <param name="drink">Whether the source provides values per 100 ml.</param>
-    private void ShowCatalogue(IEnumerable<CatalogueProduct> products, bool drink)
-    {
-        var mode = Mode;
-        var query = _query.Text;
-        foreach (var product in products)
-        {
-            var label = $"{(drink ? "Drink" : "Food")} · {product.Name}\n{product.Source} · per 100 {(drink ? "ml" : "g")}";
-            _matches.Children.Add(Action(label, () =>
-            {
-                if (_visible && Current && mode == Mode && query == _query.Text && _active?.Locked != true)
-                {
-                    try
-                    {
-                        var entry = DiaryPortions.CreateCatalogue(_date, product.Name, product.Source, drink,
-                            new(product.Kcal, product.Protein, product.Carbs, product.Fat, product.Fiber));
-                        SelectEntry(entry, null, null);
-                    }
-                    catch (DataStoreException)
-                    {
-                        SetStatus(_message, "Incomplete catalogue nutrition. Use manual entry to supply missing values.", NutritionLayout.Warning);
-                    }
-                }
-                return Task.CompletedTask;
-            }));
         }
     }
 
@@ -555,20 +460,13 @@ partial class DiaryEditorPage
     /// <param name="entry">The source snapshot.</param>
     /// <param name="reader">The library to recheck before saving.</param>
     /// <param name="choice">The selected record's identity.</param>
-    private void SelectEntry(JsonObject entry, NutritionLibraryViewModel? reader, NutritionChoice? choice)
+    private void SelectEntry(JsonObject entry, NutritionLibraryViewModel reader, NutritionChoice choice)
     {
         var form = NewForm(entry);
-        if (Mode == External)
-        {
-            _externalDraft = form;
-        }
-        else
-        {
-            _selected = form;
-            _reader = reader;
-            _choice = choice;
-            _snapshot = entry;
-        }
+        _selected = form;
+        _reader = reader;
+        _choice = choice;
+        _snapshot = entry;
         ShowForm(form);
         _query.Unfocus();
         _query.Text = "";
