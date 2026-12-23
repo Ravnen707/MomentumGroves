@@ -71,7 +71,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<Service.SyncService>();
         builder.Services.AddSingleton<Service.TrainingSyncService>();
         builder.Services.AddSingleton<Service.OpenFoodFactsService>();
-        builder.Services.AddSingleton<MainPage>();
+        builder.Services.AddTransient<MainPage>();
         builder.Services.AddSingleton<OfflineTrainingPage>();
         builder.Services.AddSingleton<PcSyncPage>();
         App.RegisterUpdates(builder.Services);

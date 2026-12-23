@@ -9,6 +9,8 @@ namespace MomentumGroves.Mobile.ViewModels;
 internal sealed class NutritionDayViewModel
 {
     private readonly SupabaseNutritionStore _store;
+    public DateOnly SelectedDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    public System.Collections.ObjectModel.ObservableCollection<DiaryEntry> Entries { get; } = [];
     public DiaryDay? Day { get; private set; }
     public NutritionSettings? Settings { get; private set; }
 

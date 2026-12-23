@@ -1,4 +1,7 @@
 using System.Text.Json;
+using MomentumGroves.Mobile.Configuration;
+using MomentumGroves.Mobile.Data;
+using MomentumGroves.Mobile.DTO;
 using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
@@ -7,7 +10,11 @@ namespace MomentumGroves.Mobile.ViewModels;
 
 internal sealed class NutritionLibraryViewModel
 {
-    private readonly SupabaseNutritionStore _store;
+    private readonly SupabaseNutritionStore? _store;
+    private readonly IFoodStore _foods;
+    private readonly DataProvider _provider;
+    private readonly int _account;
+    public bool CurrentAccount => _account == _provider.AccountRevision;
     public NutritionLibraryKind Kind { get; }
     public string Query { get; private set; } = "";
     public long? NextCursor { get; private set; }
@@ -18,9 +25,14 @@ internal sealed class NutritionLibraryViewModel
     /// </summary>
     /// <param name="store">The nutrition store.</param>
     /// <param name="kind">The library to browse.</param>
-    public NutritionLibraryViewModel(SupabaseNutritionStore store, NutritionLibraryKind kind)
+    /// <param name="foods">The provider's authorized food management store.</param>
+    /// <param name="provider">The active provider and account revision.</param>
+    public NutritionLibraryViewModel(SupabaseNutritionStore? store, NutritionLibraryKind kind, IFoodStore foods, DataProvider provider)
     {
         _store = store;
+        _foods = foods;
+        _provider = provider;
+        _account = provider.AccountRevision;
         Kind = kind;
     }
 
@@ -31,24 +43,96 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>The page rows and next cursor.</returns>
     public async Task<(NutritionChoice[] Items, long? Cursor)> ReadAsync(CancellationToken token)
     {
+        if (!_provider.IsCloud && Kind == NutritionLibraryKind.Foods)
+        {
+            var query = Query;
+            var saved = await _foods.GetFoodsAsync(token).ConfigureAwait(false);
+            return (saved.Where(food => food.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(food => food.Name).Select(LocalChoice).ToArray(), null);
+        }
+
+        var store = _store ?? throw new DataStoreException("This library requires Supabase.");
         if (Query.Length > 0)
         {
-            var results = await _store.SearchAsync(Kind, Query, NextCursor, token).ConfigureAwait(false);
+            var results = await store.SearchAsync(Kind, Query, NextCursor, token).ConfigureAwait(false);
             return (results.Items.Select(SearchChoice).ToArray(), results.NextAfterId);
         }
 
         switch (Kind)
         {
             case NutritionLibraryKind.Recipes:
-                var recipes = await _store.ReadRecipesAsync(null, NextCursor, token).ConfigureAwait(false);
+                var recipes = await store.ReadRecipesAsync(null, NextCursor, token).ConfigureAwait(false);
                 return (recipes.Items.Select(RecipeChoice).ToArray(), recipes.NextAfterId);
             case NutritionLibraryKind.Servings:
-                var servings = await _store.ReadServingsAsync(null, NextCursor, token).ConfigureAwait(false);
+                var servings = await store.ReadServingsAsync(null, NextCursor, token).ConfigureAwait(false);
                 return (servings.Items.Select(ServingChoice).ToArray(), servings.NextAfterId);
             default:
-                var foods = await _store.ReadFoodsAsync(NextCursor, token).ConfigureAwait(false);
+                var foods = await store.ReadFoodsAsync(NextCursor, token).ConfigureAwait(false);
                 return (foods.Select(FoodChoice).ToArray(), foods.Count == 100 ? foods[^1].Id : null);
         }
+    }
+
+    /// <summary>Shows locally pending foods in the same list without inventing a cloud identity.</summary>
+    /// <param name="food">The standalone food with its original device ID.</param>
+    /// <returns>A searchable row retaining the local record for management.</returns>
+    private NutritionChoice LocalChoice(FoodDto food)
+    {
+        var line = NutritionLine(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), $"per 100 {food.Unit}");
+        return new NutritionChoice(0, food.Name + _provider.FoodSuffix, line, food);
+    }
+
+    /// <summary>Requires a matching record from the active provider's management store before editing or deleting.</summary>
+    /// <param name="choice">The selected browser row, which may be cached or lack a version.</param>
+    /// <param name="token">Cancels management when the page or search changes.</param>
+    /// <returns>The authorized food with its original ID and concurrency version.</returns>
+    /// <exception cref="DataStoreException">The record is unavailable or has changed.</exception>
+    public async Task<FoodDto> ResolveFoodAsync(NutritionChoice choice, CancellationToken token)
+    {
+        if (Kind != NutritionLibraryKind.Foods || !CurrentAccount)
+        {
+            throw new DataStoreException("Reopen Food Database for the active account.");
+        }
+
+        var foods = await _foods.GetFoodsAsync(token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var food = choice.Source switch
+        {
+            FoodDto local when !_provider.IsCloud => foods.SingleOrDefault(item => item.Id == local.Id),
+            NutritionFood cloud when _provider.IsCloud => foods.SingleOrDefault(item => item.CloudId == cloud.Id && !string.IsNullOrEmpty(item.CloudVersion)),
+            _ => null
+        };
+        if (food == null || !CurrentAccount)
+        {
+            throw new DataStoreException("This food is unavailable for editing. Refresh Food Database.");
+        }
+        var original = choice.Source is FoodDto saved ? Snapshot(choice.Id, saved) : choice.Source as NutritionFood;
+        if (original != Snapshot(choice.Id, food))
+        {
+            throw new DataStoreException("This food changed. Refresh Food Database before continuing.");
+        }
+        return food;
+    }
+
+    /// <summary>Preserves exact nutrient values when comparing a browser row with its management record.</summary>
+    /// <param name="id">The browser identifier after matching the provider identity.</param>
+    /// <param name="food">The unformatted food record.</param>
+    /// <returns>The fields shared by both provider representations.</returns>
+    private static NutritionFood Snapshot(long id, FoodDto food)
+    {
+        return new NutritionFood(id, food.Name, food.Unit, food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber);
+    }
+
+    /// <summary>Deletes a confirmed provider record using its original version.</summary>
+    /// <param name="food">The authorized record the user confirmed.</param>
+    /// <returns>The provider's delete task.</returns>
+    /// <exception cref="DataStoreException">The active account changed before confirmation.</exception>
+    public Task DeleteAsync(FoodDto food)
+    {
+        if (!CurrentAccount)
+        {
+            throw new DataStoreException("Reopen Food Database for the active account.");
+        }
+        return _foods.DeleteAsync(food);
     }
 
     /// <summary>
@@ -155,12 +239,17 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>The exact recipe, serving or already loaded food.</returns>
     public async Task<object?> ReadDetailAsync(NutritionChoice choice, CancellationToken token)
     {
+        if (Kind == NutritionLibraryKind.Foods)
+        {
+            return choice.Source;
+        }
+        var store = _store ?? throw new DataStoreException("This library requires Supabase.");
         switch (Kind)
         {
             case NutritionLibraryKind.Recipes:
-                return (await _store.ReadRecipesAsync(choice.Id, null, token)).Items.SingleOrDefault();
+                return (await store.ReadRecipesAsync(choice.Id, null, token)).Items.SingleOrDefault();
             case NutritionLibraryKind.Servings:
-                return (await _store.ReadServingsAsync(choice.Id, null, token)).Items.SingleOrDefault();
+                return (await store.ReadServingsAsync(choice.Id, null, token)).Items.SingleOrDefault();
             default:
                 return choice.Source;
         }

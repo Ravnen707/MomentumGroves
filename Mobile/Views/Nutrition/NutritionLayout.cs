@@ -371,11 +371,42 @@ internal static class NutritionLayout
         return Surface(layout, primary);
     }
 
+    /// <summary>Adds only the range and assessment information missing from the intake and target line.</summary>
+    /// <param name="row">The metric's own container.</param>
+    /// <param name="band">The existing calculated band.</param>
+    /// <param name="unit">The metric unit.</param>
+    /// <param name="assessed">Whether a status and remaining intake can be reported.</param>
+    private static void AddAssessment(VerticalStackLayout row, NutrientBand band, string unit, bool assessed)
+    {
+        var parts = new List<string>();
+        if (MetricRange(band, unit) is { } range)
+        {
+            parts.Add($"Range {range}");
+        }
+        if (assessed && MetricStatus(band) is { } status)
+        {
+            parts.Add(status);
+        }
+        if (assessed && Fraction(band) is double fill)
+        {
+            if (unit != "kcal")
+            {
+                parts.Add($"{fill:P0}");
+            }
+            parts.Add($"{Math.Max(0, band.Target!.Value - band.Actual!.Value):0.#} {unit} left");
+        }
+        if (parts.Count > 0)
+        {
+            row.Children.Add(Caption(string.Join(" · ", parts)));
+        }
+    }
+
     /// <summary>Displays the calorie ring beside four non-calorie rows.</summary>
     /// <param name="bands">The five calculated nutrient bands.</param>
+    /// <param name="paused">Whether sick-day assessment is paused.</param>
     /// <param name="fiberKnown">Whether fibre progress is reliable.</param>
     /// <returns>The responsive overview.</returns>
-    public static View DailySummary(IReadOnlyList<NutrientBand> bands, bool fiberKnown)
+    public static View DailySummary(IReadOnlyList<NutrientBand> bands, bool paused, bool fiberKnown)
     {
         var calories = bands[0];
         var fraction = Fraction(calories);
@@ -390,6 +421,8 @@ internal static class NutritionLayout
         amount.HorizontalTextAlignment = TextAlignment.Center;
         amount.FontSize = 12;
         var numbers = new VerticalStackLayout { Spacing = 3, VerticalOptions = LayoutOptions.Center, Children = { percent, amount } };
+        var calorieDetails = new VerticalStackLayout { Spacing = 3 };
+        AddAssessment(calorieDetails, calories, "kcal", !paused);
         ring.Add(track);
         ring.Add(numbers);
         var nutrients = new VerticalStackLayout { Spacing = 7 };
@@ -401,6 +434,7 @@ internal static class NutritionLayout
             row.Children.Add(Caption(MetricAmount(band, "g", false)));
             var fill = band.Name == "Fibre" && !fiberKnown ? null : Fraction(band);
             row.Children.Add(new NutritionProgress(fill ?? 0));
+            AddAssessment(row, band, "g", !paused && (band.Name != "Fibre" || fiberKnown));
             var card = Surface(row, padding: 7);
             nutrients.Children.Add(card);
         }
@@ -410,7 +444,8 @@ internal static class NutritionLayout
             ColumnDefinitions = { new(new GridLength(4, GridUnitType.Star)), new(new GridLength(6, GridUnitType.Star)) },
             RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto) }
         };
-        grid.Add(ring);
+        var calorieColumn = new VerticalStackLayout { Spacing = 3, Children = { ring, calorieDetails } };
+        grid.Add(calorieColumn);
         grid.Add(nutrients, 1);
         grid.SizeChanged += (_, _) =>
         {
@@ -419,7 +454,7 @@ internal static class NutritionLayout
                 return;
             }
             var narrow = grid.Width < 300;
-            Grid.SetColumnSpan(ring, narrow ? 2 : 1);
+            Grid.SetColumnSpan(calorieColumn, narrow ? 2 : 1);
             Grid.SetRow(nutrients, narrow ? 1 : 0);
             Grid.SetColumn(nutrients, narrow ? 0 : 1);
             Grid.SetColumnSpan(nutrients, narrow ? 2 : 1);
@@ -440,77 +475,6 @@ internal static class NutritionLayout
     private static double? Fraction(NutrientBand band)
     {
         return band.Target is > 0 ? band.Actual / band.Target.Value : null;
-    }
-
-    /// <summary>Exposes ranges, remaining intake and assessments on demand.</summary>
-    /// <param name="bands">The calculated nutrient bands.</param>
-    /// <param name="effective">The target history label.</param>
-    /// <param name="paused">Whether assessment is paused.</param>
-    /// <param name="fiberKnown">Whether fibre can be assessed.</param>
-    /// <returns>The expandable details panel.</returns>
-    public static View Details(IReadOnlyList<NutrientBand> bands, string effective, bool paused, bool fiberKnown)
-    {
-        var details = new VerticalStackLayout { Spacing = 8 };
-        var goals = new VerticalStackLayout { Spacing = 8, Children = { NutritionControls.Text(effective, true) } };
-        foreach (var band in bands)
-        {
-            var unit = band.Name == "Calories" ? "kcal" : "g";
-            if (band.Target.HasValue)
-            {
-                goals.Children.Add(NutritionControls.Text($"{band.Name} · {MetricAmount(band, unit, true)}"));
-            }
-            var assessed = !paused && (band.Name != "Fibre" || fiberKnown);
-            var parts = new List<string>();
-            if (MetricRange(band, unit) is { } range)
-            {
-                parts.Add($"Range {range}");
-            }
-            if (assessed && MetricStatus(band) is { } status)
-            {
-                parts.Add(status);
-            }
-            if (assessed && Fraction(band) is double fill)
-            {
-                parts.Add($"{fill:P0} · {Math.Max(0, band.Target!.Value - band.Actual!.Value):0.#} {unit} left");
-            }
-            if (parts.Count > 0)
-            {
-                details.Children.Add(MetricTitle(band.Name, Accent));
-                details.Children.Add(NutritionControls.Text(string.Join(" · ", parts)));
-            }
-        }
-        if (details.Children.Count == 0)
-        {
-            details.Children.Add(NutritionControls.Text(effective, true));
-        }
-        goals.Children.Add(Caption("Set dated targets in Training → Calculator."));
-        return new VerticalStackLayout
-        {
-            Spacing = 10,
-            Children =
-            {
-                Disclosure("Nutritional details", NutritionSymbol.Queue, details),
-                Disclosure("Goals", NutritionSymbol.Flag, goals)
-            }
-        };
-    }
-
-    /// <summary>Groups the day's supporting information behind a labelled button.</summary>
-    /// <param name="title">The name of the group.</param>
-    /// <param name="symbol">The group icon.</param>
-    /// <param name="details">The content revealed on tap.</param>
-    /// <returns>The collapsible group.</returns>
-    private static View Disclosure(string title, NutritionSymbol symbol, VerticalStackLayout details)
-    {
-        details.IsVisible = false;
-        details.Padding = new Thickness(10, 4);
-        var toggle = NutritionControls.Action(title, () =>
-        {
-            details.IsVisible = !details.IsVisible;
-            return Task.CompletedTask;
-        });
-        toggle.SetDynamicResource(VisualElement.BackgroundColorProperty, "CardColor");
-        return new VerticalStackLayout { Spacing = 8, Children = { NutritionControls.IconButton(toggle, symbol, true), details } };
     }
 
     /// <summary>

@@ -1,5 +1,7 @@
 using MomentumGroves.Mobile.Configuration;
+using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
+using MomentumGroves.Mobile.ViewModels;
 using MomentumGroves.Mobile.Service.Supabase;
 using MomentumGroves.Mobile.Views.Nutrition;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
@@ -21,7 +23,7 @@ public sealed class HomePage : ContentPage
     private NutritionView? _nutrition;
     private int _accountRevision;
     private int _selected;
-    private bool _diary;
+    private MainPage? _creation;
     private bool _visible;
     private bool _opening;
 
@@ -46,11 +48,15 @@ public sealed class HomePage : ContentPage
     private void BuildSections()
     {
         _accountRevision = _provider.AccountRevision;
+        _creation = null;
+        _nutrition = null;
+        ((App)Application.Current!).SelectDay(false, false);
         _body.Children.Clear();
         _sections.Clear();
         if (_provider.IsCloud)
         {
-            _nutrition = new NutritionView(_services.GetRequiredService<SupabaseNutritionStore>(), this);
+            var store = _services.GetRequiredService<SupabaseNutritionStore>();
+            _nutrition = new NutritionView(store, this, new NutritionDayViewModel(store));
             _sections.Add(_nutrition);
         }
         else
@@ -80,30 +86,47 @@ public sealed class HomePage : ContentPage
     private View BuildFoods()
     {
         var foods = Menu("Foods", "Food management and consumption", NutritionSymbol.Food);
-        if (_nutrition != null)
+        if (_nutrition is { } diary)
         {
-            var register = Action("Register Intake", () =>
-            {
-                SelectSection(1, true);
-                return Task.CompletedTask;
-            }, true);
-            register.MinimumHeightRequest = 64;
-            register.FontSize = 18;
-            foods.Children.Add(IconButton(register, NutritionSymbol.Plus));
+            var log = Action("Log food or drink", ChooseConsumptionAsync, true);
+            log.MinimumHeightRequest = 64;
+            log.FontSize = 18;
+            foods.Children.Add(IconButton(log, NutritionSymbol.Plus));
+            foods.Children.Add(Link("Log", NutritionSymbol.Queue, diary.CreateLog));
         }
         foods.Children.Add(NutritionLayout.Heading("Add Food"));
         foods.Children.Add(Text("Create a reusable food", true));
         foods.Children.Add(NutritionLayout.Row(
-            Tile("Scan barcode", NutritionSymbol.Barcode, () => OpenFoodAsync(false, true)),
-            Tile("Manual entry", NutritionSymbol.Plus, () => OpenFoodAsync(false, false))));
-        foods.Children.Add(Card("My Foods", NutritionSymbol.Food, () => OpenFoodAsync(true, false)));
-        if (_nutrition is { } nutrition)
+            Tile("Scan barcode", NutritionSymbol.Barcode, () => OpenFoodAsync(true)),
+            Tile("Manual entry", NutritionSymbol.Plus, () => OpenFoodAsync(false))));
+        if (_nutrition != null)
         {
-            foods.Children.Add(Link("Servings", NutritionSymbol.Serving, () => nutrition.CreateLibrary(NutritionLibraryKind.Servings)));
-            foods.Children.Add(Link("Recipes", NutritionSymbol.Recipe, () => nutrition.CreateLibrary(NutritionLibraryKind.Recipes)));
-            foods.Children.Add(Link("Food Database", NutritionSymbol.Search, () => nutrition.CreateLibrary(NutritionLibraryKind.Foods)));
+            foods.Children.Add(Link("Servings", NutritionSymbol.Serving, () => CreateLibrary(NutritionLibraryKind.Servings)));
+            foods.Children.Add(Link("Recipes", NutritionSymbol.Recipe, () => CreateLibrary(NutritionLibraryKind.Recipes)));
         }
+        foods.Children.Add(Link("Food Database", NutritionSymbol.Search, () => CreateLibrary(NutritionLibraryKind.Foods)));
         return new ScrollView { Content = foods };
+    }
+
+    /// <summary>Opens a manual consumption editor directly for the selected date.</summary>
+    /// <returns>The choice and editor navigation task.</returns>
+    private Task ChooseConsumptionAsync()
+    {
+        return OpenAsync(async () =>
+        {
+            var choice = await DisplayActionSheet("Log food or drink", "Cancel", null, "Food", "Drink");
+            return choice is "Food" or "Drink" ? _nutrition!.CreateConsumption(choice == "Drink") : null;
+        });
+    }
+
+    /// <summary>Builds a single searchable library using only the active provider.</summary>
+    /// <param name="kind">The requested library.</param>
+    /// <returns>The browser for this library.</returns>
+    private Page CreateLibrary(NutritionLibraryKind kind)
+    {
+        var model = new NutritionLibraryViewModel(_services.GetService<SupabaseNutritionStore>(), kind, _services.GetRequiredService<IFoodStore>(), _provider);
+        var diary = _nutrition;
+        return new NutritionLibraryPage(model, diary == null ? null : source => diary.CreateConsumption(false, source), _services.GetRequiredService<MainPage>);
     }
 
     /// <summary>Groups programme access and the dated calculator.</summary>
@@ -137,7 +160,7 @@ public sealed class HomePage : ContentPage
     /// <returns>The navigation control.</returns>
     private View Link(string title, NutritionSymbol symbol, Func<Page> resolve, bool tile = false)
     {
-        Func<Task> open = () => OpenAsync(() => Task.FromResult(resolve()));
+        Func<Task> open = () => OpenAsync(() => Task.FromResult<Page?>(resolve()));
         return tile ? Tile(title, symbol, open) : Card(title, symbol, open);
     }
 
@@ -154,18 +177,16 @@ public sealed class HomePage : ContentPage
         return IconButton(button, symbol, navigation: true);
     }
 
-    /// <summary>Routes creation and saved food actions through the existing food form.</summary>
-    /// <param name="list">Whether to open saved foods.</param>
+    /// <summary>Opens the reusable food creation form.</summary>
     /// <param name="scan">Whether to launch the scanner after navigation.</param>
     /// <returns>The navigation task.</returns>
-    private async Task OpenFoodAsync(bool list, bool scan)
+    private async Task OpenFoodAsync(bool scan)
     {
         MainPage? food = null;
         await OpenAsync(() =>
         {
-            food = _services.GetRequiredService<MainPage>();
-            food.SelectFoodPanel(list);
-            return Task.FromResult<Page>(food);
+            food = _creation ??= _services.GetRequiredService<MainPage>();
+            return Task.FromResult<Page?>(food);
         });
         if (scan && food != null && Navigation.NavigationStack.LastOrDefault() == food)
         {
@@ -177,13 +198,13 @@ public sealed class HomePage : ContentPage
     /// <returns>The calculator navigation task.</returns>
     private Task OpenCalculatorAsync()
     {
-        return OpenAsync(() => _nutrition!.CreateCalculatorAsync());
+        return OpenAsync(async () => await _nutrition!.CreateCalculatorAsync());
     }
 
     /// <summary>Serializes menu navigation and reports failed destination loads.</summary>
     /// <param name="resolve">The destination factory.</param>
     /// <returns>The navigation task.</returns>
-    private async Task OpenAsync(Func<Task<Page>> resolve)
+    private async Task OpenAsync(Func<Task<Page?>> resolve)
     {
         if (_opening || !_visible)
         {
@@ -193,7 +214,7 @@ public sealed class HomePage : ContentPage
         try
         {
             var page = await resolve();
-            if (_visible)
+            if (_visible && page != null)
             {
                 await Navigation.PushAsync(page);
             }
@@ -210,8 +231,7 @@ public sealed class HomePage : ContentPage
 
     /// <summary>Changes sections while keeping each menu's scroll position.</summary>
     /// <param name="index">The selected tab index.</param>
-    /// <param name="diary">Whether Foods is displaying the dated diary.</param>
-    private void SelectSection(int index, bool diary = false)
+    private void SelectSection(int index)
     {
         if (_opening || _nutrition?.Busy == true)
         {
@@ -219,18 +239,17 @@ public sealed class HomePage : ContentPage
         }
         _nutrition?.Deactivate();
         _selected = index;
-        _diary = diary;
         _tabs.Children.Clear();
         _tabs.ColumnDefinitions.Clear();
         for (var i = 0; i < _items.Length; i++)
         {
-            _sections[i].IsVisible = i == (diary ? 0 : index);
+            _sections[i].IsVisible = i == index;
             _tabs.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             _tabs.Add(Tab(i), i);
         }
         if (_visible && _nutrition?.IsVisible == true)
         {
-            _ = _nutrition.ActivateAsync(diary);
+            _ = _nutrition.ActivateAsync();
         }
     }
 
@@ -265,7 +284,7 @@ public sealed class HomePage : ContentPage
         SemanticProperties.SetDescription(button, selected ? $"{title}, selected" : title);
         button.Clicked += (_, _) =>
         {
-            if (index != _selected || _diary)
+            if (index != _selected)
             {
                 SelectSection(index);
             }
@@ -284,7 +303,7 @@ public sealed class HomePage : ContentPage
         _visible = true;
         if (_nutrition?.IsVisible == true)
         {
-            _ = _nutrition.ActivateAsync(_diary);
+            _ = _nutrition.ActivateAsync();
         }
     }
 
@@ -296,7 +315,7 @@ public sealed class HomePage : ContentPage
         base.OnDisappearing();
     }
 
-    /// <summary>Returns from intake to Foods and from secondary sections to Nutrition.</summary>
+    /// <summary>Returns from secondary sections to Nutrition.</summary>
     /// <returns>Whether section navigation consumed the back action.</returns>
     protected override bool OnBackButtonPressed()
     {
@@ -308,7 +327,7 @@ public sealed class HomePage : ContentPage
         {
             return base.OnBackButtonPressed();
         }
-        SelectSection(_diary ? 1 : 0);
+        SelectSection(0);
         return true;
     }
 }

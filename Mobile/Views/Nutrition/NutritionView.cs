@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using MomentumGroves.Core.Dates;
 using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Mobile.Data;
@@ -14,7 +13,6 @@ internal sealed class NutritionView : ContentView
 {
     private readonly SupabaseNutritionStore _store;
     private readonly NutritionDayViewModel _model;
-    private readonly ObservableCollection<DiaryEntry> _entries = [];
     private readonly DatePicker _date = new() { Format = "dd.MM.yyyy", HorizontalOptions = LayoutOptions.Center };
     private readonly Label _status = Text("", true);
     private readonly Label _queueStatus = Text("", true);
@@ -22,15 +20,13 @@ internal sealed class NutritionView : ContentView
     private readonly Button _cheat;
     private readonly Border _dates;
     private readonly Grid _flags;
-    private readonly ContentView _banner = new();
     private readonly VerticalStackLayout _overview = new() { Spacing = 10 };
-    private readonly CollectionView _list;
-    private readonly HomePage _host;
-    private bool _diary;
+    private readonly ContentPage _host;
+    private readonly bool _diary;
+    private ContentPage? _logPage;
     public bool Busy => _opening || _mutating;
     private IReadOnlyList<NutrientBand> _displayedBands = [];
     private (string Target, bool Sick, bool Cheat, bool Fibre, bool Incomplete)? _displayedOverview;
-    private readonly VerticalStackLayout _entryActions = new() { Spacing = 8 };
     private readonly Label _empty = Text("No entries for this date.", true);
     private CancellationTokenSource? _read;
     private bool _visible;
@@ -43,17 +39,27 @@ internal sealed class NutritionView : ContentView
     /// Builds the dated diary, nutrition overview and entry actions.
     /// </summary>
     /// <param name="store">The authenticated nutrition store.</param>
-    /// <param name="host">The page hosting both dated sections.</param>
-    public NutritionView(SupabaseNutritionStore store, HomePage host)
+    /// <param name="host">The page owning alerts and navigation.</param>
+    /// <param name="model">The shared date and confirmed diary snapshot.</param>
+    /// <param name="diary">Whether to display consumption history.</param>
+    public NutritionView(SupabaseNutritionStore store, ContentPage host, NutritionDayViewModel model, bool diary = false)
     {
         _host = host;
         _store = store;
-        _model = new(store);
+        _model = model;
+        _diary = diary;
         SemanticProperties.SetDescription(_date, "Selected diary date");
-        _date.Date = DateTime.Today;
         _date.MinimumDate = DateTime.MinValue;
         _date.MaximumDate = DateTime.MaxValue.Date;
-        _date.DateSelected += async (_, _) => await LoadAsync();
+        _date.Date = Date.ToDateTime(TimeOnly.MinValue);
+        _date.DateSelected += async (_, _) =>
+        {
+            if (_visible && _date.Date is DateTime selected)
+            {
+                _model.SelectedDate = DateOnly.FromDateTime(selected);
+                await LoadAsync();
+            }
+        };
         var dates = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 6 };
         var previous = Action("", () => ChangeDateAsync(-1));
         var next = Action("", () => ChangeDateAsync(1));
@@ -67,7 +73,7 @@ internal sealed class NutritionView : ContentView
         _sick = Action("Sick day", () => EditFlagsAsync(true));
         _cheat = Action("Cheat day", () => EditFlagsAsync(false));
         _flags = NutritionLayout.Row(_sick, _cheat);
-        SetAppearance(false, false);
+        _flags.IsVisible = !diary;
         _flags.IsEnabled = false;
         _queueStatus.IsVisible = false;
         _status.PropertyChanged += (_, args) =>
@@ -77,55 +83,45 @@ internal sealed class NutritionView : ContentView
                 _status.IsVisible = !string.IsNullOrEmpty(_status.Text);
             }
         };
-        _entryActions.Children.Add(NutritionLayout.Row(
-            IconButton(Action("Foods", () => OpenLibraryAsync(NutritionLibraryKind.Foods)), NutritionSymbol.Food),
-            IconButton(Action("Recipes", () => OpenLibraryAsync(NutritionLibraryKind.Recipes)), NutritionSymbol.Recipe),
-            IconButton(Action("Servings", () => OpenLibraryAsync(NutritionLibraryKind.Servings)), NutritionSymbol.Serving)));
-        _entryActions.Children.Add(NutritionLayout.Row(
-            IconButton(Action("Log food", () => OpenEditorAsync(Date, null, false, null), true), NutritionSymbol.Plus),
-            IconButton(Action("Log drink", () => OpenEditorAsync(Date, null, true, null), true), NutritionSymbol.Drink)));
-        _entryActions.IsEnabled = false;
-
         var header = new VerticalStackLayout
         {
             Spacing = 10, Padding = new Thickness(0, 0, 0, 10),
             Children =
             {
-                _banner, _dates, _flags, _status, _overview, _entryActions,
-                NutritionLayout.Row(IconButton(Action("Refresh day", LoadAsync), NutritionSymbol.Refresh),
-                    IconButton(Action("Pending changes", OpenPendingAsync), NutritionSymbol.Queue)),
+                _dates, _flags, _status, _overview,
+                IconButton(Action("Refresh day", LoadAsync), NutritionSymbol.Refresh),
                 _queueStatus, _empty
             }
         };
-        _list = new CollectionView { Header = header, ItemTemplate = new DataTemplate(CreateEntryCard), SelectionMode = SelectionMode.None };
-        Content = new Grid { Padding = new Thickness(14, 12, 14, 0), Children = { _list } };
+        _empty.IsVisible = false;
+        var list = new CollectionView { Header = header, SelectionMode = SelectionMode.None };
+        if (diary)
+        {
+            list.ItemTemplate = new DataTemplate(CreateEntryCard);
+            list.ItemsSource = _model.Entries;
+        }
+        else
+        {
+            list.ItemsSource = Array.Empty<DiaryEntry>();
+            header.Children.Insert(0, NutritionLayout.Banner("Nutrition", "Monitoring and nutritional overview", NutritionSymbol.Calories));
+            header.Children.Add(IconButton(Action("Pending changes", OpenPendingAsync), NutritionSymbol.Queue));
+        }
+        Content = new Grid { Padding = new Thickness(14, 12, 14, 0), Children = { list } };
     }
 
-    private DateOnly Date => DateOnly.FromDateTime(_date.Date);
+    private DateOnly Date => _model.SelectedDate;
 
     /// <summary>
     /// Loads a newly opened date and reuses confirmed state after returning from child pages.
     /// </summary>
-    /// <param name="diary">Whether to show intake controls instead of the overview.</param>
     /// <returns>The initial read for the visible date, when required.</returns>
-    public async Task ActivateAsync(bool diary)
+    public async Task ActivateAsync()
     {
         if (_visible)
         {
             return;
         }
-        if (_banner.Content == null || _diary != diary)
-        {
-            _diary = diary;
-            _banner.Content = diary ? NutritionLayout.Banner("Register Intake", "Food and drink diary", NutritionSymbol.Food)
-                : NutritionLayout.Banner("Nutrition", "Monitoring and nutritional overview", NutritionSymbol.Calories);
-            _flags.IsVisible = !diary;
-            _entryActions.IsVisible = diary;
-            _empty.IsVisible = diary && _entries.Count == 0;
-            _list.ItemsSource = diary ? _entries : Array.Empty<DiaryEntry>();
-            _displayedOverview = null;
-            _overview.Children.Clear();
-        }
+        _date.Date = Date.ToDateTime(TimeOnly.MinValue);
         _visible = true;
         _store.QueueChanged += OnQueueChanged;
         _ = RefreshPendingStatusAsync();
@@ -174,7 +170,7 @@ internal sealed class NutritionView : ContentView
     {
         if (!_mutating && (delta < 0 ? Date > DateOnly.MinValue : Date < DateOnly.MaxValue))
         {
-            _date.Date = _date.Date.AddDays(delta);
+            _date.Date = Date.AddDays(delta).ToDateTime(TimeOnly.MinValue);
         }
         return Task.CompletedTask;
     }
@@ -220,7 +216,7 @@ internal sealed class NutritionView : ContentView
                 _observedSyncRevision = syncRevision;
                 _model.Apply(result.Day, result.Settings);
                 ApplyDay(result.Day);
-                _entryActions.IsEnabled = _flags.IsEnabled = true;
+                _flags.IsEnabled = true;
                 SetStatus(_status, result.Day.IsCached || result.Settings.IsCached ? "Showing cached data. Pending changes appear separately." : "");
             }
         }
@@ -242,7 +238,7 @@ internal sealed class NutritionView : ContentView
     }
 
     /// <summary>
-    /// Displays the load error and keeps offline entry actions available.
+    /// Displays the load error and keeps confirmed flag controls available.
     /// </summary>
     /// <param name="exception">The failure reported by the day request.</param>
     /// <param name="token">The token for the selected day request.</param>
@@ -255,10 +251,6 @@ internal sealed class NutritionView : ContentView
 
         SetStatus(_status, Error(exception), "ErrorColor");
         _flags.IsEnabled = _model.Day?.Date == CalendarDate.ToKey(Date);
-        if (_store.IsOffline)
-        {
-            _entryActions.IsEnabled = true;
-        }
     }
 
     private DateOnly _loadingDate;
@@ -272,16 +264,15 @@ internal sealed class NutritionView : ContentView
         if (_model.Day?.Date != key)
         {
             SetAppearance(false, false);
-            _entries.Clear();
+            _model.Entries.Clear();
             _overview.Children.Clear();
             _displayedOverview = null;
             _empty.IsVisible = false;
-            _entryActions.IsEnabled = _flags.IsEnabled = false;
+            _flags.IsEnabled = false;
         }
         else if (_model.Day is { } cached)
         {
             ApplyDay(cached);
-            _entryActions.IsEnabled = true;
         }
     }
 
@@ -295,12 +286,13 @@ internal sealed class NutritionView : ContentView
         {
             return;
         }
-        if (!_entries.Select(entry => entry.Version).SequenceEqual(day.Entries.Select(entry => entry.Version)))
+        if (!_model.Entries.Select(entry => (entry.Entry["id"]?.ToString(), entry.Version))
+            .SequenceEqual(day.Entries.Select(entry => (entry.Entry["id"]?.ToString(), entry.Version))))
         {
-            _entries.Clear();
+            _model.Entries.Clear();
             foreach (var entry in day.Entries)
             {
-                _entries.Add(entry);
+                _model.Entries.Add(entry);
             }
         }
         if (_model.Day?.Date == day.Date && _model.Settings is { } settings)
@@ -324,7 +316,7 @@ internal sealed class NutritionView : ContentView
             return;
         }
 
-        _empty.IsVisible = _diary && _entries.Count == 0;
+        _empty.IsVisible = _diary && _model.Entries.Count == 0;
         SetAppearance(day.SickDay, day.CheatDay);
         var (bands, completeFiber) = _diary ? (Array.Empty<NutrientBand>(), false) : _model.Overview();
         var effective = NutritionLayout.EffectiveTarget(_model.Settings, "Targets effective");
@@ -354,15 +346,15 @@ internal sealed class NutritionView : ContentView
             return;
         }
         _overview.Children.Add(NutritionLayout.Heading("Daily nutrition"));
+        _overview.Children.Add(Text(effective, true));
         if (bands.Count == 5)
         {
-            _overview.Children.Add(NutritionLayout.DailySummary(bands, day.FiberActive && completeFiber));
+            _overview.Children.Add(NutritionLayout.DailySummary(bands, day.SickDay, day.FiberActive && completeFiber));
         }
         if (!day.FiberActive || day.Entries.Count > 0 && !completeFiber)
         {
             _overview.Children.Add(Text(day.FiberActive ? "Fibre totals are incomplete for this date." : "Fibre tracking was inactive on this date.", true));
         }
-        _overview.Children.Add(NutritionLayout.Details(bands, effective, day.SickDay, day.FiberActive && completeFiber));
     }
 
     /// <summary>Publishes the selected day across the app and updates both independent flag controls.</summary>
@@ -401,36 +393,37 @@ internal sealed class NutritionView : ContentView
         });
     }
 
-    /// <summary>Opens a library from Foods using the current diary date.</summary>
-    /// <param name="kind">The requested library.</param>
-    /// <returns>The paginated browser.</returns>
-    public Page CreateLibrary(NutritionLibraryKind kind)
+    /// <summary>Reuses one log per account so only one collection view observes the shared diary.</summary>
+    /// <returns>The log with its own navigation and visibility lifecycle.</returns>
+    public Page CreateLog()
     {
-        var date = Date;
-        return new NutritionLibraryPage(_store, kind, source => BuildEditor(date, null, false, source));
+        if (_logPage != null)
+        {
+            return _logPage;
+        }
+        var page = new ConsumptionLogPage { Title = "Log" };
+        page.Content = new NutritionView(_store, page, _model, diary: true);
+        _logPage = page;
+        return page;
+    }
+
+    /// <summary>Creates a manual consumption editor for the current diary date.</summary>
+    /// <param name="drink">Whether to register a drink.</param>
+    /// <param name="source">An optional food, recipe or serving from the library.</param>
+    /// <returns>The dated editor.</returns>
+    public Page CreateConsumption(bool drink, object? source = null)
+    {
+        return BuildEditor(Date, null, drink, source);
     }
 
     /// <summary>
-    /// Opens one paginated library browser for the selected diary date.
+    /// Opens the selected entry for editing.
     /// </summary>
-    /// <param name="kind">The library to browse.</param>
+    /// <param name="entry">The selected consumption record.</param>
     /// <returns>The navigation task.</returns>
-    private Task OpenLibraryAsync(NutritionLibraryKind kind)
+    private Task OpenEditorAsync(DiaryEntry entry)
     {
-        return OpenAsync(() => CreateLibrary(kind));
-    }
-
-    /// <summary>
-    /// Opens a manual or existing entry editor.
-    /// </summary>
-    /// <param name="date">The diary date.</param>
-    /// <param name="entry">An existing entry, if editing.</param>
-    /// <param name="drink">Whether a new manual entry is a drink.</param>
-    /// <param name="source">An optional selected library source.</param>
-    /// <returns>The navigation task.</returns>
-    private Task OpenEditorAsync(DateOnly date, DiaryEntry? entry, bool drink, object? source)
-    {
-        return OpenAsync(() => BuildEditor(date, entry, drink, source));
+        return OpenAsync(() => BuildEditor(Date, entry, false, null));
     }
 
     /// <summary>
@@ -459,16 +452,16 @@ internal sealed class NutritionView : ContentView
             return;
         }
 
-        var current = _entries.FirstOrDefault(entry => entry.Entry["id"]?.ToString() == saved.Entry["id"]?.ToString());
+        var current = _model.Entries.FirstOrDefault(entry => entry.Entry["id"]?.ToString() == saved.Entry["id"]?.ToString());
         if (current is null)
         {
-            _entries.Add(saved);
+            _model.Entries.Add(saved);
         }
         else
         {
-            _entries[_entries.IndexOf(current)] = saved;
+            _model.Entries[_model.Entries.IndexOf(current)] = saved;
         }
-        _model.Apply(day with { Entries = [.. _entries] }, settings);
+        _model.Apply(day with { Entries = [.. _model.Entries] }, settings);
         UpdateOverview();
     }
 
@@ -511,7 +504,7 @@ internal sealed class NutritionView : ContentView
         title.FontAttributes = FontAttributes.Bold;
         var card = new VerticalStackLayout { Spacing = 7, Children = { title, details } };
         card.Children.Add(NutritionLayout.Row(
-            Action("Edit", () => card.BindingContext is DiaryEntry entry ? OpenEditorAsync(Date, entry, false, null) : Task.CompletedTask),
+            Action("Edit", () => card.BindingContext is DiaryEntry entry ? OpenEditorAsync(entry) : Task.CompletedTask),
             Action("Move", () => card.BindingContext is DiaryEntry entry ? OpenMoveAsync(entry) : Task.CompletedTask),
             Action("Delete", () => card.BindingContext is DiaryEntry entry ? DeleteAsync(entry) : Task.CompletedTask, destructive: true)));
         card.BindingContextChanged += (_, _) =>
@@ -567,12 +560,18 @@ internal sealed class NutritionView : ContentView
                 return;
             }
 
-            await _model.DeleteAsync(date, entry);
-            _entries.Remove(entry);
-            if (_model.Day is { } day && _model.Settings is { } settings)
+            if (!_visible || Date != date)
             {
-                _model.Apply(day with { Entries = [.. _entries] }, settings);
+                return;
             }
+            NavigationPage.SetHasBackButton(_host, false);
+            await _model.DeleteAsync(date, entry);
+            if (Date != date || _model.Day is not { } day || day.Date != CalendarDate.ToKey(date) || _model.Settings is not { } settings)
+            {
+                return;
+            }
+            _model.Entries.Remove(entry);
+            _model.Apply(day with { Entries = [.. _model.Entries] }, settings);
             UpdateOverview();
             SetStatus(_status, "Entry deleted.");
         }
@@ -587,13 +586,14 @@ internal sealed class NutritionView : ContentView
         }
         finally
         {
+            NavigationPage.SetHasBackButton(_host, true);
             _mutating = false;
             _date.IsEnabled = true;
         }
         if (refresh && _visible)
         {
             await LoadAsync();
-            SetStatus(_status, _entries.Any(item => item.Entry["id"]?.ToString() == entry.Entry["id"]?.ToString())
+            SetStatus(_status, _model.Entries.Any(item => item.Entry["id"]?.ToString() == entry.Entry["id"]?.ToString())
                 ? $"{failure} Review the diary before deleting again." : "The entry is absent from the refreshed diary.", NutritionLayout.Warning);
         }
     }
@@ -677,10 +677,10 @@ internal sealed class NutritionView : ContentView
         try
         {
             await _store.MoveEntryAsync(date, destination, entry);
-            if (Date == date && _model.Day is { } day && _model.Settings is { } settings)
+            if (Date == date && _model.Day is { } day && day.Date == CalendarDate.ToKey(date) && _model.Settings is { } settings)
             {
-                _entries.Remove(entry);
-                _model.Apply(day with { Entries = [.. _entries] }, settings);
+                _model.Entries.Remove(entry);
+                _model.Apply(day with { Entries = [.. _model.Entries] }, settings);
                 UpdateOverview();
                 SetStatus(_status, $"Entry moved to {destination:d}.");
             }
