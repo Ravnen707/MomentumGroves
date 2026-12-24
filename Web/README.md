@@ -371,6 +371,7 @@ The import logic is designed to skip existing food names and acknowledge process
 Web has two test projects. See [solution-wide code coverage](../docs/Reports/Coverage/README.md) for the combined report.
 
 - **MomentumGroves.UnitTests** uses NUnit to exercise application services and controllers.
+  Update checks cover numeric patch ordering and release metadata. The Windows updater fixture also exercises patch installation and recovery.
 - **MomentumGroves.PlaywrightTests** is used to learn browser automation by interacting with the web app through its user interface.
   Nutrition tests use a fixed browser date in UTC. Separate cases check recurring holidays, custom days off and weekly balances.
 
@@ -993,6 +994,7 @@ Importen springer eksisterende madvarenavne over og kvitterer for behandlede pos
 Web har to testprojekter. Se [kodedækning for hele løsningen](../docs/Reports/Coverage/README.md) for den samlede rapport.
 
 - **MomentumGroves.UnitTests** bruger NUnit til at teste appens services og controllers.
+  Test af opdateringer dækker numerisk sortering af rettelsesversioner og udgivelsesdata. Windows-testen dækker også installation og gendannelse af rettelsesversioner.
 - **MomentumGroves.PlaywrightTests** bruges til at lære browserautomatisering ved at arbejde med webappen gennem dens brugergrænseflade.
   Ernæringstest bruger en fast dato i browseren i UTC. Særskilte test dækker årlige helligdage, egne fridage og ugentlige balancer.
 

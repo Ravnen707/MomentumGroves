@@ -45,7 +45,7 @@ function Confirm-MobileLatest {
 }
 
 Assert-ReleaseTarget
-if ($env:WEB_INCREMENT -cnotin @('minor','major')) { throw 'Invalid Web increment.' }
+if ($env:WEB_INCREMENT -cnotin @('patch','minor','major')) { throw 'Invalid Web increment.' }
 if ($Action -eq 'Reserve') {
     $plan = Get-WebPlan
     $version = $plan.Version
@@ -57,7 +57,7 @@ if ($Action -eq 'Reserve') {
 
 $version = $env:WEB_VERSION
 Assert-WebVersion $version
-$tag = "web-v$version"
+$tag = Get-WebTag $version
 $name = "MomentumGroves-Web-$version-win-x64.zip"
 $zip = Get-Item -LiteralPath $env:WEB_ZIP
 $size = $zip.Length

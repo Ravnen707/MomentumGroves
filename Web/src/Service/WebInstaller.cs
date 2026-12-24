@@ -13,6 +13,7 @@ internal sealed class WebInstaller
     private const string RecoverySuffix = ".web-recovery";
     private const string Worker = "worker";
     private const string ReceiptName = "receipt";
+    private const int MaxReceiptBytes = 2 * 17 + 2 * 64 + 3; // Two 65534.65534.65534 versions, two hashes and spaces.
     private const string LegacyReceiptName = "installed";
     private const string ArmedName = "armed";
     private const string AcknowledgedName = "acknowledged";
@@ -52,11 +53,11 @@ internal sealed class WebInstaller
     /// <summary>
     /// Computes the version embedded by standalone publication, independent of writable JSON.
     /// </summary>
-    /// <returns>Two numeric version components from the running assembly.</returns>
+    /// <returns>The running public version including any positive patch.</returns>
     internal static Version RunningVersion()
     {
         var version = typeof(WebInstaller).Assembly.GetName().Version!;
-        return new Version(version.Major, version.Minor);
+        return WebDistribution.PublicVersion(version);
     }
 
     /// <summary>
@@ -246,10 +247,9 @@ internal sealed class WebInstaller
             WebDistribution.CheckParents(helper);
             var fields = Console.ReadLine()!.Split(' ');
             using var parent = new SafeProcessHandle(new IntPtr(long.Parse(fields[0])), ownsHandle: true);
-            var version = Version.Parse(fields[1]);
             var image = new StringBuilder(32768);
             var length = image.Capacity;
-            if (fields.Length != 4 || version <= RunningVersion() || version.Build != -1 ||
+            if (fields.Length != 4 || !WebDistribution.TryReleaseVersion(fields[1], out var version) || version <= RunningVersion() ||
                 parent.IsInvalid || !QueryFullProcessImageNameW(parent, 0, image, ref length) ||
                 !string.Equals(image.ToString(), executable, StringComparison.OrdinalIgnoreCase) ||
                 WaitForSingleObject(parent, 0) != WaitTimeout)
@@ -542,14 +542,14 @@ internal sealed class WebInstaller
     private (Version Old, string Hash) ReadReceipt(string path)
     {
         var receipt = new FileInfo(path);
-        if (!receipt.Exists || receipt.Length > 160 || receipt.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        if (!receipt.Exists || receipt.Length > MaxReceiptBytes || receipt.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
             throw new InvalidDataException();
         }
 
         var fields = File.ReadAllText(receipt.FullName).Split(' ');
         if (fields.Length != 4 || fields[0] != RunningVersion().ToString() ||
-            !Version.TryParse(fields[1], out var old) || old.Build != -1 || old >= RunningVersion() ||
+            !WebDistribution.TryReleaseVersion(fields[1], out var old) || old >= RunningVersion() ||
             fields[2].Length != 64 || !fields[2].All(Uri.IsHexDigit) ||
             WebDistribution.Verify(_root, RunningVersion(), installed: true) != fields[3])
         {
@@ -665,7 +665,7 @@ internal sealed class WebInstaller
             if (!expected.Remove(entry.Name) || entry.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
                 (entry.Name == Worker || entry.Name == copy) && entry is not DirectoryInfo ||
                 entry.Name == ArmedName && entry is not FileInfo { Length: 0 } ||
-                entry.Name == receiptName && entry is not FileInfo { Length: <= 160 })
+                entry.Name == receiptName && entry is not FileInfo { Length: <= MaxReceiptBytes })
             {
                 throw new InvalidDataException();
             }
@@ -695,8 +695,8 @@ internal sealed class WebInstaller
             var path = published ? ReceiptPath(Workspace) : Path.Combine(Workspace, "pending");
             ValidateBeforeLaunch(Workspace, "candidate", Path.GetFileName(path));
             var fields = File.ReadAllText(path).Split(' ');
-            if (fields.Length != 4 || fields[1] != running.ToString() || !Version.TryParse(fields[0], out var target) ||
-                target.Build != -1 || target <= running || original != fields[2] ||
+            if (fields.Length != 4 || fields[1] != running.ToString() || !WebDistribution.TryReleaseVersion(fields[0], out var target) ||
+                target <= running || original != fields[2] ||
                 WebDistribution.Verify(Candidate, target) != fields[3])
             {
                 throw new InvalidDataException();
@@ -714,7 +714,7 @@ internal sealed class WebInstaller
             }
 
             var identity = System.Reflection.AssemblyName.GetAssemblyName(assembly.FullName).Version!;
-            var target = new Version(identity.Major, identity.Minor);
+            var target = WebDistribution.PublicVersion(identity);
             if (target <= running)
             {
                 throw new InvalidDataException();

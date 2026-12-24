@@ -6,10 +6,14 @@ namespace MomentumGroves.Automation;
 public static class Program
 {
     /// <summary>Validates the final ZIP using the installed updater's extraction and inventory rules.</summary>
-    /// <param name="args">ZIP path and reserved major.minor version.</param>
+    /// <param name="args">ZIP path and reserved public release version.</param>
     public static void Main(string[] args)
     {
-        var version = Version.Parse(args[1]);
+        if (args.Length != 2 || !WebDistribution.TryReleaseVersion(args[1], out var version))
+        {
+            throw new InvalidDataException("Invalid production version.");
+        }
+
         using var stream = File.OpenRead(args[0]);
         if (Path.GetFileName(args[0]) != $"MomentumGroves-Web-{version}-win-x64.zip" || stream.Length is <= 0 or > 512L * 1024 * 1024)
         {

@@ -11,7 +11,7 @@ if ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch') {
     $increment = $env:INCREMENT
     $legacy = $env:LEGACY_MOBILE_INCREMENT
     if ($env:RELEASE_SHA -cne $env:GITHUB_SHA -or $env:APPLICATION -cnotin @('mobile','web') -or
-        $increment -cnotin @('default','minor','major')) {
+        $increment -cnotin @('default','patch','minor','major')) {
         throw 'Invalid manual release request.'
     }
     if ($legacy) {
@@ -21,8 +21,8 @@ if ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch') {
         }
         $increment = $legacy
     }
-    $labels = @("release:$env:APPLICATION")
-    if ($increment -ceq 'major') { $labels += "version:$($env:APPLICATION)-major" }
+    $labels = if ($increment -cin @('major','patch')) { "version:$($env:APPLICATION)-$increment" }
+              else { "release:$env:APPLICATION" }
 } else {
     if ($env:GITHUB_EVENT_NAME -cne 'push' -or $event.ref -cne $env:GITHUB_REF -or
         $event.deleted -or $event.forced -or $event.after -cne $env:GITHUB_SHA -or
@@ -67,14 +67,8 @@ if ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch') {
     if (!$foundMerge) { throw 'Cannot verify labels at merge.' }
 }
 
-$increments = @{}
-foreach ($app in 'mobile','web') {
-    if ($labels -ccontains "version:${app}-major") {
-        $increments[$app] = 'major'
-    } elseif ($labels -ccontains 'release:shared' -or $labels -ccontains "release:$app") {
-        $increments[$app] = 'minor'
-    }
-}
+. "$PSScriptRoot/version.ps1"
+$increments = Get-ReleaseIncrements $labels
 foreach ($app in $increments.Keys) {
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "$app=$($increments[$app])"
 }

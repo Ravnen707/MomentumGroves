@@ -15,6 +15,25 @@ internal static class WebDistribution
     internal const string Executable = "MomentumGroves.exe";
     internal const string Inventory = "distribution.sha256";
 
+    /// <summary>Accepts canonical production versions that fit Windows assembly metadata.</summary>
+    /// <param name="text">Public version from a tag, receipt or update request.</param>
+    /// <param name="version">Parsed numeric identity when valid.</param>
+    /// <returns>True for two components or a positive third component.</returns>
+    public static bool TryReleaseVersion(string? text, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Version? version)
+    {
+        return Version.TryParse(text, out version) && version.ToString() == text && version.Revision == -1 &&
+               version.Build is not 0 and <= 65534 && version.Major <= 65534 && version.Minor <= 65534 &&
+               version != new Version(0, 0);
+    }
+
+    /// <summary>Maps assembly build zero back to the original two-component release format.</summary>
+    /// <param name="identity">Assembly version from the running or staged executable.</param>
+    /// <returns>Public numeric identity including a positive patch when present.</returns>
+    public static Version PublicVersion(Version identity)
+    {
+        return identity.Build > 0 ? new Version(identity.Major, identity.Minor, identity.Build) : new Version(identity.Major, identity.Minor);
+    }
+
     private const string Allowed = @"\A(?:[A-Za-z0-9._-]+\.dll|MomentumGroves\.exe|createdump\.exe|" +
                                    @"MomentumGroves(?:\.Browser)?\.(?:runtimeconfig|deps|staticwebassets\.endpoints)\.json|src/Data/frida-fiber\.json|" +
                                    @"wwwroot/(?:js|css|Logo|TrainingImages|nutrition-runtime)/[A-Za-z0-9_./ -]+\.(?:js|css|png|jpe?g|webp|wasm)(?:\.br|\.gz)?|" +
@@ -287,7 +306,7 @@ internal static class WebDistribution
             pe.PEHeaders.CoffHeader.Machine != Machine.Amd64 ||
             resource.OriginalFilename != "MomentumGroves.dll" ||
             resource.ProductVersion?.Split('+')[0] != version.ToString() ||
-            assembly.Name != "MomentumGroves" || assembly.Version != new Version(version.Major, version.Minor, 0, 0))
+            assembly.Name != "MomentumGroves" || assembly.Version != new Version(version.Major, version.Minor, Math.Max(0, version.Build), 0))
         {
             throw new InvalidDataException();
         }
