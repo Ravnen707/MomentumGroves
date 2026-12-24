@@ -372,6 +372,7 @@ Web has two test projects. See [solution-wide code coverage](../docs/Reports/Cov
 
 - **MomentumGroves.UnitTests** uses NUnit to exercise application services and controllers.
 - **MomentumGroves.PlaywrightTests** is used to learn browser automation by interacting with the web app through its user interface.
+  Nutrition tests use a fixed browser date in UTC. Separate cases check recurring holidays, custom days off and weekly balances.
 
 To run the unit test project, use the following command from the repository root.
 
@@ -993,6 +994,7 @@ Web har to testprojekter. Se [kodedækning for hele løsningen](../docs/Reports/
 
 - **MomentumGroves.UnitTests** bruger NUnit til at teste appens services og controllers.
 - **MomentumGroves.PlaywrightTests** bruges til at lære browserautomatisering ved at arbejde med webappen gennem dens brugergrænseflade.
+  Ernæringstest bruger en fast dato i browseren i UTC. Særskilte test dækker årlige helligdage, egne fridage og ugentlige balancer.
 
 Kør følgende kommando fra repositoryets rodmappe for at køre unit test-projektet.
 

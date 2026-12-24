@@ -5,7 +5,7 @@ using static MomentumGroves.PlaywrightTests.Helper.MutationChecks;
 namespace MomentumGroves.PlaywrightTests;
 
 [TestFixture]
-public class FoodDiaryTests : IsolatedPageTest
+public class FoodDiaryTests : NutritionPageTest
 {
     private const string NutritionEndpoint = "**/api/momentum-data/nutrition";
 
@@ -185,6 +185,7 @@ public class FoodDiaryTests : IsolatedPageTest
     private async Task OpenDiaryAsync()
     {
         await Page.GotoAsync(BaseUrl + "/Food");
+        await Expect(Page.Locator("#selected-date")).ToHaveValueAsync(OrdinaryDay);
         await Expect(Page.Locator("#meal-count")).ToHaveTextAsync("0 entries");
         await MarkDocumentAsync(Page);
     }
