@@ -79,7 +79,8 @@ internal sealed class NutritionDayViewModel
         }
 
         var (totals, complete) = DiaryPortions.Summarize(day);
-        return (NutritionCalculator.Bands(Settings?.Target, totals, day.SickDay, day.FiberActive && complete),
+        var excluded = NutritionCalendar.Excluded(day.Date, day.BreakDates);
+        return (NutritionCalculator.Bands(excluded ? null : Settings?.Target, totals, excluded || day.SickDay, day.FiberActive && complete),
             complete);
     }
 }

@@ -35,9 +35,10 @@ public partial class App : Application
     /// <summary>Updates the session's visual resources for the confirmed diary selection.</summary>
     /// <param name="sick">Whether the selected day is sick.</param>
     /// <param name="cheat">Whether the selected day is a cheat day.</param>
-    public void SelectDay(bool sick, bool cheat)
+    /// <param name="date">Local day shown by the diary.</param>
+    public void SelectDay(DateOnly date, bool sick, bool cheat)
     {
-        var accent = NutritionLayout.DayAccent(sick, cheat);
+        var accent = NutritionLayout.DayAccent(date, sick, cheat);
         if (_dayAccent == accent)
         {
             return;

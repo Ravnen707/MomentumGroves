@@ -10,6 +10,29 @@ public sealed class AdminController : Controller
     private readonly FridaUpdateService _updates;
     private readonly AdminTechnicalStatusService _technicalStatus;
 
+    /// <summary>Updates nutrition exclusions from the local administration screen.</summary>
+    /// <param name="change">Original calendar and proposed dates.</param>
+    /// <param name="data">Application state service.</param>
+    /// <param name="token">Request cancellation.</param>
+    /// <returns>Confirmation, validation failure or concurrent change.</returns>
+    [HttpPost("api/nutrition-breaks")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveBreaks([FromBody] NutritionStateChange change, [FromServices] MomentumDataService data, CancellationToken token)
+    {
+        if (!IsLocalRequest())
+        {
+            return Forbid();
+        }
+        try
+        {
+            return await data.SaveBreaksAsync(change, token) ? NoContent() : Conflict();
+        }
+        catch (ArgumentException error)
+        {
+            return BadRequest(new { message = error.Message });
+        }
+    }
+
     /// <summary>
     /// Initializes the administration controller.
     /// </summary>

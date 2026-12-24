@@ -1,4 +1,5 @@
 using MomentumGroves.Data;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Repositories;
 using static MomentumGroves.Repositories.MomentumDataRepository;
@@ -10,6 +11,26 @@ namespace MomentumGroves.Service;
 public sealed partial class MomentumDataService
 {
     private const string FoodKey = "sunhed.food.v1";
+
+    /// <summary>Conditionally replaces the local administrator's nutrition calendar.</summary>
+    /// <param name="change">Observed and edited calendar documents.</param>
+    /// <param name="token">Request cancellation.</param>
+    /// <returns>False if another client changed the dates first.</returns>
+    /// <exception cref="ArgumentException">The calendar contains invalid dates.</exception>
+    public Task<bool> SaveBreaksAsync(NutritionStateChange change, CancellationToken token)
+    {
+        if (change.Original.ValueKind is not (JsonValueKind.Null or JsonValueKind.Object) ||
+            change.Value.ValueKind != JsonValueKind.Object || !change.Value.TryGetProperty("dates", out var dates) ||
+            dates.ValueKind != JsonValueKind.Array || dates.EnumerateArray().Any(item =>
+                item.ValueKind != JsonValueKind.String || !NutritionCalendar.Valid(item.GetString())))
+        {
+            throw new ArgumentException("Choose valid calendar dates.");
+        }
+
+        var keys = dates.EnumerateArray().Select(item => item.GetString()).Distinct().ToArray();
+        var replacement = JsonSerializer.SerializeToElement(new { dates = keys });
+        return _repository.CompareAndSaveAsync(new() { [NutritionCalendar.Key] = change with { Value = replacement } }, token);
+    }
     private const string ProfileKey = "sunhed.profile.v1";
     private const string SickDayKey = "sunhed.sick-days.v1";
     private const string CheatDayKey = "sunhed.cheat-days.v1";

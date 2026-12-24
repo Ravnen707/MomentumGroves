@@ -1,5 +1,22 @@
+import {read} from '../core/storage.js';
+
 let initialization;
 let exports;
+
+export function excludedDay(date) {
+    const dates = read('sunhed.nutrition-breaks.v1', null)?.dates;
+    return exports.NutritionExcluded(date, dates?.join(',') ?? 'default');
+}
+
+export function showDayNotice(date) {
+    const notice = document.querySelector('#nutrition-day-notice');
+    const greeting = exports.NutritionGreeting(date);
+    const excluded = excludedDay(date);
+    notice.hidden = !greeting && !excluded;
+    notice.textContent = [greeting, excluded ? 'Nutrition day off · Log if you like. No assessment or weekly impact.' : ''].filter(Boolean).join('  ');
+    notice.dataset.season = greeting ? (date.endsWith('-12-24') ? 'christmas' : 'new-year') : '';
+    return excluded;
+}
 
 export function weightTrend(previous, weight, days) {
     return exports.WeightTrend(previous ?? NaN, weight, days);

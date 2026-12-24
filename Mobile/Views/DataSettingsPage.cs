@@ -17,7 +17,7 @@ public sealed class DataSettingsPage : ContentPage
     private readonly VerticalStackLayout _actions = new() { Spacing = 12 };
 
     /// <summary>
-    /// Builds theme selection, provider configuration and authorized account sign-in.
+    /// Builds provider configuration and authorized account sign-in.
     /// </summary>
     /// <param name="provider">The active data provider.</param>
     /// <param name="preferences">The app connection preferences.</param>
@@ -29,20 +29,8 @@ public sealed class DataSettingsPage : ContentPage
         _provider = provider;
         _session = session;
         _startNutritionSync = startNutritionSync;
-        Title = "Settings";
+        Title = "Account Settings";
         _status.SetDynamicResource(Label.TextColorProperty, Nutrition.NutritionLayout.Warning);
-        var theme = new ToolbarItem { Order = ToolbarItemOrder.Secondary, Text = "Theme" };
-        theme.Clicked += async (_, _) =>
-        {
-            var choice = await DisplayActionSheet("Theme", "Cancel", null, "Dark", "Light");
-            if ((choice is "Dark" or "Light") && Application.Current is App app)
-            {
-                var light = choice == "Light";
-                preferences.Set(App.LightPreference, light);
-                app.SelectTheme(light);
-            }
-        };
-        ToolbarItems.Add(theme);
         var url = Input("Supabase project URL", preferences.Get(ProjectUrlKey, ""));
         var key = Input("Supabase publishable key", preferences.Get(PublishableKey, ""));
         var email = Input("Email");

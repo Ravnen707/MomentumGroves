@@ -45,6 +45,7 @@ local.properties
 *.sql
 !/docs/sql/momentum-groves-mobile-nutrition.sql
 !/docs/sql/momentum-groves-mobile-nutrition-sync.sql
+!/docs/sql/momentum-groves-mobile-nutrition-breaks.sql
 
 # Secrets and local configuration; only sanitized examples may be committed
 .env

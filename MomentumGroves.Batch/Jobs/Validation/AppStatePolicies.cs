@@ -10,10 +10,14 @@ internal static class AppStatePolicies
           SELECT ARRAY['sunhed.training-programs.v3','sunhed.training-programs.v2'] training,
                  ARRAY['sunhed.done.v1','sunhed.training-history.v1'] completion,
                  ARRAY['sunhed.food.v1','sunhed.profile.v1','sunhed.goal.v1'] nutrition,
-                 ARRAY['sunhed.sick-days.v1','sunhed.cheat-days.v1'] flags
+                 ARRAY['sunhed.sick-days.v1','sunhed.cheat-days.v1'] flags,
+                 ARRAY['sunhed.nutrition-breaks.v1'] calendar
         ), expected AS (
           SELECT contract.* FROM keys CROSS JOIN LATERAL (VALUES
             ('mobile_training_rows','*',training,training[1:1],'base'),
+            ('mobile_breaks_read','r',calendar,NULL,'mobile_nutrition_breaks'),
+            ('mobile_breaks_insert','a',NULL,calendar,'mobile_nutrition_breaks'),
+            ('mobile_breaks_update','w',calendar,calendar,'mobile_nutrition_breaks'),
             ('mobile_training_completion_read','r',completion,NULL,'mobile_training_completion'),
             ('mobile_training_completion_insert','a',NULL,completion,'mobile_training_completion'),
             ('mobile_training_completion_update','w',completion,completion,'mobile_training_completion'),

@@ -1,5 +1,9 @@
 BEGIN;
 REVOKE USAGE ON SCHEMA momentum_groves FROM authenticated;
+DROP FUNCTION IF EXISTS momentum_groves.mobile_nutrition_breaks(text,jsonb);
+DROP POLICY IF EXISTS mobile_breaks_read ON momentum_groves.appstate;
+DROP POLICY IF EXISTS mobile_breaks_insert ON momentum_groves.appstate;
+DROP POLICY IF EXISTS mobile_breaks_update ON momentum_groves.appstate;
 DROP FUNCTION IF EXISTS momentum_groves.mobile_weight_progress(text,text,text,numeric);
 DROP POLICY IF EXISTS mobile_weight_read ON momentum_groves.appstate;
 DROP POLICY IF EXISTS mobile_weight_insert ON momentum_groves.appstate;

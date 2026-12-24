@@ -9,6 +9,8 @@ internal static class NutritionLayout
     public const string Accent = "AccentColor";
     public const string Sick = "SickColor";
     public const string Cheat = "CheatColor";
+    private const string Christmas = "ChristmasColor";
+    private const string NewYear = "NewYearColor";
     public const string Ink = "InkColor";
     public const string Muted = "MutedColor";
     public const string Warning = "WarningColor";
@@ -31,6 +33,11 @@ internal static class NutritionLayout
         resources["ErrorColor"] = light ? (Color)resources["DeleteColor"] : Color.FromArgb("#F08C88");
         SetFlagResources(resources, Sick, Color.FromArgb("#A8C9E2"), light ? "#176183" : "#4D6C81", light);
         SetFlagResources(resources, Cheat, Color.FromArgb("#F0A43A"), light ? "#924E00" : "#8A6432", light);
+        SetFlagResources(resources, Christmas, Color.FromArgb("#84E1AF"), light ? "#126342" : "#498263", light);
+        SetFlagResources(resources, NewYear, Color.FromArgb("#F2C94C"), light ? "#76530B" : "#877449", light);
+        resources[Christmas + "Tint"] = Color.FromArgb("#23865C");
+        resources[NewYear + "Tint"] = Color.FromArgb("#6466B0");
+        resources["ChristmasTrim"] = Color.FromArgb(light ? "#A43848" : "#F1969F");
         ApplyDay(resources, light, dayAccent);
     }
 
@@ -50,13 +57,23 @@ internal static class NutritionLayout
         resources[key + "Border"] = border;
     }
 
-    /// <summary>Resolves the daily accent while preserving sick-day precedence.</summary>
+    /// <summary>Resolves seasonal styling after explicit diary flags.</summary>
+    /// <param name="date">Local day shown in the diary.</param>
     /// <param name="sick">The selected date's sick flag.</param>
     /// <param name="cheat">The selected date's cheat flag.</param>
     /// <returns>The foreground key used to resolve the shared day resources.</returns>
-    public static string DayAccent(bool sick, bool cheat)
+    public static string DayAccent(DateOnly date, bool sick, bool cheat)
     {
-        return sick ? Sick : cheat ? Cheat : Normal;
+        if (sick || cheat)
+        {
+            return sick ? Sick : Cheat;
+        }
+        return (date.Month, date.Day) switch
+        {
+            (12, 24) => Christmas,
+            (12, 31) or (1, 1) => NewYear,
+            _ => Normal
+        };
     }
 
     /// <summary>Publishes concrete colours and brushes under stable keys for existing and newly created controls.</summary>
@@ -80,7 +97,12 @@ internal static class NutritionLayout
         var normal = key == Normal;
         var tint = normal ? accent : (Color)resources[key + "Tint"];
         var panel = (Color)resources["PanelColor"];
-        var line = normal ? Color.FromArgb(light ? "#C5D2CB" : "#37474A") : accent.WithAlpha(.72f);
+        var line = key switch
+        {
+            Normal => Color.FromArgb(light ? "#C5D2CB" : "#37474A"),
+            Christmas or NewYear => accent.WithAlpha(.52f),
+            _ => accent.WithAlpha(.72f)
+        };
         var card = normal ? panel : tint.WithAlpha(.20f);
         var button = normal ? (light ? panel : Color.FromArgb("#233631")) : tint.WithAlpha(.24f);
         var highlight = normal ? (light ? accent.WithAlpha(.12f) : Color.FromArgb("#203529")) : tint.WithAlpha(.30f);
@@ -94,7 +116,12 @@ internal static class NutritionLayout
         resources["DividerColor"] = normal ? line : resources[key + "Border"];
         resources["LineColor"] = line;
         resources["LineBrush"] = outline;
-        resources["ChevronColor"] = normal ? resources[Ink] : accent;
+        resources["ChevronColor"] = key switch
+        {
+            Normal => resources[Ink],
+            Christmas => resources["ChristmasTrim"],
+            _ => accent
+        };
         resources["CheckColor"] = normal && !light ? Color.FromArgb("#67C79C") : accent;
         resources["TrainingPanel"] = normal && !light ? Color.FromArgb("#1A2025") : card;
         resources["TrainingLine"] = normal && !light ? new SolidColorBrush(Color.FromArgb("#303A40")) : outline;
@@ -111,11 +138,16 @@ internal static class NutritionLayout
         resources["RingTrack"] = resources["ProgressTrack"];
 
         // Web nutritionColor overrides the assessed zone on flagged dates, independently of the surface tint.
-        var flagged = key == Sick ? Color.FromArgb("#8FB4CE") : Color.FromArgb("#FFA500");
-        resources[ZonePaused] = normal ? resources[Muted] : flagged;
-        resources[ZoneWarning] = normal ? Color.FromArgb("#F2C94C") : flagged;
-        resources[ZoneGood] = normal ? Color.FromArgb("#A6DA7E") : flagged;
-        resources[ZoneOver] = normal ? Color.FromArgb("#FF1111") : flagged;
+        var flagged = key switch
+        {
+            Sick => Color.FromArgb("#8FB4CE"),
+            Cheat => Color.FromArgb("#FFA500"),
+            _ => null
+        };
+        resources[ZonePaused] = flagged ?? (normal ? resources[Muted] : accent);
+        resources[ZoneWarning] = flagged ?? Color.FromArgb("#F2C94C");
+        resources[ZoneGood] = flagged ?? Color.FromArgb("#A6DA7E");
+        resources[ZoneOver] = flagged ?? Color.FromArgb("#FF1111");
     }
 
     /// <summary>Applies action colours independently of the button's layout and click handler.</summary>

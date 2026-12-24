@@ -1,4 +1,5 @@
 using MomentumGroves.Core.Dates;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
@@ -26,7 +27,7 @@ internal sealed class NutritionView : ContentView
     private ContentPage? _logPage;
     public bool Busy => _opening || _mutating;
     private IReadOnlyList<NutrientBand> _displayedBands = [];
-    private (string Target, bool Sick, bool Cheat, bool Fibre, bool Incomplete)? _displayedOverview;
+    private (string Date, string Target, bool Sick, bool Cheat, bool Fibre, bool Incomplete)? _displayedOverview;
     private readonly Label _empty = Text("No entries for this date.", true);
     private CancellationTokenSource? _read;
     private bool _visible;
@@ -338,8 +339,9 @@ internal sealed class NutritionView : ContentView
         _empty.IsVisible = _diary && _model.Entries.Count == 0;
         SetAppearance(day.SickDay, day.CheatDay);
         var (bands, completeFiber) = _diary ? (Array.Empty<NutrientBand>(), false) : _model.Overview();
-        var effective = NutritionLayout.EffectiveTarget(_model.Settings, "Targets effective");
-        var display = (effective, day.SickDay, day.CheatDay, day.FiberActive, day.Entries.Count > 0 && !completeFiber);
+        var off = NutritionCalendar.Excluded(day.Date, day.BreakDates);
+        var effective = off ? "Logged amounts only" : NutritionLayout.EffectiveTarget(_model.Settings, "Targets effective");
+        var display = (day.Date, effective, day.SickDay, day.CheatDay, day.FiberActive, day.Entries.Count > 0 && !completeFiber);
         if (_displayedOverview == display && _displayedBands.SequenceEqual(bands))
         {
             return;
@@ -348,7 +350,20 @@ internal sealed class NutritionView : ContentView
         _displayedOverview = display;
         _displayedBands = bands;
         _overview.Children.Clear();
-        if (day.SickDay || day.CheatDay)
+        var greeting = NutritionCalendar.Greeting(day.Date);
+        if (greeting.Length > 0)
+        {
+            var title = NutritionLayout.Heading(greeting);
+            title.HorizontalTextAlignment = TextAlignment.Center;
+            title.SetDynamicResource(Label.TextColorProperty,
+                day.Date.EndsWith("-12-24", StringComparison.Ordinal) ? NutritionLayout.Normal : NutritionLayout.Warning);
+            _overview.Children.Add(NutritionLayout.Surface(title, highlight: true));
+        }
+        if (off)
+        {
+            _overview.Children.Add(Text("Nutrition day off · Log if you like. No assessment or weekly impact."));
+        }
+        else if (day.SickDay || day.CheatDay)
         {
             var status = day.SickDay
                 ? "Sick day active · assessment paused"
@@ -386,7 +401,7 @@ internal sealed class NutritionView : ContentView
     /// <param name="cheat">The confirmed cheat flag.</param>
     private void SetAppearance(bool sick, bool cheat)
     {
-        ((App)Application.Current!).SelectDay(sick, cheat);
+        ((App)Application.Current!).SelectDay(Date, sick, cheat);
         StyleToggle(_sick, sick, NutritionLayout.Sick);
         StyleToggle(_cheat, cheat, NutritionLayout.Cheat);
     }

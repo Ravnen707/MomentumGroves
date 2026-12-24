@@ -260,6 +260,8 @@ With `ConnectionStrings:Supabase` unset or blank, MomentumGroves uses local SQLi
 
 ### Optional Supabase PostgreSQL
 
+**Admin → Nutrition days off** excludes one-time and recurring dates from assessments and weekly balances while keeping diary entries. December 24, December 31 and January 1 recur by default. SQLite keeps these settings locally. Sharing with Mobile requires the [calendar migration](docs/mobile-nutrition-integration.md).
+
 For shared Weight Progress, update Web (including its browser runtime), then apply [mobile weight SQL](docs/sql/momentum-groves-mobile-weight.sql) after the mobile nutrition setup. Reload existing browser tabs. The migration reuses application state and restricts writes to the approved account. No SQLite migration is needed.
 
 Set `ConnectionStrings:Supabase` in .NET User Secrets for Development, or supply `ConnectionStrings__Supabase` through the deployment's secret store. Use the project's PostgreSQL connection string for the direct connection or session pooler. For certificate and hostname verification, download the CA certificate from Supabase **Database Settings → SSL Configuration**, then set `SSL Mode=VerifyFull` and point `Root Certificate` to the downloaded file. The app defaults to `SSL Mode=Require` when the connection string omits an SSL mode.
@@ -878,6 +880,8 @@ Hvis `ConnectionStrings:Supabase` er angivet, bruger webappen PostgreSQL til tr�
 Når `ConnectionStrings:Supabase` er tom eller udeladt, bruger MomentumGroves lokale SQLite-databaser og læser øvelsesbilleder fra `wwwroot/TrainingImages`. Mappen indeholder eksempelbilleder. Tilføj en JPG-, PNG- eller WebP-fil, åbn billedvælgeren for en øvelse, og vælg **Pick from program**. Du kan også vælge **Upload picture** i editoren for at gemme et billede i samme mappe.
 
 ### Valgfri PostgreSQL via Supabase
+
+**Admin → Nutrition days off** udelader enkelte og årlige datoer fra vurderinger og ugens balance uden at slette måltider. Den 24. og 31. december samt 1. januar gentages som standard. SQLite gemmer datoerne lokalt. Deling med Mobile kræver [kalendermigreringen](docs/mobile-nutrition-integration.md).
 
 For fælles vægtregistrering skal du opdatere Web inklusive browserens runtime og køre [SQL til vægt](docs/sql/momentum-groves-mobile-weight.sql) efter opsætning af mobil ernæring. Genindlæs åbne faner. Migreringen genbruger eksisterende data og begrænser skrivning til den godkendte konto. SQLite kræver ingen migrering.
 

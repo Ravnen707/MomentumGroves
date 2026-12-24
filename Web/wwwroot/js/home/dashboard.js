@@ -10,6 +10,7 @@ import {fmt, esc, setText, setHTML, monday, shift} from "../core/utils.js";
 import {selectedDate} from "../core/selected-date.js";
 import {isCheatDay} from "../tracking/cheat-days.js";
 import {isSickDay, fiberActive, fiberKnown, fiberComplete} from "../tracking/sick-days.js";
+import {excludedDay, showDayNotice} from "../tracking/nutrition-runtime.js";
 import {
     nutritionColor,
     updateZoneDisplay,
@@ -70,17 +71,22 @@ function drawChart() {
     const definition = definitions[metric];
     const day = selectedDate();
     const dates = Array.from({length: 7}, (_, index) => shift(day, index - 6));
-    const goals = dates.map(date => getGoals(date));
-    const chartTargets = goals.map(goal => goal.kcal > 0 ? goal[metric] : null);
-    const values = dates.map(date => metric === 'fiber' && (!fiberActive(date) || !fiberComplete(date))
+    const goals = dates.map(date => excludedDay(date) ? null : getGoals(date));
+    const chartTargets = goals.map(goal => goal?.kcal > 0 ? goal[metric] : null);
+    const values = dates.map(date => excludedDay(date) || metric === 'fiber' && (!fiberActive(date) || !fiberComplete(date))
         ? null : totals(date)[metric]);
     const max = Math.max(...chartTargets, ...values, 1) * 1.12;
     const unit = definition.unit;
     root.innerHTML = dates.map((date, index) => {
         const value = values[index];
         const goal = chartTargets[index];
-        const difference = (value ?? 0) - goal;
         const label = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'short'});
+        if (excludedDay(date)) {
+            return `<div class="bar-col" title="${date} · Nutrition day off"><div class="bar-number">–</div>` +
+                `<div class="bar-wrap"></div><div class="bar-label">${label}<small class="bar-date">${date.slice(8)}/${date.slice(5, 7)}</small></div>` +
+                '<div class="bar-difference">Off</div></div>';
+        }
+        const difference = (value ?? 0) - goal;
         const sick = isSickDay(date);
         const cheat = isCheatDay(date);
         const excluded = sick || goal === null;
@@ -101,10 +107,10 @@ function drawChart() {
             `<div class="bar-difference" title="${status.title}">${change}</div></div>`;
     }).join('');
     const selectedTarget = chartTargets.at(-1);
-    const targetLabel = selectedTarget === null ? `No ${definition.name} target for the selected date.`
+    const targetLabel = excludedDay(dates.at(-1)) ? 'Nutrition day off.' : selectedTarget === null ? `No ${definition.name} target for the selected date.`
         : `Target for ${definition.name} on the selected date: ${fmt(selectedTarget)} ${definition.unit}.`;
     setText('#week-chart-goal', targetLabel + ' Each bar uses the target for its date. ' +
-        'Sick days are shown without target assessment. Logged cheat days with a target count towards the balance.');
+        'Sick days and days off are excluded. Other logged days with a target count towards the balance.');
 }
 
 function dayCount(count, kind) {
@@ -136,11 +142,12 @@ function renderCalorieBalance() {
     const metric = metrics[key];
     const day = selectedDate();
     const dates = Array.from({length: 7}, (_, i) => shift(day, i - 6));
-    const targets = new Map(dates.map(date => [date, getGoals(date)]));
+    const eligible = dates.filter(date => !excludedDay(date));
+    const targets = new Map(eligible.map(date => [date, getGoals(date)]));
     const entries = food();
-    const sickCount = dates.filter(isSickDay).length;
-    const cheatCount = dates.filter(date => isCheatDay(date) && !isSickDay(date)).length;
-    const recorded = dates.filter(date => targets.get(date).kcal > 0 && !isSickDay(date) && (key !== 'fiber' || (fiberActive(date)
+    const sickCount = eligible.filter(isSickDay).length;
+    const cheatCount = eligible.filter(date => isCheatDay(date) && !isSickDay(date)).length;
+    const recorded = eligible.filter(date => targets.get(date).kcal > 0 && !isSickDay(date) && (key !== 'fiber' || (fiberActive(date)
         && fiberComplete(date))) && entries.some(item => item.date === date));
     const daysCount = recorded.length;
     const expected = recorded.reduce((sum, date) => sum + targets.get(date)[key], 0);
@@ -151,14 +158,14 @@ function renderCalorieBalance() {
     setText('#balance-heading', `${metric.name} – last 7 days`);
     const sickDays = dayCount(sickCount, 'sick');
     const cheatDays = dayCount(cheatCount, 'cheat');
-    setText('#balance-days', [`${daysCount} of 7 days`, sickDays, cheatDays].filter(Boolean).join(' · '));
+    setText('#balance-days', [`${daysCount} of ${eligible.length} days`, dayCount(7 - eligible.length, 'excluded'), sickDays, cheatDays].filter(Boolean).join(' · '));
     setText('#balance-actual',
         daysCount
         ? `Logged: ${fmt(actual)} ${metric.unit} · Target for ${daysCount} days: ${fmt(
         expected)} ${metric.unit}` : 'No logged days yet');
     const sickNote = sickDays ? sickDays + ' excluded from both actual intake and targets. ' : '';
     const cheatNote = cheatDays ? cheatDays + ' included in both actual intake and targets. ' : '';
-    setText('#balance-note', 'Logged days with targets count towards the balance, except sick days. ' +
+    setText('#balance-note', 'Logged days with targets count towards the balance, except sick days and days off. ' +
         `${sickNote}${cheatNote}Fixed ranges for the total difference; no averaging.`);
 
     const zoneElements = document.querySelectorAll('#balance-zones .balance-zone');
@@ -188,7 +195,7 @@ function renderCalorieBalance() {
     });
     if (!daysCount || !Number.isFinite(expected)) {
         totalElement.textContent = '–';
-        statusElement.textContent = [...targets.values()].some(goal => goal.kcal > 0)
+        statusElement.textContent = !eligible.length ? 'All seven days excluded' : [...targets.values()].some(goal => goal.kcal > 0)
             ? 'No eligible logged days yet' : 'Save a calculation to set your daily targets';
         totalElement.style.color = 'var(--muted)';
         statusElement.style.color = 'var(--muted)';
@@ -283,16 +290,17 @@ function remainingLabel(date, delta, unit) {
 
 function renderHomeNutrient(key, date, t, g, hasTargets, needsFibre) {
     const unit = key === 'kcal' ? 'kcal' : 'g', delta = g[key] - t[key];
+    const off = excludedDay(date);
     const incomplete = key === 'fiber' && needsFibre;
     const intake = incomplete && !fiberKnown(date) ? '–' : fmt(t[key]);
     setHTML(`#${key}-stat .stat-value`,
-        hasTargets ? `${intake} <small>/ ${fmt(g[key])} ${unit}</small>` : '0<small>/0</small>');
+        off ? `${intake} <small>${unit}</small>` : hasTargets ? `${intake} <small>/ ${fmt(g[key])} ${unit}</small>` : '0<small>/0</small>');
     setProgress(`#${key}-bar`, t[key], g[key], date, key);
     updateZoneDisplay(key, t[key], g[key], date, 'home');
     if (incomplete) setText('#fiber-zone', intake === '–' ? '' : 'Partial intake');
     const stat = document.querySelector(`#${key}-stat`);
-    if (stat) stat.classList.toggle('cheat-over', hasTargets && !incomplete && isCheatDay(date) && t[key] > g[key]);
-    setText(`#${key}-remaining`, !hasTargets || incomplete ? '' : remainingLabel(date, delta, unit));
+    if (stat) stat.classList.toggle('cheat-over', !off && hasTargets && !incomplete && isCheatDay(date) && t[key] > g[key]);
+    setText(`#${key}-remaining`, off || !hasTargets || incomplete ? '' : remainingLabel(date, delta, unit));
 }
 
 function renderHome() {
@@ -300,7 +308,8 @@ function renderHome() {
     const date = selectedDate();
     const t = totals(date), g = getGoals(date);
     const hasTargets = g.kcal > 0;
-    const needsFibre = hasTargets && !fiberComplete(date);
+    const off = showDayNotice(date);
+    const needsFibre = (off || hasTargets) && !fiberComplete(date);
     for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {
         renderHomeNutrient(key, date, t, g, hasTargets, needsFibre);
     }
@@ -309,7 +318,7 @@ function renderHome() {
     const homeSick = document.querySelector('#home-sick-status');
     if (homeSick) homeSick.hidden = !isSickDay(date);
     const homeCheat = document.querySelector('#home-cheat-status');
-    if (homeCheat) homeCheat.hidden = !isCheatDay(date);
+    if (homeCheat) homeCheat.hidden = off || !isCheatDay(date);
     document.querySelector('.stats.stats-four')?.classList.toggle('cheat-day-stats',
         isCheatDay(date) && !isSickDay(date));
     renderHomeWorkouts(date);
