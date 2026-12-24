@@ -1,8 +1,9 @@
 # MomentumGroves
 
-## Latest release updates
+## Release and patch notes
 
-**[Web release updates](Web/CURRENT_RELEASE.md)** · **[Mobile release updates](Mobile/CURRENT_RELEASE.md)**
+- **Web** · [Release notes](Web/CURRENT_RELEASE.md) · [Patch notes](Web/CURRENT_PATCH.md)
+- **Mobile** · [Release notes](Mobile/CURRENT_RELEASE.md) · [Patch notes](Mobile/CURRENT_PATCH.md)
 
 <details>
 <summary>English</summary>

@@ -1,6 +1,6 @@
 # Momentum Groves Mobile
 
-**[Latest Mobile release updates](CURRENT_RELEASE.md)**
+**[Mobile release notes](CURRENT_RELEASE.md)** · **[Mobile patch notes](CURRENT_PATCH.md)**
 
 Mobile starts in dark mode independently of Android. Choose **More → Themes** to switch between Dark and Light. The app remembers your choice on this device.
 

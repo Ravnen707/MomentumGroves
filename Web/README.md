@@ -1,6 +1,6 @@
 # MomentumGroves
 
-**[Latest Web release updates](CURRENT_RELEASE.md)**
+**[Web release notes](CURRENT_RELEASE.md)** · **[Web patch notes](CURRENT_PATCH.md)**
 
 [Standalone Windows publication, installation and data transfer](docs/Windows.md)
 
