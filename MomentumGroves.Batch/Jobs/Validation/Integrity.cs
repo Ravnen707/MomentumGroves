@@ -15,7 +15,8 @@ internal sealed class Integrity(NpgsqlTransaction transaction, List<JobCheck> ch
         "sunhed.food.v1", "sunhed.workouts.v1", "sunhed.done.v1", "sunhed.training-programs.v1",
         "sunhed.training-programs.v2", "sunhed.training-programs.v3", "sunhed.training-history.v1",
         "sunhed.profile.v1", "sunhed.goal.v1", "sunhed.cheat-days.v1", "sunhed.sick-days.v1",
-        "sunhed.weight-history.v1", "sunhed.weight-goals.v1", "sunhed.fiber-start.v1", "momentum.drinks.recent.v1"
+        "sunhed.weight-history.v1", "sunhed.weight-goals.v1", "sunhed.fiber-start.v1", "momentum.drinks.recent.v1",
+        "sunhed.nutrition-breaks.v1"
     ];
 
     private static readonly (string Table, string Column, string Parent, string OnDelete)[] References =

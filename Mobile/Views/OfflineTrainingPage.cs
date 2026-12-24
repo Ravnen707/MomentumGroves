@@ -483,7 +483,8 @@ public sealed class OfflineTrainingPage : ContentPage
 
             var programme = _selection.Items[index];
             var completed = _completion.IsCompleted(programme.Id);
-            ((Button)_options.Children[index]).Text = completed ? $"✓ {programme.Title}" : programme.Title;
+            var title = ProgrammeTitle(programme);
+            ((Button)_options.Children[index]).Text = completed ? $"✓ {title}" : title;
         }
     }
 
@@ -578,6 +579,15 @@ public sealed class OfflineTrainingPage : ContentPage
         }.OfType<string>().Where(text => text.Length > 0));
     }
 
+    /// <summary>Displays the Danish default title in English without renaming the stored programme.</summary>
+    /// <param name="programme">Programme shown in the selector or heading.</param>
+    /// <returns>The English default or the original custom title.</returns>
+    private static string ProgrammeTitle(Programme programme)
+    {
+        return string.Equals(programme.Title?.Trim(), "Nyt program", StringComparison.OrdinalIgnoreCase)
+            ? "New programme" : programme.Title;
+    }
+
     /// <summary>
     /// Builds the selected programme heading followed by its exercises in stored order.
     /// </summary>
@@ -594,7 +604,7 @@ public sealed class OfflineTrainingPage : ContentPage
         var count = programme.Exercises.Count;
         var summary = count == 1 ? "1 exercise" : $"{count} exercises";
         var description = string.IsNullOrWhiteSpace(programme.Subtitle) ? summary : $"{programme.Subtitle}\n{summary}";
-        rows.Add((programme.Title, description, null));
+        rows.Add((ProgrammeTitle(programme), description, null));
         foreach (var exercise in programme.Exercises)
         {
             rows.Add((exercise.Name, null, exercise));
@@ -608,7 +618,7 @@ public sealed class OfflineTrainingPage : ContentPage
     private void ShowProgramme(IEnumerable<string>? changed = null)
     {
         var programme = _selection.Selected;
-        _selector.Text = programme == null ? "Select programme ▾" : $"{programme.Title} ▾";
+        _selector.Text = programme == null ? "Select programme ▾" : $"{ProgrammeTitle(programme)} ▾";
         _completion.SelectProgramme(programme?.Id);
         var previousSelection = _displayedId;
         _displayedId = programme?.Id;

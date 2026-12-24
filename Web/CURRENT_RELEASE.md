@@ -1,15 +1,17 @@
-# MomentumGroves Web 1.6
+# MomentumGroves Web 1.7
 
 ## Release overview
 
-Web 1.6 adds millilitre servings for saved drinks and foods measured per 100 ml. Gram-based foods continue to use grams.
+Web 1.7 adds optional days off from nutrition tracking and shares Weight Progress with Mobile through Supabase.
 
-## My Servings and food diary
+## Nutrition days off
 
-- Serving creation and editing show the selected food’s unit. Switching between grams and millilitres clears the quantity to prevent accidental conversion.
-- Serving search, meal previews and diary edits display the correct unit. New serving nutrition values use up to two decimal places.
-- Foods with linked servings keep their original measurement unit, protecting existing serving quantities.
+- Admin now lets you add one-time or yearly dates and remove any exclusion. December 24, December 31 and January 1 are included by default.
+- Meals remain visible and editable. Daily target assessments pause, the weekly chart marks the day as off, and the balance excludes both intake and targets.
+- The dashboard and Food Diary show seasonal greetings and colours on Christmas Eve, New Year’s Eve and New Year’s Day.
+- Supabase users share their excluded dates with Mobile. SQLite keeps them local.
 
-## Mobile synchronization
+## Weight Progress
 
-- Imports and Supabase synchronization support both gram and millilitre servings. Imported servings must match the source food’s unit and nutrition.
+- Web and Mobile use the same weight trend and milestone calculations. Supabase users share weigh-ins, days marked **Not weighed**, milestones and calculator goals.
+- Web warns when another session has changed the history or milestones, preventing an outdated save from overwriting newer edits or restoring deleted entries.

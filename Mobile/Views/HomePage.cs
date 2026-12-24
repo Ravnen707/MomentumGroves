@@ -56,7 +56,7 @@ public sealed class HomePage : Shell
         _trainingPage = null;
         _nutrition?.Deactivate();
         _nutrition = null;
-        ((App)Application.Current!).SelectDay(false, false);
+        ((App)Application.Current!).SelectDay(DateOnly.FromDateTime(DateTime.Today), false, false);
         if (_sections.Items.Count != 0)
         {
             for (var index = MoreIndex - 1; index >= 0; index--)
@@ -102,7 +102,7 @@ public sealed class HomePage : Shell
             var local = Menu("Nutrition", "Daily monitoring", NutritionSymbol.Calories);
             local.Children.Add(NutritionLayout.Section("Standalone mode",
                 Text(
-                    "You can save foods and sync them with your PC. To use the daily diary, configure Supabase in More → Settings.")));
+                    "You can save foods and sync them with your PC. To use the daily diary, configure Supabase in More → Account Settings.")));
             root.Content = new ScrollView { Content = local };
         }
 
@@ -114,11 +114,30 @@ public sealed class HomePage : Shell
     private View BuildMore()
     {
         var more = Menu("More", "Momentum Groves", NutritionSymbol.More);
-        more.Children.Add(Link("Settings", NutritionSymbol.Settings, _services.GetRequiredService<DataSettingsPage>));
+        more.Children.Add(Link("Account Settings", NutritionSymbol.Settings, _services.GetRequiredService<DataSettingsPage>));
+        more.Children.Add(Card("Themes", NutritionSymbol.Theme, ChooseThemeAsync));
+        if (_provider.IsCloud)
+        {
+            more.Children.Add(Link("Nutrition days off", NutritionSymbol.Calendar,
+                () => new NutritionBreaksPage(_services.GetRequiredService<SupabaseNutritionStore>(), _provider)));
+        }
         more.Children.Add(Link("PC Settings", NutritionSymbol.Refresh, _services.GetRequiredService<PcSyncPage>));
         more.Children.Add(Link("Application Updates", NutritionSymbol.Queue,
             _services.GetRequiredService<UpdatesPage>));
         return new ScrollView { Content = more };
+    }
+
+    /// <summary>Applies and remembers an explicit appearance choice from More.</summary>
+    /// <returns>Completion of the theme picker.</returns>
+    private async Task ChooseThemeAsync()
+    {
+        var choice = await DisplayActionSheet("Themes", "Cancel", null, "Dark", "Light");
+        if (choice is "Dark" or "Light" && Application.Current is App app)
+        {
+            var light = choice == "Light";
+            _services.GetRequiredService<IPreferences>().Set(App.LightPreference, light);
+            app.SelectTheme(light);
+        }
     }
 
     /// <summary>Separates consumption from the reusable food library.</summary>
@@ -194,6 +213,9 @@ public sealed class HomePage : Shell
         {
             training.Children.Add(Card("Calculator", NutritionSymbol.Calculator, OpenCalculatorAsync));
         }
+
+        training.Children.Add(Link("Weight Progress", NutritionSymbol.Health,
+            () => _services.GetRequiredService<WeightProgressPage>()));
 
         return new ScrollView { Content = training };
     }

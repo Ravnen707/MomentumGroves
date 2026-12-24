@@ -255,6 +255,7 @@ BEGIN
     WHERE value->>'date' = day_key;
 
     RETURN jsonb_build_object('status', 'ok', 'date', day_key, 'entries', entries,
+        'breakDates', mobile_nutrition_state('sunhed.nutrition-breaks.v1')->'dates',
         'sickDay', coalesce((mobile_nutrition_state('sunhed.sick-days.v1')->day_key) = 'true'::jsonb, false),
         'cheatDay', coalesce((mobile_nutrition_state('sunhed.cheat-days.v1')->day_key) = 'true'::jsonb, false),
         'fiberActive', day_key >= coalesce(mobile_nutrition_state('sunhed.fiber-start.v1') #>> '{}', '9999-12-31'));

@@ -4,6 +4,8 @@ This specification is for Codex working in the separate MomentumGroves Mobile re
 
 ## Deploy through Supabase SQL Editor
 
+For **Nutrition days off**, apply [the calendar migration](sql/momentum-groves-mobile-nutrition-breaks.sql) after the nutrition and sync steps below. On an existing installation with both prerequisites, run only the calendar migration. It extends the diary response and enables account-restricted, version-checked settings. No diary rows are rewritten. Deploy the matching Web browser runtime and Mobile client, then reload open dashboards.
+
 1. Confirm this project already has the mobile Data API setup from the Mobile repository's `docs/supabase-setup.md`. This includes the exposed `momentum_groves` schema, the web host's `MobileDataApi__Enabled=true`, and the account-restricted `mobile_require_account()` owned by `momentum_mobile_rpc`. Continue using the same account UUID and publishable client credentials.
 2. Deploy this web version to every instance sharing the database and retire older binaries before enabling the nutrition RPCs. Reload open web tabs. The upgraded server rejects legacy unconditional cloud writes to the three nutrition keys. The new web endpoints work before SQL installation.
 3. Review [the complete migration](sql/momentum-groves-mobile-nutrition.sql). In the intended Supabase project's SQL Editor, open a new query as the database administrator who manages the existing RPC owner role. Paste the entire file and run it as a single transaction. The script reuses the already installed account authorization and requires no UUID substitution. It reloads the PostgREST schema cache on commit. Reapplying this migration replaces the same functions and named policies.

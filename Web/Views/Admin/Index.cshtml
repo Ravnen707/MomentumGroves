@@ -11,6 +11,7 @@
     <title>Administration – Momentum Groves</title>
     <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true"/>
     <script src="~/js/admin/admin.js" asp-append-version="true" defer></script>
+    <script src="~/js/admin/nutrition-breaks.js" asp-append-version="true" defer></script>
 </head>
 <body>
 <div class="admin-shell">
@@ -24,8 +25,7 @@
     <main class="admin-main">
         <header>
             <span class="eyebrow">Administration</span>
-            <h1>Databases</h1>
-            <p>Manage the DTU Frida dataset. Your personal momentum.db is unaffected.</p>
+            <h1>Settings and databases</h1>
         </header>
         @if (Context.RequestServices.GetService<MomentumGroves.Service.WebUpdateService>() is { } updates)
         {
@@ -98,6 +98,17 @@
                 <span><strong>Update in progress</strong>
                     <span class="loading-description">Update in progress; this may take a while. Keep this page open.</span></span>
             </output>
+        </section>
+        <section class="admin-card" aria-labelledby="breaks-heading">
+            <h2 id="breaks-heading">Nutrition days off</h2>
+            <p>Keep optional diary entries. Skip daily assessments and leave both intake and targets out of the weekly balance.</p>
+            <form id="nutrition-breaks" class="button-row" data-defaults="@(string.Join(",", MomentumGroves.Core.Nutrition.NutritionCalendar.Defaults))">
+                <label>Date <input type="date" required name="day" /></label>
+                <label><input type="checkbox" name="yearly" /> Every year</label>
+                <button class="button" disabled>Add date</button>
+            </form>
+            <div id="break-list"></div>
+            <output class="status" id="break-status" aria-live="polite"></output>
         </section>
         <section class="admin-card" aria-labelledby="test-heading">
             <h2 id="test-heading">Test</h2>

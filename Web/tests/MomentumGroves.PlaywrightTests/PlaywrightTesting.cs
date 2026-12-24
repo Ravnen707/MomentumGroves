@@ -3,7 +3,7 @@ using Microsoft.Playwright;
 namespace MomentumGroves.PlaywrightTests;
 
 [TestFixture]
-public class Tests : IsolatedPageTest
+public class Tests : NutritionPageTest
 {
     /// <summary>
     /// Verifies that the dashboard shows the fat range for a saved target and can close the dialog.
@@ -12,21 +12,7 @@ public class Tests : IsolatedPageTest
     [Test]
     public async Task DashboardShowsNutritionRangesAndLetsTheUserCloseThem()
     {
-        var savedTargets = await Page.Context.APIRequest.PutAsync($"{BaseUrl}/api/momentum-data/sunhed.goal.v1", new()
-        {
-            DataObject = new
-            {
-                byDate = new Dictionary<string, object>
-                {
-                    ["2000-01-01"] = new
-                    {
-                        profile = new { targetWeight = 80 },
-                        goals = new { kcal = 2400, protein = 120, carbs = 300, fat = 80, fiber = 30 }
-                    }
-                }
-            }
-        });
-        await Expect(savedTargets).ToBeOKAsync();
+        await SaveTargetsAsync(OrdinaryDay);
         await Page.GotoAsync(BaseUrl);
         await Expect(Page.GetByRole(AriaRole.Heading, new()
         {

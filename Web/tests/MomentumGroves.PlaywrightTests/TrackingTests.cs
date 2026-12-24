@@ -5,7 +5,7 @@ using static MomentumGroves.PlaywrightTests.Helper.MutationChecks;
 namespace MomentumGroves.PlaywrightTests;
 
 [TestFixture]
-public class TrackingTests : IsolatedPageTest
+public class TrackingTests : NutritionPageTest
 {
     /// <summary>Checks same-date edits, skipped days, milestones, chart points and deletion.</summary>
     /// <returns>A task completed when the weight history and chart are empty again.</returns>
@@ -104,6 +104,7 @@ public class TrackingTests : IsolatedPageTest
         await Page.GotoAsync(BaseUrl + "/BodyMetrics");
         var form = Page.Locator("#calculator-form");
         await Expect(form).ToHaveJSPropertyAsync("inert", false);
+        await Expect(Page.Locator("#selected-date")).ToHaveValueAsync(OrdinaryDay);
         await MarkDocumentAsync(Page);
         await form.Locator("[name=weight]").FillAsync("100");
         await form.Locator("[name=targetWeight]").FillAsync("85");
@@ -187,7 +188,7 @@ public class TrackingTests : IsolatedPageTest
         await Expect(recent.Locator(".tag")).ToHaveTextAsync("221 kcal");
         await recent.Locator("[data-close-dialog]").ClickAsync();
         await Expect(recent).ToBeHiddenAsync();
-        await Page.Locator("#selected-date").FillAsync("2000-01-01");
+        await Page.Locator("#selected-date").FillAsync(PreviousDay);
         await Expect(Page.Locator("#home-meals")).ToHaveTextAsync("No meals logged for this date.");
         await Expect(Page.Locator("#kcal-remaining")).ToBeEmptyAsync();
         await Expect(Page.Locator("#balance-days")).ToHaveTextAsync("0 of 7 days");

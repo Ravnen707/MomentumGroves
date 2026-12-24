@@ -5,7 +5,7 @@ using static MomentumGroves.PlaywrightTests.Helper.MutationChecks;
 namespace MomentumGroves.PlaywrightTests;
 
 [TestFixture]
-public class FoodLibraryTests : IsolatedPageTest
+public class FoodLibraryTests : NutritionPageTest
 {
     /// <summary>Verifies that food mutations update the list, nutrition and count while preserving the seeded food.</summary>
     /// <returns>A task completed after restoring the original list.</returns>
@@ -110,6 +110,7 @@ public class FoodLibraryTests : IsolatedPageTest
         try
         {
             await diary.GotoAsync(BaseUrl + "/Food");
+            await Expect(diary.Locator("#selected-date")).ToHaveValueAsync(OrdinaryDay);
             await Expect(diary.Locator("#meal-count")).ToHaveTextAsync("0 entries");
             await MarkDocumentAsync(diary);
             await diary.Locator("#open-food").ClickAsync();

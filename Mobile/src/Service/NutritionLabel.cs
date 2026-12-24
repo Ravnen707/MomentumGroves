@@ -20,7 +20,9 @@ public static class NutritionLabel
 
     private static readonly Regex Reference = new(
         @"reference\s*(?:intake|indtag)|daily value|dagligt reference|gennemsnitlig voksen|average adult|8\s*400\s*kj\s*/?\s*2\s*000\s*kcal|\b(?:ri|gda)\b.*(?:kj|kcal)|^\s*[*†(]*\s*(?:(?:energy|energi|calories)\s*:?\s*)?(?:2\s*000\s*kcal|8\s*400\s*kj)\s*[/)*]*$");
+
     private static readonly Regex ReferenceColumn = new(@"%|\b(?:ri|gda|dv|referenceindtag|reference intake)\b");
+
     private static readonly Regex NamedProduct = new(
         @"^(?:(?:product name|produktnavn|varebetegnelse|varenavn)\s*[:\-]?\s+|(?:product|produkt)\s*[:\-]\s*)(.+)$",
         RegexOptions.IgnoreCase);
@@ -47,7 +49,8 @@ public static class NutritionLabel
         var columns = ReadTable(table);
         var standard = columns.FirstOrDefault(column => !column.Serving && column.HasValues);
         return columns.Where(column => column.HasValues ||
-                standard != null && column.Serving && column.Quantity > 0 && column.Unit == standard.Unit)
+                                       standard != null && column.Serving && column.Quantity > 0 &&
+                                       column.Unit == standard.Unit)
             .Select(column => column with { ProductName = name }).ToList();
     }
 
@@ -76,7 +79,8 @@ public static class NutritionLabel
 
             if (row[0].CenterY < body.Min(word => word.CenterY) && row.Average(word => word.Height) >= height * 1.6 &&
                 text.Length is >= 3 and <= 80 && text.All(c => char.IsLetter(c) || " -'&".Contains(c)) &&
-                !Regex.IsMatch(Line(row), "nutrition|næring|indhold|deklaration|information|typical|ingredients|portion|serving|average|værdi|facts"))
+                !Regex.IsMatch(Line(row),
+                    "nutrition|næring|indhold|deklaration|information|typical|ingredients|portion|serving|average|værdi|facts"))
             {
                 titles.Add(text);
             }
@@ -91,7 +95,7 @@ public static class NutritionLabel
     private static List<LabelColumn> ReadTable(List<List<LabelWord>> rows)
     {
         var headers = rows.Where(row => Header.IsMatch(Line(row)) && !Nutrient.IsMatch(Line(row)) &&
-            !Qualified.IsMatch(Line(row))).ToList();
+                                        !Qualified.IsMatch(Line(row))).ToList();
         foreach (var header in headers)
         {
             MarkServingAmount(header);
@@ -115,7 +119,7 @@ public static class NutritionLabel
         }
 
         var data = rows.Where(row => Nutrient.IsMatch(Line(row)) && !Excluded.IsMatch(Line(row)) &&
-            !Reference.IsMatch(Line(row))).ToList();
+                                     !Reference.IsMatch(Line(row))).ToList();
         if (heading != null)
         {
             RemoveReferenceColumn(data, heading, matches);
@@ -151,7 +155,8 @@ public static class NutritionLabel
             var amount = ServingSize.Match(text);
             if (!amount.Success || amount.Value != text ||
                 below[0].CenterY - header[0].CenterY > 2 * header.Max(word => word.Height) ||
-                Math.Abs(Anchor(header, portion) - (below[0].Left + below[^1].Right) / 2d) > below[^1].Right - below[0].Left)
+                Math.Abs(Anchor(header, portion) - (below[0].Left + below[^1].Right) / 2d) >
+                below[^1].Right - below[0].Left)
             {
                 continue;
             }
@@ -168,7 +173,8 @@ public static class NutritionLabel
     {
         var line = Line(row);
         var sizes = ServingSize.Matches(line).Cast<Match>().ToArray();
-        if (sizes.Length != 2 || Header.Matches(line).Count != 1 || sizes.All(size => size.Groups["amount"].Value != "100"))
+        if (sizes.Length != 2 || Header.Matches(line).Count != 1 ||
+            sizes.All(size => size.Groups["amount"].Value != "100"))
         {
             return;
         }
@@ -274,7 +280,8 @@ public static class NutritionLabel
         foreach (var word in words.OrderBy(word => word.CenterY))
         {
             var first = rows.LastOrDefault()?.LastOrDefault();
-            if (first == null || word.CenterY - rows[^1].Average(item => item.CenterY) > (word.Height + first.Height) * 0.36)
+            if (first == null || word.CenterY - rows[^1].Average(item => item.CenterY) >
+                (word.Height + first.Height) * 0.36)
             {
                 rows.Add([]);
             }
@@ -345,7 +352,8 @@ public static class NutritionLabel
             var before = row.Where(word => (word.Left + word.Right) / 2d < divider).ToList();
             var after = row.Skip(before.Count).ToList();
             var name = before.TakeWhile(word => !word.Text.Any(char.IsDigit) && !Qualified.IsMatch(word.Text)).ToList();
-            if (name.Count == 0 && before.Count > 0 && Nutrient.Match(before[0].Text.ToLowerInvariant()) is { Success: true, Index: 0 } key)
+            if (name.Count == 0 && before.Count > 0 && Nutrient.Match(before[0].Text.ToLowerInvariant()) is
+                    { Success: true, Index: 0 } key)
             {
                 name.Add(before[0] with { Text = key.Value });
             }

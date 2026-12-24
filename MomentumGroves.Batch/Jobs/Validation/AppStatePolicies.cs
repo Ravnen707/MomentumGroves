@@ -9,11 +9,19 @@ internal static class AppStatePolicies
         , keys AS (
           SELECT ARRAY['sunhed.training-programs.v3','sunhed.training-programs.v2'] training,
                  ARRAY['sunhed.done.v1','sunhed.training-history.v1'] completion,
+                 ARRAY['sunhed.weight-history.v1','sunhed.weight-goals.v1'] weight_keys,
                  ARRAY['sunhed.food.v1','sunhed.profile.v1','sunhed.goal.v1'] nutrition,
-                 ARRAY['sunhed.sick-days.v1','sunhed.cheat-days.v1'] flags
+                 ARRAY['sunhed.sick-days.v1','sunhed.cheat-days.v1'] flags,
+                 ARRAY['sunhed.nutrition-breaks.v1'] calendar
         ), expected AS (
           SELECT contract.* FROM keys CROSS JOIN LATERAL (VALUES
             ('mobile_training_rows','*',training,training[1:1],'base'),
+            ('mobile_weight_read','r',weight_keys,NULL,'mobile_weight_progress'),
+            ('mobile_weight_insert','a',NULL,weight_keys,'mobile_weight_progress'),
+            ('mobile_weight_update','w',weight_keys,weight_keys,'mobile_weight_progress'),
+            ('mobile_breaks_read','r',calendar,NULL,'mobile_nutrition_breaks'),
+            ('mobile_breaks_insert','a',NULL,calendar,'mobile_nutrition_breaks'),
+            ('mobile_breaks_update','w',calendar,calendar,'mobile_nutrition_breaks'),
             ('mobile_training_completion_read','r',completion,NULL,'mobile_training_completion'),
             ('mobile_training_completion_insert','a',NULL,completion,'mobile_training_completion'),
             ('mobile_training_completion_update','w',completion,completion,'mobile_training_completion'),

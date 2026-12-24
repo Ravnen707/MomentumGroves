@@ -2,7 +2,7 @@
 
 **[Latest Mobile release updates](CURRENT_RELEASE.md)**
 
-Mobile starts in dark mode independently of Android. Choose **More → Settings → ⋮ → Theme** to switch between Dark and Light. The app remembers your choice on this device.
+Mobile starts in dark mode independently of Android. Choose **More → Themes** to switch between Dark and Light. The app remembers your choice on this device.
 
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
@@ -14,6 +14,10 @@ Release builds check [GitHub Releases](docs/mobile-updates.md#public-updates-and
 <summary>English</summary>
 
 ## English
+
+**More → Nutrition days off** manages one-time and yearly dates for the Supabase diary. Christmas Eve, New Year’s Eve and New Year’s Day are excluded by default. You can still log meals. Changes require a connection and the [calendar migration](../Web/docs/sql/momentum-groves-mobile-nutrition-breaks.sql).
+
+**Training → Weight Progress** records a weight or an explicit skipped day. Standalone entries and milestones stay on this phone. Calculator goals, BMI and shared history require the same Supabase project as Web and the [weight migration](../Web/docs/sql/momentum-groves-mobile-weight.sql). Cloud changes require a connection. Reopen to refresh before editing after a conflict.
 
 See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects, storage boundaries and publishing dependencies.
 
@@ -43,7 +47,7 @@ Use the bottom bar to switch sections and return to the page you left, including
 ### Requirements and installation
 
 - .NET 10 SDK with the `maui-android` workload.
-- Android SDK Platform 36 for compiling, plus a compatible JDK. Use the Android and Java SDK paths configured in your IDE or local build settings.
+- Android SDK Platform 36 and a compatible JDK. The app compiles against and targets API 36. Use the Android and Java SDK paths configured in your IDE or local build settings.
 - An Android device or emulator running Android 7.0 (API 24) or later. Barcode scanning needs a usable camera.
 - The separate Momentum Groves web project for sync and the full training editor. You can start entering foods before pairing.
 
@@ -74,7 +78,7 @@ The phone’s `localhost` points to the phone itself. If the PC web app listens 
 
 ### Optional Supabase
 
-The default **Standalone (local JSON)** provider works without a Supabase account. It keeps pending foods and downloaded programmes on the phone and uses manual PC sync when paired. Open **More → Settings** to see the active provider.
+The default **Standalone (local JSON)** provider works without a Supabase account. It keeps pending foods and downloaded programmes on the phone and uses manual PC sync when paired. Open **More → Account Settings** to see the active provider.
 
 Choose Supabase to read and update the shared food library and training weights while the PC is off. The full training editor and standalone PC sync still require the PC. [Optional exercise image Storage](docs/training-image-storage.md) makes training images available in cloud mode while the PC is off. The web app keeps its local Frida database. Switching providers preserves the standalone files and pending changes. Follow the [Supabase setup guide](docs/supabase-setup.md) for the web, dashboard and mobile steps.
 
@@ -152,6 +156,10 @@ Keep real sync keys, `.env` files, signing keys, private databases, exports, and
 
 ## Dansk
 
+**More → Nutrition days off** styrer enkelte og årlige fridage i Supabase-dagbogen. Juleaften, nytårsaften og nytårsdag er som standard undtaget. Du kan stadig registrere måltider. Ændringer kræver forbindelse og [kalendermigreringen](../Web/docs/sql/momentum-groves-mobile-nutrition-breaks.sql).
+
+**Training → Weight Progress** gemmer vægt eller en dag uden vejning. Lokale registreringer og delmål bliver på telefonen. Beregnerens mål, BMI og fælles historik kræver samme Supabase-projekt som Web og [vægtmigreringen](../Web/docs/sql/momentum-groves-mobile-weight.sql). Ændringer i skyen kræver forbindelse. Genåbn siden efter en konflikt.
+
 Se [monorepoets arkitekturoverblik](../ARCHITECTURE.md) for fælles projekter, grænser for dataadgang og afhængigheder ved publicering.
 
 - [Overblik](#overblik)
@@ -179,7 +187,7 @@ Brug bundmenuen til at skifte sektion og vende tilbage til den side, du forlod, 
 ### Krav og installation
 
 - .NET 10 SDK med `maui-android`-workloaden.
-- Android SDK Platform 36 til kompilering samt en kompatibel JDK. Brug stierne til Android SDK og Java SDK fra dit udviklingsmiljø eller dine lokale buildindstillinger.
+- Android SDK Platform 36 og en kompatibel JDK. Appen kompileres til og målrettes mod API 36. Brug stierne til Android SDK og Java SDK fra dit udviklingsmiljø eller dine lokale buildindstillinger.
 - En Android-enhed eller emulator med Android 7.0 (API 24) eller nyere. Stregkodescanning kræver et fungerende kamera.
 - Det separate Momentum Groves-webprojekt til synkronisering og den fulde programeditor. Du kan begynde at registrere madvarer, før du forbinder de to apps.
 
@@ -210,7 +218,7 @@ Telefonens `localhost` peger på selve telefonen. Hvis webappen kun lytter på p
 
 ### Valgfri Supabase
 
-Standardudbyderen **Standalone (local JSON)** virker uden en Supabase-konto. Den gemmer ventende madvarer og downloadede programmer på telefonen og bruger manuel pc-synkronisering, når de to apps er forbundet. Åbn **More → Settings** for at se den aktive udbyder.
+Standardudbyderen **Standalone (local JSON)** virker uden en Supabase-konto. Den gemmer ventende madvarer og downloadede programmer på telefonen og bruger manuel pc-synkronisering, når de to apps er forbundet. Åbn **More → Account Settings** for at se den aktive udbyder.
 
 Vælg Supabase for at læse og opdatere det fælles madbibliotek og træningsvægte, mens pc’en er slukket. Den fulde træningseditor og manuel pc-synkronisering kræver stadig pc’en. [Valgfri billedlagring i Supabase](docs/training-image-storage.md) gør øvelsesbilleder tilgængelige i cloud-tilstand, mens pc’en er slukket. Webappen beholder sin lokale Frida-database. Lokale filer og ventende ændringer bevares, når du skifter udbyder. Se [Supabase-opsætningsvejledningen](docs/supabase-setup.md) for trinnene i webappen, dashboardet og mobilappen.
 

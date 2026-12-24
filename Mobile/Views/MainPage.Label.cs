@@ -111,7 +111,8 @@ public partial class MainPage
 
         var unit = UnitInput.SelectedIndex == 1 ? "ml" : "g";
         var amount = TryNumber(ServingInput.Text, out var value) ? value : (double?)null;
-        var portion = new LabelColumn(true, amount, unit, null, null, null, null, null) { ProductName = NameInput.Text };
+        var portion = new LabelColumn(true, amount, unit, null, null, null, null, null)
+            { ProductName = NameInput.Text };
         try
         {
             await home.OpenScannedServingAsync(this, portion, (_, _) => ClearForm());
@@ -194,7 +195,8 @@ public partial class MainPage
         var standard = columns.Single(column => !column.Serving);
         var serving = columns.Single(column => column.Serving);
         var amount = serving.Quantity is > 0 ? $"{serving.Quantity:0.##} {serving.Unit}" : "quantity needed";
-        var title = $"Per 100 {standard.Unit} · Serving {amount}\n{standard.ProductName}\nPer 100 · {Describe(standard)}";
+        var title =
+            $"Per 100 {standard.Unit} · Serving {amount}\n{standard.ProductName}\nPer 100 · {Describe(standard)}";
         if (serving.HasValues)
         {
             title += $"\nServing · {Describe(serving)}";

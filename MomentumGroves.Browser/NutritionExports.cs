@@ -10,6 +10,49 @@ namespace MomentumGroves.Browser;
 [SupportedOSPlatform("browser")]
 public static partial class NutritionExports
 {
+    /// <summary>Matches the selected day against the same rules as Mobile.</summary>
+    /// <param name="date">ISO day.</param>
+    /// <param name="dates">Comma-separated keys, or a marker for an absent document.</param>
+    /// <returns>Whether assessment is paused.</returns>
+    [JSExport]
+    public static bool NutritionExcluded(string date, string dates)
+    {
+        return NutritionCalendar.Excluded(date, dates == "default" ? null : dates.Split(',', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>Gets seasonal wording for a local calendar day.</summary>
+    /// <param name="date">ISO day.</param>
+    /// <returns>Holiday greeting if applicable.</returns>
+    [JSExport]
+    public static string NutritionGreeting(string date)
+    {
+        return NutritionCalendar.Greeting(date);
+    }
+
+    /// <summary>Advances the shared estimate for one measurement.</summary>
+    /// <param name="previous">Previous estimate or NaN.</param>
+    /// <param name="weight">Recorded kilograms.</param>
+    /// <param name="days">Elapsed calendar days.</param>
+    /// <returns>The new estimate.</returns>
+    [JSExport]
+    public static double WeightTrend(double previous, double weight, int days)
+    {
+        return WeightProgress.Trend(previous, weight, days);
+    }
+
+    /// <summary>Exposes goal selection to the weight chart and overview.</summary>
+    /// <param name="current">Latest measurement or NaN.</param>
+    /// <param name="final">Calculator target.</param>
+    /// <param name="enabled">Whether to track milestones.</param>
+    /// <param name="values">Saved milestones.</param>
+    /// <returns>Next, lowest, final and active weights.</returns>
+    [JSExport]
+    public static double[] WeightGoals(double current, double final, bool enabled, double[] values)
+    {
+        var goals = WeightProgress.Goals(current, final, enabled, values);
+        return [goals.Next, goals.Lowest, goals.Final, goals.Target];
+    }
+
     /// <summary>
     /// Adapts the browser form's numeric inputs to the shared calculator.
     /// </summary>
