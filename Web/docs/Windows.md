@@ -44,6 +44,14 @@ With the host stopped, create or edit the profile's private `.env` file, one set
 
 Open `MomentumGroves.exe`. By default, the browser opens at http://localhost:5000 after startup. Keep the console open. Press Ctrl+C there and wait for exit before replacing files. Closing a tab leaves the server running. A second launch cannot acquire the profile lock. Reopen the URL for the running instance. Resolve port conflicts by stopping the conflicting host.
 
+### Changes to the PC's LAN address
+
+Restart Web after a network change. Both Windows and development startup prefer the configured private MobileSync address. If it is unavailable, Windows uses a single matching DHCP or router-advertised address on active Ethernet or Wi-Fi with a gateway of the same address family. The saved address must fall inside the candidate's subnet. The console reports the replacement. Web leaves the profile and HTTPS certificate unchanged. No static IP or router reservation is required.
+
+Without a unique match, Web skips MobileSync for that run and keeps localhost available. Reconnect to the intended network and restart Web. If the subnet changed, update the private HTTPS URL in the Web profile. Verify the selected interface on networks with overlapping subnets or virtual adapters. Keep firewall access limited to trusted private networks.
+
+For optional sync, use a reachable HTTPS address covered by the certificate and trusted by the phone. A certificate issued only for the old IP may need replacement. Update the phone's saved URL if necessary.
+
 For a shortcut run `.\CreateShortcut.ps1` from the extracted directory in PowerShell, or use Explorer's Send to desktop shortcut on the executable. Keep the same full executable path across replacements.
 
 ## Optional Web updates
