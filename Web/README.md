@@ -424,7 +424,7 @@ You can also select the unit test project in your IDE's test runner.
 <details>
 <summary><strong>Network and repository safety</strong></summary>
 
-- Sync uses **HTTP without transport encryption**. The connection key is sent over the local network. Use only trusted private networks.
+- The private MobileSync listener requires **HTTPS**. After a [LAN address change](docs/Windows.md#changes-to-the-pcs-lan-address), check the startup console and confirm the sync address matches the certificate.
 - If necessary, allow TCP port 5000 through Windows Firewall for **private** networks only.
 - Do not use public firewall rules or router port forwarding.
 - Never commit credentials, `.env`, personal databases, Android signing keys, or machine-specific secrets.
@@ -1047,7 +1047,7 @@ Du kan også vælge unit test-projektet i din IDE's testværktøj.
 <details>
 <summary><strong>Sikkerhed for netværk og repository</strong></summary>
 
-- Synkroniseringen bruger **HTTP uden transportkryptering**. Nøglen sendes over lokalnetværket, så brug kun private netværk, du har tillid til.
+- Den private MobileSync-forbindelse kræver **HTTPS**. Hvis [pc'ens lokale adresse ændres](docs/Windows.md#changes-to-the-pcs-lan-address), skal du kontrollere adressen i konsollen ved opstart og sikre, at den matcher certifikatet.
 - Åbn om nødvendigt TCP-port 5000 i Windows Firewall, kun for **private** netværk.
 - Hold offentlige firewallregler og port forwarding slået fra.
 - Hold legitimationsoplysninger, `.env`, personlige databaser, Android-signaturnøgler og maskinspecifikke hemmeligheder ude af Git.

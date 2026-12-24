@@ -17,6 +17,11 @@ if (migrate)
     return;
 }
 
+if (!migrateImages)
+{
+    WebListeners.Configure(builder);
+}
+
 builder.Services.AddApplicationServices();
 if (builder.Environment.IsEnvironment("Testing"))
 {
@@ -36,5 +41,5 @@ app.InitializeApplicationDatabase();
 app.UseApplicationMiddleware();
 app.OpenBrowserOnStartup();
 
-await app.RunAsync();
+await WebListeners.RunAsync(app);
 #endif
