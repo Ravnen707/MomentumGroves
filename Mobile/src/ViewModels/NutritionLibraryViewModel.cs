@@ -242,7 +242,8 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>The display row.</returns>
     private static NutritionChoice ServingChoice(NutritionServing serving)
     {
-        var size = $"{serving.Weight:0.##} {(serving.SourceName == null ? "unit unknown" : serving.Unit)} \u00b7 {serving.SourceName ?? "Source unavailable"}";
+        var size =
+            $"{serving.Weight:0.##} {(serving.SourceName == null ? "unit unknown" : serving.Unit)} \u00b7 {serving.SourceName ?? "Source unavailable"}";
         var line = serving.Nutrition is { } basis
             ? NutritionLine(new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber), size)
             : size;
@@ -371,7 +372,8 @@ internal sealed class NutritionLibraryViewModel
         {
             Nutrition = basis with
             {
-                Kcal = fields.Kcal, Protein = fields.Protein, Carbs = fields.Carbs, Fat = fields.Fat, Fiber = fields.Fiber
+                Kcal = fields.Kcal, Protein = fields.Protein, Carbs = fields.Carbs, Fat = fields.Fat,
+                Fiber = fields.Fiber
             }
         };
     }

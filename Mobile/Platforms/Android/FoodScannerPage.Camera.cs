@@ -60,7 +60,7 @@ public partial class FoodScannerPage
 
         var curved = NutritionLabel.Read(DecodeWords(Recognize(bitmap, true)));
         if (original.Any(column => column.Unit != null &&
-            !curved.Any(other => other.Serving == column.Serving && other.Unit == column.Unit)))
+                                   !curved.Any(other => other.Serving == column.Serving && other.Unit == column.Unit)))
         {
             return original;
         }
@@ -77,7 +77,8 @@ public partial class FoodScannerPage
         var reader = JNIEnv.FindClass("dk/momentumgroves/scanning/LabelReader");
         try
         {
-            var method = JNIEnv.GetStaticMethodID(reader, "recognize", "(Landroid/graphics/Bitmap;Z)Ljava/lang/String;");
+            var method =
+                JNIEnv.GetStaticMethodID(reader, "recognize", "(Landroid/graphics/Bitmap;Z)Ljava/lang/String;");
             var result = JNIEnv.CallStaticObjectMethod(reader, method, new JValue[] { new(frame), new(curved) });
             return JNIEnv.GetString(result, JniHandleOwnership.TransferLocalRef) ?? "";
         }

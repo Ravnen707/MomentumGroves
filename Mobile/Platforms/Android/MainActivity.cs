@@ -53,7 +53,8 @@ public class MainActivity : MauiAppCompatActivity, NativeView.IOnApplyWindowInse
             return insets;
         }
 
-        var safe = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout() | WindowInsets.Type.Ime());
+        var safe = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout() |
+                                    WindowInsets.Type.Ime());
         view.SetPadding(safe.Left, safe.Top, safe.Right, safe.Bottom);
         return WindowInsets.Consumed;
     }
@@ -65,7 +66,9 @@ public class MainActivity : MauiAppCompatActivity, NativeView.IOnApplyWindowInse
         /// <summary>Delegates unhandled root navigation to Android without re-entering this callback.</summary>
         public override void HandleOnBackPressed()
         {
-            var window = MauiApplication.Current?.Windows.FirstOrDefault(item => ReferenceEquals(item.Handler?.PlatformView, activity));
+            var window =
+                MauiApplication.Current?.Windows.FirstOrDefault(item =>
+                    ReferenceEquals(item.Handler?.PlatformView, activity));
             if (window is IWindow host && host.BackButtonClicked())
             {
                 return;
