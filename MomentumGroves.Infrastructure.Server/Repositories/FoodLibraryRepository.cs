@@ -115,18 +115,21 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
     /// <param name="food">The submitted food and nutrition values.</param>
     /// <param name="version">The revision submitted by the client.</param>
     /// <returns>The ID of the inserted or updated food.</returns>
+    /// <exception cref="KeyNotFoundException">The food being updated does not exist.</exception>
+    /// <exception cref="ArgumentException">The name is duplicated or a linked serving requires the original unit.</exception>
+    /// <exception cref="InvalidOperationException">The submitted revision is stale.</exception>
     public long SaveFood(long? id, SaveLibraryFood food, string? version = null)
     {
         try
         {
             using var connection = Open();
-            using var transaction = database.UsesPostgres ? connection.BeginTransaction() : null;
-            if (transaction is not null)
+            using var transaction = connection.BeginTransaction();
+            if (database.UsesPostgres)
             {
                 database.LockFoodWrites(connection, transaction);
                 if (id.HasValue && database.MobileDataApiEnabled)
                 {
-                    VerifyFoodVersion(connection, transaction, id.Value, version);
+                    VerifyFoodVersion(connection, transaction, id.Value, version, updating: true);
                 }
 
                 using var duplicate = connection.CreateCommand();
@@ -134,6 +137,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
                 duplicate.CommandText = """
                                         SELECT 1 FROM CustomFoods
                                         WHERE lower(trim(Name)) = lower(@name) AND Id IS DISTINCT FROM @id
+                                            AND (@id IS NULL OR EXISTS (SELECT 1 FROM CustomFoods WHERE Id = @id))
                                             AND NOT EXISTS (SELECT 1 FROM CustomFoods WHERE Id = @id AND lower(trim(Name)) = lower(@name))
                                         LIMIT 1
                                         """;
@@ -168,16 +172,25 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
             if (!id.HasValue)
             {
                 var createdId = (long)command.ExecuteScalar()!;
-                transaction?.Commit();
+                transaction.Commit();
                 return createdId;
             }
 
             if (command.ExecuteNonQuery() != 1)
             {
-                throw new ArgumentException("Food unavailable or its unit is required by existing servings.");
+                using var existing = connection.CreateCommand();
+                existing.Transaction = transaction;
+                existing.CommandText = "SELECT 1 FROM CustomFoods WHERE Id=@id";
+                existing.AddParameter("@id", id.Value);
+                if (existing.ExecuteScalar() is null)
+                {
+                    throw new KeyNotFoundException("The food was not found.");
+                }
+
+                throw new ArgumentException("Keep the original unit for foods with existing servings.");
             }
 
-            transaction?.Commit();
+            transaction.Commit();
             return id.Value;
         }
         catch (Exception exception)
@@ -240,13 +253,22 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
     /// <param name="transaction">The transaction that contains the database operation.</param>
     /// <param name="id">The identifier of the existing item.</param>
     /// <param name="version">The revision submitted by the client.</param>
-    private static void VerifyFoodVersion(DbConnection connection, DbTransaction transaction, long id, string? version)
+    /// <param name="updating">Whether a missing row must produce the update endpoint's not-found response.</param>
+    /// <exception cref="KeyNotFoundException">The requested update targets a missing food.</exception>
+    /// <exception cref="InvalidOperationException">The revision is stale or a deletion targets a missing food.</exception>
+    private static void VerifyFoodVersion(DbConnection connection, DbTransaction transaction, long id, string? version, bool updating = false)
     {
         using var current = connection.CreateCommand();
         current.Transaction = transaction;
         current.CommandText = "SELECT md5(to_jsonb(f)::text) FROM CustomFoods AS f WHERE Id=@id";
         current.AddParameter("@id", id);
-        if (current.ExecuteScalar() is not string stored || stored != version)
+        var revision = current.ExecuteScalar();
+        if (updating && revision is null)
+        {
+            throw new KeyNotFoundException("The food was not found.");
+        }
+
+        if (revision is not string stored || stored != version)
         {
             throw new InvalidOperationException(
                 "This food changed or was removed. Refresh the food library and review it.");
