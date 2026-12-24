@@ -40,6 +40,32 @@ public partial class MainPage : ContentPage
         _openFoodFacts = openFoodFacts;
         UnitInput.SelectedIndex = 0;
         _accountRevision = provider.AccountRevision;
+        foreach (var input in new[] { KcalInput, ProteinInput, CarbsInput, FatInput, FiberInput, ServingInput })
+        {
+            input.TextChanged += NutritionChanged;
+        }
+
+        UnitInput.SelectedIndexChanged += (_, _) =>
+        {
+            if (_createServing)
+            {
+                ServingInput.Text = "";
+                UpdatePortionPreview();
+            }
+        };
+    }
+
+    /// <summary>Limits decimal input without changing a comma separator while typing.</summary>
+    /// <param name="sender">The edited field.</param>
+    /// <param name="args">Old and new input.</param>
+    private void NutritionChanged(object? sender, TextChangedEventArgs args)
+    {
+        if (sender is Entry input)
+        {
+            Nutrition.NutritionControls.LimitDecimals(input);
+        }
+
+        UpdatePortionPreview();
     }
 
     /// <summary>Clears the draft if the active account changed.</summary>
@@ -60,7 +86,7 @@ public partial class MainPage : ContentPage
         _visit++;
         _visible = false;
         _lookup?.Cancel();
-        FormStatus.IsVisible = false;
+        FormStatus.IsVisible = _createServing;
         base.OnDisappearing();
     }
 
@@ -286,18 +312,38 @@ public partial class MainPage : ContentPage
             Fat = fat,
             Fiber = fiber
         };
-        if (_createServing && food.Unit != "g")
+        if (UnitInput.SelectedIndex < 0 || _createServing && !ApplyPortion(food))
         {
-            var visit = _visit;
-            if (!await ConfirmVolumeAsync(food.Unit) || !CurrentDraft(_accountRevision, visit) || _saving)
-            {
-                return;
-            }
-
-            ResetServingIntent();
+            await DisplayAlert("Check quantity", "Select the unit and enter a positive serving quantity.", "OK");
+            return;
         }
 
         await SaveFoodAsync(food);
+    }
+
+    /// <summary>Converts a serving-only scan after the user has reviewed the printed values.</summary>
+    /// <param name="food">Validated fields to save in My Foods.</param>
+    /// <returns>Whether a valid portion is ready for the linked serving.</returns>
+    private bool ApplyPortion(FoodDto food)
+    {
+        if (!TryNumber(ServingInput.Text, out var quantity) || quantity <= 0)
+        {
+            return false;
+        }
+
+        if (_portionValues)
+        {
+            var values = NormalizedFood(quantity, food.Unit);
+            food.Kcal = values.Kcal!.Value;
+            food.Protein = values.Protein!.Value;
+            food.Carbs = values.Carbs!.Value;
+            food.Fat = values.Fat!.Value;
+            food.Fiber = values.Fibre;
+        }
+
+        return NutrientValue.IsNonNegative(food.Kcal) && NutrientValue.IsNonNegative(food.Protein) &&
+               NutrientValue.IsNonNegative(food.Carbs) && NutrientValue.IsNonNegative(food.Fat) &&
+               (food.Fiber == null || NutrientValue.IsNonNegative(food.Fiber.Value));
     }
 
     /// <summary>
@@ -367,15 +413,15 @@ public partial class MainPage : ContentPage
         }
 
         var createServing = _createServing;
-        var grams = _servingGrams;
+        var quantity = TryNumber(ServingInput.Text, out var amount) ? amount : (double?)null;
         ClearForm();
-        FormStatus.Text = "Saved to Food Database.";
+        FormStatus.Text = "Saved to My Foods.";
         FormStatus.IsVisible = true;
         if (createServing && _visible && Window?.Page is HomePage home)
         {
             try
             {
-                await home.OpenServingAsync(this, saved, grams);
+                await home.OpenServingAsync(this, saved, quantity);
             }
             catch (Exception)
             {
@@ -393,7 +439,8 @@ public partial class MainPage : ContentPage
     private static bool TryNumber(string? value, out double number)
     {
         var normalized = (value ?? string.Empty).Trim().Replace(',', '.');
-        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out number) &&
+        return double.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out number) &&
+               ServingRules.Field(number) == number &&
                NutrientValue.IsNonNegative(number);
     }
 
@@ -451,10 +498,10 @@ public partial class MainPage : ContentPage
         _editing = food;
         NameInput.Text = food.Name;
         UnitInput.SelectedIndex = food.Unit == "ml" ? 1 : 0;
-        KcalInput.Text = food.Kcal.ToString(CultureInfo.InvariantCulture);
-        ProteinInput.Text = food.Protein.ToString(CultureInfo.InvariantCulture);
-        CarbsInput.Text = food.Carbs.ToString(CultureInfo.InvariantCulture);
-        FatInput.Text = food.Fat.ToString(CultureInfo.InvariantCulture);
-        FiberInput.Text = food.Fiber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        KcalInput.Text = FormatField(food.Kcal);
+        ProteinInput.Text = FormatField(food.Protein);
+        CarbsInput.Text = FormatField(food.Carbs);
+        FatInput.Text = FormatField(food.Fat);
+        FiberInput.Text = FormatField(food.Fiber);
     }
 }

@@ -54,6 +54,11 @@ public sealed class LocalFoodStore : IFoodStore
             var index = foods.FindIndex(item => item.Id == food.Id);
             if (index >= 0)
             {
+                if (foods[index].Servings is { Count: > 0 } && food.Unit != foods[index].Unit)
+                {
+                    throw new DataStoreException("Keep the original unit for foods with pending servings.");
+                }
+
                 food.Servings = foods[index].Servings;
                 foreach (var serving in food.Servings ?? [])
                 {
@@ -123,12 +128,12 @@ public sealed class LocalFoodStore : IFoodStore
     /// <summary>Checks that an attached serving remains valid for the source.</summary>
     /// <param name="food">The pending food.</param>
     /// <param name="serving">The attached definition.</param>
-    /// <exception cref="DataStoreException">A serving would lose its gram-based source.</exception>
+    /// <exception cref="DataStoreException">A serving would lose its measurement basis.</exception>
     private static void ValidateServing(FoodDto food, ServingRequest serving)
     {
-        if (food.Unit != "g")
+        if (food.Unit is not ("g" or "ml"))
         {
-            throw new DataStoreException("Foods with pending servings must use grams.");
+            throw new DataStoreException("Foods with pending servings must use g or ml.");
         }
 
         ServingRules.Validate(serving.Name, serving.Weight, true);

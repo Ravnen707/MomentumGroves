@@ -135,9 +135,15 @@ internal static class DiaryPortions
             }
 
             var basis = serving.Nutrition ??
-                        throw new DataStoreException("This serving no longer has a gram-based food or recipe.");
+                        throw new DataStoreException("This serving no longer has an available food or recipe.");
+            if (basis.Unit is not ("g" or "ml") || basis.Unit != serving.Unit)
+            {
+                throw new DataStoreException("Reload the serving to verify its unit.");
+            }
+
+            entry["type"] = "food";
             entry["name"] = serving.Name;
-            var item = AddIngredient(entry, "Saved servings", "serving", basis.Weight, "g",
+            var item = AddIngredient(entry, "Saved servings", "serving", basis.Weight, basis.Unit,
                 new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
             item[ServingBasisKey] = JsonSerializer.SerializeToNode(basis, SupabaseNutritionStore.Json);
             item[ServingQuantityKey] = 1;
@@ -158,17 +164,12 @@ internal static class DiaryPortions
     }
 
     /// <summary>Matches Web's two-decimal nutrition input formatting before saving a portion.</summary>
-    /// <param name="values">The recipe portion shown in Web's fields.</param>
+    /// <param name="values">The portion shown in Web's fields.</param>
     private static void RoundInput(JsonObject values)
     {
         foreach (var key in NutrientKeys)
         {
-            if (Number(values[key]) is double value && decimal.TryParse(
-                    value.ToString("R", CultureInfo.InvariantCulture),
-                    NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-            {
-                values[key] = (double)Math.Round(number, 2, MidpointRounding.AwayFromZero);
-            }
+            values[key] = ServingRules.Field(Number(values[key]));
         }
     }
 
@@ -604,6 +605,10 @@ internal static class DiaryPortions
             item[ServingQuantityKey] = count;
             item[GramsKey] = (Number(serving["weight"]) ?? 0) * count;
             PutTotals(item, serving, count, round: false);
+            if (serving["unit"] != null)
+            {
+                RoundInput(item);
+            }
         }
         else if (item[FoodBasisKey] is JsonObject basis)
         {

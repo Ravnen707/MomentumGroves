@@ -35,15 +35,22 @@ public partial class FoodScannerPage : ContentPage
                 { Formats = BarcodeFormats.OneDimensional, AutoRotate = true, Multiple = false },
             IsDetecting = _barcode
         };
+        if (!_barcode)
+        {
+            _reader.HandlerChanged += ConfigurePreview;
+        }
+
         _instruction = NutritionControls.Text(_barcode
             ? "Hold the barcode in front of the camera"
-            : "Hold the nutrition table upright. Include the headings and all columns.");
+            : "Centre the upright table and headings. Hold still until the text is sharp.");
         _instruction.HorizontalTextAlignment = TextAlignment.Center;
         _capture = NutritionControls.Action("Read label", CaptureAsync, true);
         _capture.IsVisible = !_barcode;
         var controls = new VerticalStackLayout { Padding = 12, Spacing = 8, Children = { _instruction, _capture } };
         var grid = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
-        grid.Add(_reader);
+        controls.ZIndex = 1;
+        controls.SetDynamicResource(BackgroundColorProperty, "CanvasColor");
+        grid.Add(new Grid { IsClippedToBounds = true, Children = { _reader } });
         grid.Add(controls, 0, 1);
         Content = grid;
     }
@@ -141,7 +148,7 @@ public partial class FoodScannerPage : ContentPage
                 return;
             }
 
-            if (columns.Count == 0 || columns.Any(column => !column.HasValues))
+            if (!columns.Any(column => column.HasValues))
             {
                 _instruction.Text =
                     "Unclear table. Frame just one column with its heading and nutrient names, or go back to enter manually.";
@@ -181,6 +188,7 @@ public partial class FoodScannerPage : ContentPage
 
         _reader.IsDetecting = false;
         _reader.BarcodesDetected -= OnBarcodesDetected;
+        _reader.HandlerChanged -= ConfigurePreview;
         ReleasePreview();
         base.OnDisappearing();
     }

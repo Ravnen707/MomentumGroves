@@ -1,6 +1,7 @@
 import {saveDialog} from '../modals/save-dialog.js';
 import {parseDecimal} from '../core/utils.js';
 import {initializeNutritionRuntime} from '../tracking/nutrition-runtime.js';
+import {formatNutritionInput} from './nutrition-inputs.js?v=manual-ingredients';
 import {nutritionSummary} from './ingredient-row.js?v=diary-units';
 import {
     debounceSearch, deleteServing, libraryRequest, resultButton, saveServing, scaleNutrition, searchServings, servingNutrition
@@ -40,7 +41,7 @@ const loadServings = debounceSearch(async current => {
             const name = document.createElement('strong');
             const weight = document.createElement('small');
             name.textContent = serving.name;
-            weight.textContent = `${serving.weight} g · ${serving.sourceName ?? 'Source unavailable'}`;
+            weight.textContent = `${serving.weight} ${serving.sourceName == null ? 'unit unknown' : serving.unit} · ${serving.sourceName ?? 'Source unavailable'}`;
             details.append(name, weight);
             const actions = document.createElement('div');
             actions.className = 'library-actions';
@@ -72,35 +73,38 @@ const loadSources = debounceSearch(async current => {
     const query = input('search').value.trim();
     const recipes = source === 'recipes';
     try {
-        const url = recipes ? '/api/library/recipes' : '/api/library/foods?gramsOnly=true&q=' + encodeURIComponent(query);
+        const url = recipes ? '/api/library/recipes' : '/api/library/foods?q=' + encodeURIComponent(query);
         const items = await libraryRequest(url);
         if (!current()) return;
         const eligible = items.filter(item => recipes
             ? item.mealWeightInGrams > 0 && item.ingredients?.length && item.name.toLowerCase().includes(query.toLowerCase())
-            : true);
-        sourceResults.replaceChildren(...eligible.map(item => resultButton(item.name, () => {
+            : ['g', 'ml'].includes(item.unit));
+        sourceResults.replaceChildren(...eligible.map(item => resultButton(recipes ? item.name : `${item.name} · ${item.unit}`, () => {
+            const unit = recipes ? 'g' : item.unit;
+            if (selected?.unit !== unit) input('weight').value = '';
             editorGeneration++;
             selected = {
                 name: item.name, foodId: recipes ? null : item.id, recipeId: recipes ? item.id : null,
-                nutrition: item, weight: recipes ? item.mealWeightInGrams : 100
+                unit, nutrition: item, weight: recipes ? item.mealWeightInGrams : 100
             };
             message.textContent = '';
             updatePreview();
         })));
-        if (!eligible.length) sourceResults.textContent = 'No matching sources with a weight in grams.';
+        if (!eligible.length) sourceResults.textContent = 'No matching sources with a supported unit.';
     } catch (error) {
         if (current()) sourceResults.textContent = error.message;
     }
 });
 
 function updatePreview() {
+    document.querySelector('#serving-unit').textContent = selected?.unit ?? 'g or ml';
     sourceSelection.textContent = selected ? `Selected: ${selected.name}` : 'Choose an ingredient or recipe.';
     const weight = parseDecimal(input('weight').value);
     const nutrition = selected && Number.isFinite(weight) && weight > 0
         ? scaleNutrition(selected.nutrition, weight / selected.weight) : null;
     const valid = nutrition && Object.values(nutrition).every(value => value === null || Number.isFinite(value));
-    const weightError = selected && !valid && input('weight').value ? 'Enter a valid serving weight greater than zero.' : '';
-    preview.textContent = valid ? nutritionSummary(nutrition) : weightError;
+    const weightError = selected && !valid && input('weight').value ? 'Enter a valid serving quantity greater than zero.' : '';
+    preview.textContent = valid ? nutritionSummary(nutrition, formatNutritionInput) : weightError;
     saveButton.disabled = !valid;
 }
 
@@ -122,7 +126,15 @@ async function openEditor(serving = null) {
     try {
         const nutrition = await servingNutrition(serving.id);
         if (current !== editorGeneration || !dialog.open) return;
-        selected = {...serving, name: serving.sourceName, nutrition, weight: nutrition.weight};
+        if (nutrition.unit !== serving.unit) throw new Error('Source changed. Reopen this serving.');
+        let source = nutrition;
+        if (serving.foodId != null) {
+            const foods = await libraryRequest('/api/library/foods?q=' + encodeURIComponent(serving.sourceName));
+            if (current !== editorGeneration || !dialog.open) return;
+            source = foods.find(food => food.id === serving.foodId && food.unit === serving.unit);
+            if (!source) throw new Error('Select the source food again.');
+        }
+        selected = {...serving, name: serving.sourceName, nutrition: source, weight: serving.foodId != null ? 100 : nutrition.weight};
         updatePreview();
     } catch (error) {
         if (current === editorGeneration && dialog.open) message.textContent = error.message;
@@ -142,7 +154,10 @@ input('source').addEventListener('change', () => {
     updatePreview();
     loadSources(0);
 });
-input('weight').addEventListener('input', updatePreview);
+input('weight').addEventListener('input', event => {
+    event.target.value = event.target.value.replace(/^(\d*[.,]\d{2})\d+$/, '$1');
+    updatePreview();
+});
 document.querySelector('#create-serving').addEventListener('click', () => openEditor());
 document.querySelector('#cancel-serving-editor').addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => loadSources(null));
@@ -159,7 +174,7 @@ form.addEventListener('submit', async event => {
     const saved = await saveDialog(dialog, saveButton, message, async report => {
         try {
             await saveServing(editingId, {
-                name, weight: parseDecimal(input('weight').value), foodId: selected.foodId, recipeId: selected.recipeId
+                name, unit: selected.unit, weight: parseDecimal(input('weight').value), foodId: selected.foodId, recipeId: selected.recipeId
             });
             return true;
         } catch (error) {

@@ -671,7 +671,7 @@ Do not modify Git history, force-push, reset branches or discard existing change
 
 ## 22. Documentation and Comments
 
-Follow the [rolling release policy](../Automation/Releases/README.md#rolling-release-notes) for every major and minor production release. Replace each selected application's `CURRENT_RELEASE.md` with all relevant changes since its own previous production release. Update both files for shared releases and leave unselected applications' notes untouched. Never clear a file without replacement or append release history.
+Follow the [rolling release policy](../Automation/Releases/README.md#rolling-release-notes) for every major and minor production release. Replace each selected application's `CURRENT_RELEASE.md` with all relevant changes since its own previous production release. Update both files for shared releases and leave unselected applications' notes untouched. Keep the original major notes through .5 inclusive as specified in the rolling release policy. Never clear a file without replacement or append other release history.
 
 Keep project documentation consistent with the actual implementation.
 

@@ -261,12 +261,11 @@ public sealed class HomePage : Shell
         });
     }
 
-    /// <summary>Reuses the draft while clearing a previous scanner's serving continuation on fresh entry.</summary>
+    /// <summary>Retains the complete draft, including the basis of any unsaved serving values.</summary>
     /// <returns>The account's retained creation form.</returns>
     private MainPage FoodForm()
     {
         _creation ??= _services.GetRequiredService<MainPage>();
-        _creation.ResetServingIntent();
         return _creation;
     }
 
@@ -287,15 +286,28 @@ public sealed class HomePage : Shell
         }
     }
 
+    /// <summary>Allows a scanned serving to reference an explicitly selected existing food.</summary>
+    /// <param name="source">The scanning form on the Foods stack.</param>
+    /// <param name="portion">The printed portion heading and name.</param>
+    /// <param name="saved">Optional completion callback for a portion-only food draft.</param>
+    /// <returns>The section push task.</returns>
+    public Task OpenScannedServingAsync(MainPage source, LabelColumn portion, EventHandler? saved = null)
+    {
+        var page = _services.GetRequiredService<ServingCreationPage>();
+        page.PrefillScan(portion);
+        page.ServingSaved += saved;
+        return PushSectionAsync(source, page);
+    }
+
     /// <summary>Continues an acknowledged food save on the existing Foods stack.</summary>
     /// <param name="source">The creation form that owns this request.</param>
     /// <param name="food">The acknowledged source food.</param>
-    /// <param name="grams">The serving weight, if known.</param>
+    /// <param name="quantity">The serving quantity, if known.</param>
     /// <returns>The section push task.</returns>
-    public Task OpenServingAsync(MainPage source, DTO.FoodDto food, double? grams)
+    public Task OpenServingAsync(MainPage source, DTO.FoodDto food, double? quantity)
     {
         var page = _services.GetRequiredService<ServingCreationPage>();
-        page.Prefill(food, grams);
+        page.Prefill(food, quantity);
         return PushSectionAsync(source, page);
     }
 

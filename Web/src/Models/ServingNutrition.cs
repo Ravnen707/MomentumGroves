@@ -10,4 +10,5 @@ public sealed record ServingNutrition(
     double Protein,
     double Carbs,
     double Fat,
-    double? Fiber);
+    double? Fiber,
+    string Unit = "g");

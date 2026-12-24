@@ -7,16 +7,23 @@ namespace MomentumGroves.Mobile.Service;
 /// <summary>Reads aligned Danish and English label rows without merging alternative columns.</summary>
 public static class NutritionLabel
 {
-    private const string Number = @"\d+(?:[.,]\s*\d+)?";
+    private const string Number = @"(?:\d+\s*[.,]\s*\d+|\d+|[.,]\d+)";
     private const string Portion = @"(?:serving(?:\s+size)?|portion(?:sstørrelse|sstorrelse|\s+size)?|pors)";
 
     private static readonly Regex Header =
         new(
-            $@"\b(?:(?<portion>{Portion})\b[.:=(\s]*(?:(?:1\s*\(\s*)?(?<amount>{Number})\s*(?<unit>ml|g)\b)?|(?<amount>100)\s*(?<unit>ml|g)\b)");
+            $@"\b(?:(?<portion>{Portion})\b[.:=(\s]*(?:(?:1\s*\(\s*)?(?<amount>{Number})\s*(?<unit>ml|g)\b)?|(?:per|pr\.?)?(?<amount>100)\s*(?<unit>ml|g)\b|(?<portion>(?:per|pr\.?)(?!\s*100\s*(?:ml|g)\b)\s*(?<amount>{Number})\s*(?<unit>ml|g)\b))");
 
     private static readonly Regex Nutrient =
         new(
-            @"(?<![a-zæøå])(proteins?|prot|kulhydrat(?:er)?|kulh|carbohydrates?|carbs?|fedt|fat|lipids?|kostfibre?|fib(?:er|re)s?|energi|energy|calories|kcal|kj)\b");
+            @"(?<![a-zæøå])(protein(?:er|s)?|prote[inl1][nl]|prot|kulhydrat(?:er)?|kulh|carbohydrates?|carbs?|fedt|fat|lipids?|kostfibre?|fib(?:er|re)s?|energi|energy|calories|kcal|kj)(?![a-zæøå])");
+
+    private static readonly Regex Reference = new(
+        @"reference\s*(?:intake|indtag)|daily value|dagligt reference|gennemsnitlig voksen|average adult|8\s*400\s*kj\s*/?\s*2\s*000\s*kcal|\b(?:ri|gda)\b.*(?:kj|kcal)|^\s*[*†(]*\s*(?:(?:energy|energi|calories)\s*:?\s*)?(?:2\s*000\s*kcal|8\s*400\s*kj)\s*[/)*]*$");
+    private static readonly Regex ReferenceColumn = new(@"%|\b(?:ri|gda|dv|referenceindtag|reference intake)\b");
+    private static readonly Regex NamedProduct = new(
+        @"^(?:(?:product name|produktnavn|varebetegnelse|varenavn)\s*[:\-]?\s+|(?:product|produkt)\s*[:\-]\s*)(.+)$",
+        RegexOptions.IgnoreCase);
 
     private static readonly Regex Excluded =
         new(@"saturat|mætt|maett|sugar|sukker|heraf|of which|trans fat|tilsat|added|polyol");
@@ -24,6 +31,7 @@ public static class NutritionLabel
     private static readonly Regex Measurement =
         new($@"(?<![\d.,])(?<value>{Number})\s*(?<unit>kcal|kj|mg|g|%|cal)?(?![a-z\d.,])");
 
+    private static readonly Regex Percentage = new($@"[<>≤≥~≈]?\s*(?<![\d.,]){Number}\s*%");
     private static readonly Regex ServingSize = new($@"\b(?<amount>{Number})\s*(?<unit>ml|g)\b");
     private static readonly Regex Qualified = new(@"[<>≤≥~≈−]|-\s*\d|less than|under\b|mindre end|trace|spor af");
     private static readonly Regex UnsupportedUnit = new(@"\b(?:ounces?|oz|kg|lb|mcg|µg|cl|dl|litres?|liters?|l)\b");
@@ -34,14 +42,71 @@ public static class NutritionLabel
     public static List<LabelColumn> Read(IEnumerable<LabelWord> words)
     {
         var rows = Rows(words);
-        var headers = rows.Where(row => Header.IsMatch(Line(row)) && !Nutrient.IsMatch(Line(row))).ToList();
+        var name = ProductName(rows);
+        var table = rows.Where(row => !Reference.IsMatch(Line(row)) || Header.IsMatch(Line(row))).ToList();
+        var columns = ReadTable(table);
+        var standard = columns.FirstOrDefault(column => !column.Serving && column.HasValues);
+        return columns.Where(column => column.HasValues ||
+                standard != null && column.Serving && column.Quantity > 0 && column.Unit == standard.Unit)
+            .Select(column => column with { ProductName = name }).ToList();
+    }
+
+    /// <summary>Uses explicit product labels or a single prominent title above the nutrition panel.</summary>
+    /// <param name="rows">Upright rows with original casing.</param>
+    /// <returns>A reviewable product name when one candidate stands out.</returns>
+    private static string? ProductName(List<List<LabelWord>> rows)
+    {
+        var titles = new List<string>();
+        var body = rows.Where(row => Nutrient.IsMatch(Line(row)) && row.Any(word => word.Text.Any(char.IsDigit)))
+            .SelectMany(row => row).ToList();
+        if (body.Count == 0)
+        {
+            return null;
+        }
+
+        var height = body.OrderBy(word => word.Height).ElementAt(body.Count / 2).Height;
+        foreach (var row in rows)
+        {
+            var text = string.Join(" ", row.Select(word => word.Text)).Trim();
+            var explicitName = NamedProduct.Match(text);
+            if (explicitName.Success && explicitName.Groups[1].Value.Any(char.IsLetter))
+            {
+                return explicitName.Groups[1].Value;
+            }
+
+            if (row[0].CenterY < body.Min(word => word.CenterY) && row.Average(word => word.Height) >= height * 1.6 &&
+                text.Length is >= 3 and <= 80 && text.All(c => char.IsLetter(c) || " -'&".Contains(c)) &&
+                !Regex.IsMatch(Line(row), "nutrition|næring|indhold|deklaration|information|typical|ingredients|portion|serving|average|værdi|facts"))
+            {
+                titles.Add(text);
+            }
+        }
+
+        return titles.Count == 1 ? titles[0] : null;
+    }
+
+    /// <summary>Resolves table headings before reading nutrient cells.</summary>
+    /// <param name="rows">Rows without reference intake footnotes.</param>
+    /// <returns>Independently measured columns.</returns>
+    private static List<LabelColumn> ReadTable(List<List<LabelWord>> rows)
+    {
+        var headers = rows.Where(row => Header.IsMatch(Line(row)) && !Nutrient.IsMatch(Line(row)) &&
+            !Qualified.IsMatch(Line(row))).ToList();
+        foreach (var header in headers)
+        {
+            MarkServingAmount(header);
+        }
+
+        AttachWrappedQuantity(rows, headers);
         var paired = headers.Where(row => Header.Matches(Line(row)).Count >= 2).ToList();
         if (paired.Count > 1)
         {
             return [];
         }
 
-        var heading = paired.FirstOrDefault() ?? headers.FirstOrDefault();
+        var heading = paired.FirstOrDefault() ??
+                      headers.FirstOrDefault(row => !Header.Match(Line(row)).Groups["portion"].Success) ??
+                      headers.FirstOrDefault();
         var matches = Header.Matches(heading == null ? "" : Line(heading)).Cast<Match>().ToArray();
         if (matches.Length > 2 || matches.Length == 2 &&
             matches[0].Groups["portion"].Success == matches[1].Groups["portion"].Success)
@@ -49,7 +114,13 @@ public static class NutritionLabel
             return [];
         }
 
-        var data = rows.Where(row => Nutrient.IsMatch(Line(row)) && !Excluded.IsMatch(Line(row))).ToList();
+        var data = rows.Where(row => Nutrient.IsMatch(Line(row)) && !Excluded.IsMatch(Line(row)) &&
+            !Reference.IsMatch(Line(row))).ToList();
+        if (heading != null)
+        {
+            RemoveReferenceColumn(data, heading, matches);
+        }
+
         if (matches.Length < 2)
         {
             return ReadSingle(data, headers, matches.FirstOrDefault());
@@ -60,6 +131,89 @@ public static class NutritionLabel
         return columns;
     }
 
+    /// <summary>Associates a lone quantity directly below a serving heading, ignoring package sizes elsewhere.</summary>
+    /// <param name="rows">The complete label in reading order.</param>
+    /// <param name="headers">Candidate headings with known horizontal positions.</param>
+    private static void AttachWrappedQuantity(List<List<LabelWord>> rows, List<List<LabelWord>> headers)
+    {
+        foreach (var header in headers)
+        {
+            var portion = Header.Matches(Line(header)).Cast<Match>()
+                .FirstOrDefault(match => match.Groups["portion"].Success && !match.Groups["unit"].Success);
+            var next = rows.IndexOf(header) + 1;
+            if (portion == null || next >= rows.Count || headers.Contains(rows[next]))
+            {
+                continue;
+            }
+
+            var below = rows[next];
+            var text = Line(below).Trim('(', ')', ' ');
+            var amount = ServingSize.Match(text);
+            if (!amount.Success || amount.Value != text ||
+                below[0].CenterY - header[0].CenterY > 2 * header.Max(word => word.Height) ||
+                Math.Abs(Anchor(header, portion) - (below[0].Left + below[^1].Right) / 2d) > below[^1].Right - below[0].Left)
+            {
+                continue;
+            }
+
+            var word = header.MinBy(item => Math.Abs((item.Left + item.Right) / 2d - Anchor(header, portion)))!;
+            var index = header.IndexOf(word);
+            header[index] = word with { Text = word.Text + " " + text };
+        }
+    }
+
+    /// <summary>Identifies a second measured header such as 100 ml | 330 ml.</summary>
+    /// <param name="row">A header with a possible second quantity.</param>
+    private static void MarkServingAmount(List<LabelWord> row)
+    {
+        var line = Line(row);
+        var sizes = ServingSize.Matches(line).Cast<Match>().ToArray();
+        if (sizes.Length != 2 || Header.Matches(line).Count != 1 || sizes.All(size => size.Groups["amount"].Value != "100"))
+        {
+            return;
+        }
+
+        var index = 0;
+        for (var i = 0; i < row.Count; i++)
+        {
+            var word = row[i];
+            if (sizes.Any(size => size.Index == index && size.Groups["amount"].Value != "100"))
+            {
+                row[i] = word with { Text = "per " + word.Text };
+                return;
+            }
+
+            index += word.Text.Length + 1;
+        }
+    }
+
+    /// <summary>Discards values under a separate RI heading even if OCR dropped the percent signs.</summary>
+    /// <param name="rows">Data rows to trim.</param>
+    /// <param name="heading">Printed header.</param>
+    /// <param name="matches">Known measurement columns.</param>
+    private static void RemoveReferenceColumn(List<List<LabelWord>> rows, List<LabelWord> heading, Match[] matches)
+    {
+        var anchors = matches.Select(match => Anchor(heading, match)).ToArray();
+        foreach (var marker in ReferenceColumn.Matches(Line(heading)).Cast<Match>())
+        {
+            var reference = Anchor(heading, marker);
+            if (anchors.Any(anchor => anchor == reference))
+            {
+                continue;
+            }
+
+            foreach (var row in rows)
+            {
+                row.RemoveAll(word =>
+                {
+                    var x = (word.Left + word.Right) / 2d;
+                    var amount = word.Text.Any(char.IsDigit) || Qualified.IsMatch(word.Text);
+                    return amount && anchors.All(anchor => Math.Abs(x - anchor) > Math.Abs(x - reference));
+                });
+            }
+        }
+    }
+
     /// <summary>Rejects conflicting single-column headings and accepts a separate serving-size declaration.</summary>
     /// <param name="data">Recognized nutrient rows.</param>
     /// <param name="headers">Candidate basis headings.</param>
@@ -67,13 +221,21 @@ public static class NutritionLabel
     /// <returns>One independently measured column or no result when ambiguous.</returns>
     private static List<LabelColumn> ReadSingle(List<List<LabelWord>> data, List<List<LabelWord>> headers, Match? basis)
     {
-        if (data.Any(HasSeveralColumns) ||
-            headers.Count > 1 && headers.Any(row => !Header.Match(Line(row)).Groups["portion"].Success))
+        var standard = headers.Select(row => Header.Match(Line(row)))
+            .Where(match => !match.Groups["portion"].Success).ToList();
+        if (standard.Select(match => match.Groups["unit"].Value).Distinct().Count() > 1 ||
+            data.Count(HasSeveralColumns) > 1)
         {
             return [];
         }
 
+        basis = standard.FirstOrDefault() ?? basis;
         var columns = new List<LabelColumn> { ReadColumn(data, basis) };
+        if (standard.Count > 0 && headers.Any(row => Header.Match(Line(row)).Groups["portion"].Success))
+        {
+            columns.Add(new LabelColumn(true, null, null, null, null, null, null, null));
+        }
+
         ApplyServingSize(columns, headers);
         return columns;
     }
@@ -103,7 +265,7 @@ public static class NutritionLabel
         }
     }
 
-    /// <summary>Groups words by vertical centre using the smaller word height as a scale.</summary>
+    /// <summary>Groups words around the running row centre using adjacent word heights.</summary>
     /// <param name="words">Recognized words in any block order.</param>
     /// <returns>Rows in visual reading order.</returns>
     private static List<List<LabelWord>> Rows(IEnumerable<LabelWord> words)
@@ -111,8 +273,8 @@ public static class NutritionLabel
         var rows = new List<List<LabelWord>>();
         foreach (var word in words.OrderBy(word => word.CenterY))
         {
-            var first = rows.LastOrDefault()?.FirstOrDefault();
-            if (first == null || word.CenterY - first.CenterY > Math.Min(word.Height, first.Height) * 0.65)
+            var first = rows.LastOrDefault()?.LastOrDefault();
+            if (first == null || word.CenterY - rows[^1].Average(item => item.CenterY) > (word.Height + first.Height) * 0.36)
             {
                 rows.Add([]);
             }
@@ -183,7 +345,12 @@ public static class NutritionLabel
             var before = row.Where(word => (word.Left + word.Right) / 2d < divider).ToList();
             var after = row.Skip(before.Count).ToList();
             var name = before.TakeWhile(word => !word.Text.Any(char.IsDigit) && !Qualified.IsMatch(word.Text)).ToList();
-            if (!Aligned(before, after))
+            if (name.Count == 0 && before.Count > 0 && Nutrient.Match(before[0].Text.ToLowerInvariant()) is { Success: true, Index: 0 } key)
+            {
+                name.Add(before[0] with { Text = key.Value });
+            }
+
+            if (HasSeveralColumns(before) || HasSeveralColumns(after) || SplitEnergy(before, after))
             {
                 continue;
             }
@@ -195,20 +362,16 @@ public static class NutritionLabel
         return [ReadColumn(first, matches[0]), ReadColumn(second, matches[1])];
     }
 
-    /// <summary>Rejects split energy pairs, missing cells and extra columns instead of shifting values.</summary>
-    /// <param name="left">Words in the left cell including the heading.</param>
-    /// <param name="right">Words in the right cell.</param>
-    /// <returns>Whether both sides contain the same measurement types.</returns>
-    private static bool Aligned(List<LabelWord> left, List<LabelWord> right)
+    /// <summary>Rejects a single kJ/kcal pair straddling a column divider.</summary>
+    /// <param name="before">Left cell with the shared heading.</param>
+    /// <param name="after">Right cell.</param>
+    /// <returns>Whether only opposite energy units were found.</returns>
+    private static bool SplitEnergy(List<LabelWord> before, List<LabelWord> after)
     {
-        if (HasSeveralColumns(left) || HasSeveralColumns(right))
-        {
-            return false;
-        }
-
-        var first = Measurements(Line(left));
-        var second = Measurements(Line(right));
-        return first.Length > 0 && first.Select(MeasurementKind).SequenceEqual(second.Select(MeasurementKind));
+        var left = Measurements(Line(before));
+        var right = Measurements(Line(after));
+        return left.Length == 1 && right.Length == 1 && MeasurementKind(left[0]) != MeasurementKind(right[0]) &&
+               MeasurementKind(left[0]) != "mass" && MeasurementKind(right[0]) != "mass";
     }
 
     /// <summary>Groups mass measurements while distinguishing the two energy units.</summary>
@@ -263,6 +426,10 @@ public static class NutritionLabel
     /// <param name="fields">Unique readings for the column.</param>
     private static void ReadRow(string line, Dictionary<string, double?> fields)
     {
+        line = Percentage.Replace(line, " ");
+        line = Regex.Replace(line, @"(?<=\d)\s*k\s*cal\b", " kcal");
+        line = Regex.Replace(line, @"(?<=\d)\s*k\s*j\b", " kj");
+        line = Regex.Replace(line, @"\b(\d)\s+(\d{3})\s*(kcal|kj)\b", "$1$2 $3");
         var name = Nutrient.Match(line).Value;
         if (name.Length == 0 || Qualified.IsMatch(line) || UnsupportedUnit.IsMatch(line) ||
             Header.IsMatch(line) && line.Contains("per "))
@@ -285,7 +452,7 @@ public static class NutritionLabel
         var key = name switch
         {
             "fedt" or "fat" or "lipid" or "lipids" => "fat",
-            "prot" or "protein" or "proteins" => "protein",
+            _ when name.StartsWith("prot") => "protein",
             _ when name.StartsWith("fib") || name.StartsWith("kost") => "fibre",
             _ => "carbs"
         };
@@ -299,6 +466,11 @@ public static class NutritionLabel
     /// <param name="fields">The column being populated.</param>
     private static void ReadEnergy(string name, Match[] values, Dictionary<string, double?> fields)
     {
+        if (values.Length > 1 && values.Any(value => value.Groups["unit"].Value is not ("kj" or "kcal")))
+        {
+            return;
+        }
+
         foreach (var value in values)
         {
             var unit = value.Groups["unit"].Value;
@@ -320,7 +492,7 @@ public static class NutritionLabel
     /// <param name="value">Recognized amount.</param>
     private static void Store(Dictionary<string, double?> fields, string key, double? value)
     {
-        if (!fields.TryAdd(key, value))
+        if (!fields.TryAdd(key, value) && fields[key] != value)
         {
             fields[key] = null;
         }

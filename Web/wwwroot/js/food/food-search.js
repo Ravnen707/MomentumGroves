@@ -329,9 +329,9 @@ function setupFoodSearch(picker, food, refresh) {
                     if (!updated) return;
                     Object.assign(item, updated);
                     unit.textContent = item.servingQuantity === 1 ? 'serving' : 'servings';
-                    nutrition.textContent = `${fmt(item.grams)} g · ${nutritionSummary(item)}`;
+                    nutrition.textContent = `${fmt(item.grams)} ${unitLabel(foodUnit(item))} · ${nutritionSummary(item)}`;
                 });
-                nutrition.textContent = `${fmt(item.grams)} g · ${nutritionSummary(item)}`;
+                nutrition.textContent = `${fmt(item.grams)} ${unitLabel(foodUnit(item))} · ${nutritionSummary(item)}`;
                 list.append(row);
                 continue;
             }
@@ -480,7 +480,7 @@ function setupFoodSearch(picker, food, refresh) {
             document.querySelector('#food-meal-notes').value = item.notes ?? '';
             if (item.servingBasis) {
                 const {name, grams, kcal, protein, carbs, fat, fiber, servingBasis, servingQuantity} = item;
-                ingredients = [{name, grams, unit: 'g', kcal, protein, carbs, fat, fiber, servingBasis, servingQuantity}];
+                ingredients = [{name, grams, unit: servingBasis.unit ?? item.unit ?? 'g', kcal, protein, carbs, fat, fiber, servingBasis, servingQuantity}];
                 renderSummary();
             } else if (item.entryMode === 'recipe' || item.entryMode === 'recipe-custom') {
                 const {id, date, type, notes, ingredients: description, ...recipe} = item;
