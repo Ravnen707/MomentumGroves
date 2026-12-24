@@ -273,23 +273,33 @@ jobs:
         if: ${{ !cancelled() && steps.labels.outputs.required == 'true' && steps.checkout.outcome == 'success' }}
         run: |
           base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          echo "Checking documentation for PR #$PR from merge base $base to $HEAD_SHA"
+          errors="$RUNNER_TEMP/release-doc-errors"
+          : > "$errors"
           while IFS= read -r path; do
             if [[ "$path" == "conflict "* ]]; then
-              echo "::error::Conflicting ${path#conflict } increments. Remove the patch or overlapping regular/major label."
-              echo "missing=true" >> "$GITHUB_OUTPUT"
+              echo "::error::Conflicting ${path#conflict } increments. Remove the patch or overlapping regular/major label." >> "$errors"
               continue
             fi
+            echo "Required file: $path"
             before=$(git ls-tree --format='%(objectname)' "$base" -- "$path")
             after=$(git ls-tree --format='%(objectname)' "$HEAD_SHA" -- "$path")
             mode=$(git ls-tree --format='%(objectmode)' "$HEAD_SHA" -- "$path")
-            if [[ "$mode" != 100* || "$before" == "$after" ]]; then
-              echo "::error file=$path::Release labels require changes to $path"
-              echo "missing=true" >> "$GITHUB_OUTPUT"
+            if [[ "$mode" != 100* ]]; then
+              echo "::error file=$path::Add $path as a regular file on the PR branch with notes for the selected release." >> "$errors"
+            elif [[ "$before" == "$after" ]]; then
+              echo "::error file=$path::$path is unchanged since merge base $base. Update it on the PR branch for the selected release." >> "$errors"
             fi
           done < "$RUNNER_TEMP/release-paths"
+          if [[ -s "$errors" ]]; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Require release documentation
         if: ${{ !cancelled() && steps.docs.outputs.missing == 'true' }}
-        run: exit 1
+        run: |
+          cat "$RUNNER_TEMP/release-doc-errors"
+          echo "Patch labels require CURRENT_PATCH.md. Regular and major labels require CURRENT_RELEASE.md for each selected app."
+          exit 1
       - name: Reject cancelled workflow
         if: ${{ cancelled() }}
         run: exit 1
