@@ -155,6 +155,18 @@ internal static class NutritionControls
             $"Enter a valid number for {SemanticProperties.GetDescription(entry) ?? entry.Placeholder}.");
     }
 
+    /// <summary>Applies the Web editor's two-place limit while preserving the typed separator.</summary>
+    /// <param name="input">The active nutrient or quantity field.</param>
+    public static void LimitDecimals(Entry input)
+    {
+        var text = input.Text ?? "";
+        var separator = text.IndexOfAny(['.', ',']);
+        if (separator >= 0 && text.Length > separator + 3 && text[(separator + 1)..].All(char.IsDigit))
+        {
+            input.Text = text[..(separator + 3)];
+        }
+    }
+
     /// <summary>Updates inline feedback and restores its normal colour after an error clears.</summary>
     /// <param name="label">The status label.</param>
     /// <param name="message">The existing user-facing message.</param>

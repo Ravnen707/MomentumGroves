@@ -14,7 +14,10 @@
                     <Entry x:Name="NameInput" SemanticProperties.Description="Food name" MaxLength="200"
                            TextColor="{DynamicResource InkColor}" PlaceholderColor="{DynamicResource MutedColor}"
                            BackgroundColor="{DynamicResource CanvasColor}" />
-                    <Label Text="Nutrition per" TextColor="{DynamicResource InkColor}" />
+                    <Label x:Name="ServingLabel" IsVisible="False" TextColor="{DynamicResource InkColor}" />
+                    <Entry x:Name="ServingInput" IsVisible="False" Keyboard="Numeric"
+                           TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
+                    <Label x:Name="BasisLabel" Text="Nutrition per" TextColor="{DynamicResource InkColor}" />
                     <Picker x:Name="UnitInput" Title="Unit" TextColor="{DynamicResource InkColor}"
                             BackgroundColor="{DynamicResource CanvasColor}">
                         <Picker.Items>
@@ -40,6 +43,11 @@
                         <Entry x:Name="FiberInput" Grid.Row="5" Grid.Column="0" Keyboard="Numeric"
                                TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
                     </Grid>
+                    <Label x:Name="NormalizedPreview" IsVisible="False" TextColor="{DynamicResource MutedColor}" />
+                    <Button x:Name="ExistingFoodButton" IsVisible="False" BorderWidth="1"
+                            BorderColor="{DynamicResource LineColor}" Text="Create serving from an existing food"
+                            Clicked="ExistingFoodClicked" BackgroundColor="{DynamicResource CardColor}"
+                            TextColor="{DynamicResource InkColor}" />
                     <Button BorderWidth="1" BorderColor="{DynamicResource LineColor}" Text="Save food"
                             Clicked="SaveClicked" BackgroundColor="{DynamicResource AccentColor}"
                             TextColor="{DynamicResource CanvasColor}" />

@@ -149,7 +149,8 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
             command.Transaction = transaction;
             command.CommandText = id.HasValue
                 ? "UPDATE CustomFoods SET Name=@name, Unit=@unit, Kcal=@kcal, Protein=@protein, Carbs=@carbs, " +
-                  "Fat=@fat, Fiber=@fiber WHERE Id=@id"
+                  "Fat=@fat, Fiber=@fiber WHERE Id=@id AND " +
+                  "(Unit=@unit OR NOT EXISTS (SELECT 1 FROM Servings WHERE FoodId=@id))"
                 : "INSERT INTO CustomFoods(Name,Unit,Kcal,Protein,Carbs,Fat,Fiber) VALUES(@name,@unit,@kcal,@protein," +
                   "@carbs,@fat,@fiber) RETURNING Id";
             if (id.HasValue)
@@ -173,7 +174,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
 
             if (command.ExecuteNonQuery() != 1)
             {
-                throw new KeyNotFoundException("The food was not found.");
+                throw new ArgumentException("Food unavailable or its unit is required by existing servings.");
             }
 
             transaction?.Commit();
@@ -457,8 +458,8 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-                              SELECT s.Id, s.Name, s.Weight, s.FoodId, s.RecipeId, COALESCE(f.Name, r.Name)
-                              FROM Servings s LEFT JOIN CustomFoods f ON s.FoodId = f.Id AND f.Unit = 'g'
+                              SELECT s.Id, s.Name, s.Weight, s.FoodId, s.RecipeId, COALESCE(f.Name, r.Name), COALESCE(f.Unit, 'g')
+                              FROM Servings s LEFT JOIN CustomFoods f ON s.FoodId = f.Id AND f.Unit IN ('g','ml')
                               LEFT JOIN Recipes r ON s.RecipeId = r.Id
                               WHERE (@id IS NULL OR s.Id = @id) AND strpos(lower(s.Name), lower(@query)) > 0
                               ORDER BY s.Name, s.Id
@@ -476,7 +477,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         {
             result.Add(new LibraryServing(reader.GetInt64(0), reader.GetString(1), reader.GetDouble(2),
                 reader.IsDBNull(3) ? null : reader.GetInt64(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5)));
+                reader.IsDBNull(5) ? null : reader.GetString(5), reader.GetString(6)));
         }
 
         return result;
@@ -492,9 +493,18 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
+        using var transaction = connection.BeginTransaction();
+        command.Transaction = transaction;
+        if (database.UsesPostgres)
+        {
+            database.LockFoodWrites(connection, transaction);
+        }
+
+        const string available = "(@food IS NULL OR EXISTS (SELECT 1 FROM CustomFoods WHERE Id=@food AND Unit=@unit))";
+        command.AddParameter("@unit", serving.Unit);
         command.CommandText = id.HasValue
-            ? "UPDATE Servings SET Name=@name, Weight=@weight, FoodId=@food, RecipeId=@recipe WHERE Id=@id RETURNING Id"
-            : "INSERT INTO Servings(Name, Weight, FoodId, RecipeId) VALUES(@name, @weight, @food, @recipe) RETURNING Id";
+            ? "UPDATE Servings SET Name=@name, Weight=@weight, FoodId=@food, RecipeId=@recipe WHERE Id=@id AND " + available + " RETURNING Id"
+            : "INSERT INTO Servings(Name, Weight, FoodId, RecipeId) SELECT @name, @weight, @food, @recipe WHERE " + available + " RETURNING Id";
         if (id.HasValue)
         {
             command.AddParameter("@id", id.Value);
@@ -506,7 +516,9 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         command.AddParameter("@recipe", serving.RecipeId, DbType.Int64);
         try
         {
-            return (long?)command.ExecuteScalar() ?? throw new KeyNotFoundException("The serving was not found.");
+            var result = (long?)command.ExecuteScalar() ?? throw new KeyNotFoundException("Serving or source unavailable.");
+            transaction.Commit();
+            return result;
         }
         catch (System.Data.Common.DbException exception) when (PersonalDatabase.IsConstraintViolation(exception))
         {

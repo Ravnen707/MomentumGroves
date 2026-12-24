@@ -7,9 +7,9 @@ This specification is for Codex working in the separate MomentumGroves Mobile re
 1. Confirm this project already has the mobile Data API setup from the Mobile repository's `docs/supabase-setup.md`. This includes the exposed `momentum_groves` schema, the web host's `MobileDataApi__Enabled=true`, and the account-restricted `mobile_require_account()` owned by `momentum_mobile_rpc`. Continue using the same account UUID and publishable client credentials.
 2. Deploy this web version to every instance sharing the database and retire older binaries before enabling the nutrition RPCs. Reload open web tabs. The upgraded server rejects legacy unconditional cloud writes to the three nutrition keys. The new web endpoints work before SQL installation.
 3. Review [the complete migration](sql/momentum-groves-mobile-nutrition.sql). In the intended Supabase project's SQL Editor, open a new query as the database administrator who manages the existing RPC owner role. Paste the entire file and run it as a single transaction. The script reuses the already installed account authorization and requires no UUID substitution. It reloads the PostgREST schema cache on commit. Reapplying this migration replaces the same functions and named policies.
-4. Release the Mobile integration after installation. Keep the upgraded web server in place while these RPCs can write. If reverting the web server to an older version, first withdraw execute access to the three nutrition mutation RPCs and let in-flight requests finish. The existing Mobile disable script predates these RPCs, so review its behavior before relying on it to manage these functions individually.
+4. Apply [the nutrition sync migration](sql/momentum-groves-mobile-nutrition-sync.sql) next to update serving search. Upgrade all Mobile clients before creating millilitre servings. Older clients assume grams. Keep the upgraded web server in place while these RPCs can write. If reverting the web server to an older version, first withdraw execute access to the three nutrition mutation RPCs and let in-flight requests finish. The existing Mobile disable script predates these RPCs, so review its behavior before relying on it to manage these functions individually.
 
-The migration adds functions, scoped RLS policies and function permissions. It changes no tables, columns, or stored rows at installation. Existing table grants remain private. All public-facing RPCs in this specification check the existing account helper. The helper also rejects anonymous Supabase Auth sessions. Internal functions have no Data API execute grant.
+The migration adds functions, scoped RLS policies, function permissions and a trigger protecting linked foods against unit changes. It changes no tables, columns, or stored rows at installation. Existing table grants remain private. All public-facing RPCs in this specification check the existing account helper. The helper also rejects anonymous Supabase Auth sessions. Internal functions have no Data API execute grant.
 
 ## RPC contract
 
@@ -20,7 +20,7 @@ Pass named arguments as JSON. SQL `date` arguments use the selected local calend
 | `mobile_foods` (existing) | `after_id: bigint or null` | Array of up to 100 foods, ascending ID. Each is `{id,name,unit,kcal,protein,carbs,fat,fiber,version}`. Pass the last ID as the next cursor. |
 | `mobile_recipes` | `recipe_id: bigint or null` default null, `after_id: bigint` default 0, `page_size: integer` default 25 | `{status:"ok",items:[Recipe],nextAfterId:number or null}`. With an exact ID, returns at most one recipe and includes ingredients. |
 | `mobile_servings` | `serving_id: bigint or null` default null, `after_id: bigint` default 0, `page_size: integer` default 25 | `{status:"ok",items:[Serving],nextAfterId:number or null}`. With an exact ID, returns at most one serving with its current nutrition. |
-| `mobile_create_serving` | `request_id` UUID, `source_id` food ID, `expected_version` from mobile_foods, `serving_name`, `grams` | `{status:"saved",id:number}`. Reuse the request UUID for retries. Only gram-based foods are eligible. The existing private import ledger links the request and serving ID to the source. |
+| `mobile_create_serving` | `request_id` UUID, `source_id` food ID, `expected_version` from mobile_foods, `serving_name`, `grams` | `{status:"saved",id:number}`. Reuse the request UUID for retries. The legacy `grams` parameter uses the version-checked food unit (g or ml). The existing private import ledger links the request and serving ID to the source. |
 | `mobile_food_diary` | `selected_date: date` | `{status:"ok",date,entries:[{entry,version}],sickDay,cheatDay,fiberActive}`. Entries retain diary order. An empty day returns an empty array. |
 | `mobile_save_food_diary_entry` | `selected_date: date`, `entry: object`, `expected_version: string or null` default null | `{status:"saved",entry,version}`. Pass null on create with a new lowercase client-generated UUID. For updates, pass the version from the observed entry and submit the full replacement. |
 | `mobile_delete_food_diary_entry` | `selected_date: date`, `entry_id: text`, `expected_version: string` | `{status:"deleted",id:string}`. A missing ID is already deleted. Convert legacy numeric IDs to text for this call only. |
@@ -55,15 +55,15 @@ Recipe list items omit `ingredients`. Exact recipe results include saved-food li
 {
   "id": 9,
   "name": "Small bowl",
-  "weight": 75,
+  "weight": 75, "unit": "g",
   "foodId": null,
   "recipeId": 18,
   "sourceName": "Oats",
-  "nutrition": {"name":"Small bowl","weight":75,"kcal":190,"protein":6.5,"carbs":34,"fat":3.5,"fiber":5}
+  "nutrition": {"name":"Small bowl","weight":75,"unit":"g","kcal":190,"protein":6.5,"carbs":34,"fat":3.5,"fiber":5}
 }
 ```
 
-Serving list items omit `nutrition`. Exact serving results include it, or null if the source cannot be measured in grams. A serving references one gram-based food or one recipe with ingredients and a positive `mealWeightInGrams`. Deleting the source clears the foreign key and may leave both IDs and `sourceName` null. Nutrition is for one serving. Scale a food by `weight / 100` or a recipe by `weight / mealWeightInGrams`. To log several servings, multiply weight and nutrition by the positive whole serving count, preserving null fibre.
+Serving list items omit `nutrition`. Exact serving results include it, or null if the source is unavailable. A serving inherits its unit from one saved food (g or ml) or one recipe with ingredients and a positive `mealWeightInGrams`. Deleting the source clears the foreign key and may leave both IDs and `sourceName` null. Nutrition is for one serving. Round scaled values to two decimals before creating a new serving snapshot. Older snapshots without a unit use grams. Scale a food by `weight / 100` or a recipe by `weight / mealWeightInGrams`. To log several servings, multiply weight and nutrition by the positive whole serving count, preserving null fibre.
 
 ### Food Diary JSON
 

@@ -67,7 +67,8 @@ internal sealed record ServingBasis(
     double? Protein,
     double? Carbs,
     double? Fat,
-    double? Fiber);
+    double? Fiber,
+    string Unit = "g");
 
 internal sealed record NutritionServing(
     long Id,
@@ -76,7 +77,8 @@ internal sealed record NutritionServing(
     long? FoodId,
     long? RecipeId,
     string? SourceName,
-    ServingBasis? Nutrition);
+    ServingBasis? Nutrition,
+    string Unit = "g");
 
 internal enum NutritionLibraryKind
 {

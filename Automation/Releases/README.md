@@ -26,7 +26,13 @@ Before promotion or manual publication, prepare [Web notes](../../Web/CURRENT_RE
 
 1. Update only the selected application's file. For a shared release, update both. Preserve the other file when releasing one application.
 2. Check each expected version against its own release and reservation history. Compare the candidate with that application's last published production release, even if other releases have reached `main` since then. For a first release, describe the functionality and distribution included.
-3. Replace the entire file in one edit with the upcoming version, overview and all meaningful changes since that baseline. Never leave it empty or append another release. Keep historical notes separate in [GitHub Releases](https://github.com/Ravnen707/MomentumGroves/releases).
+3. Replace the entire file in one edit with the upcoming version, overview and all meaningful changes since that baseline. Never leave it empty or append another release. Keep one top-level version heading and follow the major release exception below.
+
+### Major release retention
+
+For each application independently, keep the upcoming changes first. For M.1 through M.5 inclusive, include the full published M.0 notes once below them under `## Originally released in M.0`. Use the application's `CURRENT_RELEASE.md` at the published M.0 tag, omit its top-level heading and demote its remaining headings by one level. Preserve the original wording. Do not accumulate earlier minor releases or copy an older major.
+
+At M.6 and later, omit the retained section. A new major release starts a fresh cycle with only its own notes. If M.0 was never published, skip retention for that series. If the publication history or original notes cannot be verified, report the gap.
 
 ## Manual dispatch inputs
 

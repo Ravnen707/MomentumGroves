@@ -221,7 +221,7 @@ public sealed class FoodLibraryService
     /// <param name="id">The serving identifier.</param>
     /// <returns>Current nutrition for one serving.</returns>
     /// <exception cref="KeyNotFoundException">The serving definition no longer exists.</exception>
-    /// <exception cref="ArgumentException">The source is unavailable or cannot be measured in grams.</exception>
+    /// <exception cref="ArgumentException">The source is unavailable or has no supported unit.</exception>
     public ServingNutrition GetServingNutrition(long id)
     {
         var serving = _repository.Servings(id: id).SingleOrDefault() ??
@@ -234,14 +234,14 @@ public sealed class FoodLibraryService
     /// </summary>
     /// <param name="serving">The name, weight, and source to validate.</param>
     /// <returns>Current nutrition for one serving.</returns>
-    /// <exception cref="ArgumentException">The definition or its source cannot represent a fixed weight in grams.</exception>
+    /// <exception cref="ArgumentException">The definition or its source cannot represent a fixed quantity.</exception>
     private ServingNutrition CalculateServing(SaveServing serving)
     {
         ServingRules.Validate(serving.Name, serving.Weight, serving.FoodId.HasValue != serving.RecipeId.HasValue);
 
-        if (serving.FoodId is long foodId && _repository.Foods(id: foodId).SingleOrDefault() is { Unit: "g" } food)
+        if (serving.FoodId is long foodId && _repository.Foods(id: foodId).SingleOrDefault() is { Unit: "g" or "ml" } food)
         {
-            return Scale(serving, 100, food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber);
+            return Scale(serving, 100, food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber) with { Unit = food.Unit };
         }
 
         if (serving.RecipeId is long recipeId && Recipes(recipeId).SingleOrDefault() is
@@ -251,7 +251,7 @@ public sealed class FoodLibraryService
                 recipe.Carbs ?? 0, recipe.Fat ?? 0, recipe.Fiber);
         }
 
-        throw new ArgumentException("Choose an available ingredient or recipe with a weight in grams.");
+        throw new ArgumentException("Choose a food in g or ml, or a recipe with a weight in grams.");
     }
 
     /// <summary>
@@ -282,7 +282,11 @@ public sealed class FoodLibraryService
     /// <returns>The saved serving identifier.</returns>
     public long SaveServing(long? id, SaveServing serving)
     {
-        CalculateServing(serving);
+        var source = CalculateServing(serving);
+        if (source.Unit != serving.Unit)
+        {
+            throw new ArgumentException("The source unit changed. Select the source again.");
+        }
         return _repository.SaveServing(id, serving);
     }
 

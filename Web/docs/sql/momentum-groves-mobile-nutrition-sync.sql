@@ -35,7 +35,7 @@ BEGIN
             FROM recipes WHERE library = 'recipes' AND id > after_id AND strpos(lower(name), needle) > 0
             UNION ALL
             SELECT s.id::bigint, s.name, jsonb_build_object('id', s.id, 'name', s.name, 'weight', s.weight,
-                'foodId', s.foodid, 'recipeId', s.recipeid, 'sourceName', coalesce(f.name, r.name))
+                'foodId', s.foodid, 'recipeId', s.recipeid, 'unit', coalesce(f.unit, 'g'), 'sourceName', coalesce(f.name, r.name))
             FROM servings s LEFT JOIN customfoods f ON f.id = s.foodid LEFT JOIN recipes r ON r.id = s.recipeid
             WHERE library = 'servings' AND s.id > after_id AND
                 (strpos(lower(s.name), needle) > 0 OR strpos(lower(coalesce(f.name, r.name, '')), needle) > 0)
