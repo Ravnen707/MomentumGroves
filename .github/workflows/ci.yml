@@ -248,7 +248,8 @@ jobs:
             (hasLabel("version:shared-patch") or hasLabel("version:\($key)-patch")) as $patch |
             (hasLabel("release:shared") or hasLabel("release:\($key)") or hasLabel("version:\($key)-major")) as $regular |
             if $patch and $regular then "conflict " + $app
-            elif $patch or $regular then $app + "/CURRENT_RELEASE.md"
+            elif $patch then $app + "/CURRENT_PATCH.md"
+            elif $regular then $app + "/CURRENT_RELEASE.md"
             else empty end
           ' <<< "$metadata")
           [[ -n "$required" ]] || exit 0
@@ -263,7 +264,9 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             Web/CURRENT_RELEASE.md
+            Web/CURRENT_PATCH.md
             Mobile/CURRENT_RELEASE.md
+            Mobile/CURRENT_PATCH.md
           sparse-checkout-cone-mode: false
       - name: Compare release file contents from the PR merge base
         id: docs
