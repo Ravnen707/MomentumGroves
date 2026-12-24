@@ -48,6 +48,8 @@ For a shortcut run `.\CreateShortcut.ps1` from the extracted directory in PowerS
 
 ## Optional Web updates
 
+Versions such as 1.8.1 identify corrective updates. Web 1.7 and earlier can discover regular two-component releases only. Install a regular release containing the patch-aware updater first, or install a verified complete patch ZIP separately with Web stopped. Keep your existing profile and follow the recovery instructions below if an update is pending.
+
 Install an updater-enabled, numbered ZIP once in a user-owned local directory with a writable parent. Keep only the unmodified distribution there, including `distribution.sha256`. Keep the profile, databases, backups, custom images, secrets and certificates outside it. An older package without the updater requires a one-time manual replacement while stopped. Preserve the executable path for the existing shortcut and icon.
 
 Numbered builds check public GitHub Releases at startup at most once per 24 hours. An available version appears on the dashboard with a link to Admin. Admin shows the running version and offers **Check for updates**. Checks are limited to one per minute per process. A cached notice after restart requires a fresh check. An unavailable check leaves the application usable and says nothing about whether a newer version exists.

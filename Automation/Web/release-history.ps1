@@ -1,8 +1,22 @@
 function Assert-WebVersion([string]$Version) {
-    if ($Version -cnotmatch '\A(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z' -or
-        [int]$Matches[1] -gt 65534 -or [int]$Matches[2] -gt 65534 -or $Version -eq '0.0') {
+    if ($Version -cnotmatch '\A(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})(?:\.[1-9][0-9]{0,4})?\z' -or
+        [int]$Matches[1] -gt 65534 -or [int]$Matches[2] -gt 65534 -or ([version]$Version).Build -gt 65534 -or
+        $Version -eq '0.0') {
         throw 'Invalid or exhausted production Web version.'
     }
+}
+
+function Get-WebTag([string]$Version) {
+    Assert-WebVersion $Version
+    # Older standalone clients abort the entire update check on three-part web-v tags.
+    if (([version]$Version).Build -gt 0) { return "web-patch-$Version" }
+    return "web-v$Version"
+}
+
+function Get-WebTagVersion([string]$Tag) {
+    $number = $Tag -creplace '^web-(?:v|patch-)', ''
+    if ((Get-WebTag $number) -cne $Tag) { throw "Noncanonical Web tag: $Tag" }
+    return $number
 }
 
 function Assert-PublicationDate($Release) {
@@ -49,23 +63,25 @@ function Get-WebPlan([string]$Reserved, [long]$DraftId = 0) {
     $reservation = "web-build-version-$Reserved"
     $claimed = $false
     $entries = @(Get-MobileList 'git/matching-refs/tags/web-v')
+    $entries += @(Get-MobileList 'git/matching-refs/tags/web-patch-')
     $entries += @(Get-MobileList 'git/matching-refs/tags/web-build-version-')
     foreach ($entry in $entries) {
         if ($entry.object.type -cne 'commit' -or $entry.object.sha -cnotmatch '\A[a-f0-9]{40}\z' -or
-            $entry.ref -cnotmatch '\Arefs/tags/(web-(?:build-version-|v)(.+))\z') {
+            $entry.ref -cnotmatch '\Arefs/tags/(web-(?:build-version-|patch-|v)(.+))\z') {
             throw 'Unexpected Web tag or reservation.'
         }
         $name = $Matches[1]
         $value = $Matches[2]
-        Assert-WebVersion $value
+        if ($name.StartsWith('web-build-version-')) { Assert-WebVersion $value }
+        else { $value = Get-WebTagVersion $name }
         $refs.Add($name, $entry.object.sha)
         if ($Reserved -and $name -ceq $reservation) { continue }
-        if ($DraftId -and $name -ceq "web-v$Reserved" -and $entry.object.sha -ceq $env:RELEASE_SHA) { continue }
+        if ($DraftId -and $name -ceq (Get-WebTag $Reserved) -and $entry.object.sha -ceq $env:RELEASE_SHA) { continue }
         if ($name.StartsWith('web-build-version-') -and $entry.object.sha -ceq $env:RELEASE_SHA) { $claimed = $true }
         $versions.Add($value)
     }
     # Cross-check the REST listing against Git's independent, public ref advertisement.
-    $remote = @(git ls-remote --refs "https://github.com/$mobileRepo.git" 'refs/tags/web-v*' 'refs/tags/web-build-version-*')
+    $remote = @(git ls-remote --refs "https://github.com/$mobileRepo.git" 'refs/tags/web-v*' 'refs/tags/web-patch-*' 'refs/tags/web-build-version-*')
     if ($LASTEXITCODE -or $remote.Count -ne $refs.Count) { throw 'Incomplete Web reservation history.' }
     foreach ($line in $remote) {
         if ($line -cnotmatch '\A([a-f0-9]{40})\trefs/tags/(web-.+)\z' -or $refs[$Matches[2]] -cne $Matches[1]) {
@@ -99,10 +115,8 @@ function Get-WebPlan([string]$Reserved, [long]$DraftId = 0) {
                 }
             }
         }
-        if ($tag -notlike 'web-v*') { continue }
-        if (!$tag.StartsWith('web-v')) { throw 'Noncanonical Web tag.' }
-        $value = $tag.Substring(5)
-        Assert-WebVersion $value
+        if ($tag -notlike 'web-v*' -and $tag -notlike 'web-patch-*') { continue }
+        $value = Get-WebTagVersion $tag
         $seen.Add($value, $release.id)
         if ($release.id -eq $DraftId) {
             if (!$release.draft -or $value -cne $Reserved -or $release.target_commitish -cne $env:RELEASE_SHA) {

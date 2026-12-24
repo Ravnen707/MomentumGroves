@@ -36,7 +36,7 @@ function Get-MobileHistory([switch]$ForRelease, [long]$DraftId = 0, [long]$Candi
         }
         if ($entry.ref -cmatch '^refs/tags/mobile-build-([1-9][0-9]*)$') {
             $highest = [Math]::Max($highest, [long]$Matches[1])
-        } elseif ($entry.ref -cmatch '^refs/tags/mobile-build-version-([0-9]+\.[0-9]+)$') {
+        } elseif ($entry.ref -cmatch '^refs/tags/mobile-build-version-([0-9]+\.[0-9]+(?:\.[1-9][0-9]*)?)$') {
             if ($Matches[1] -cne $ReservedVersion) {
                 $versions.Add($Matches[1])
                 # Only display reservations identify production attempts. Local builds also point at main.

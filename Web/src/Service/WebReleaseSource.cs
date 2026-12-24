@@ -70,8 +70,7 @@ internal sealed class WebReleaseSource : IDisposable
     /// <returns>Validated download coordinates.</returns>
     private static WebRelease Parse(JsonElement item, string number)
     {
-        if (!Version.TryParse(number, out var version) || version.Build != -1 || version.ToString() != number ||
-            version == new Version(0, 0) || version.Major > 65534 || version.Minor > 65534 ||
+        if (!WebDistribution.TryReleaseVersion(number, out var version) ||
             item.GetProperty("id").GetInt64() <= 0 ||
             !item.GetProperty("published_at").TryGetDateTimeOffset(out _) ||
             item.GetProperty("assets").GetArrayLength() != 1)
@@ -136,7 +135,7 @@ internal sealed class WebReleaseSource : IDisposable
     /// </summary>
     /// <param name="item">The release metadata.</param>
     /// <returns>The verified release metadata or null for an unrelated release.</returns>
-    private static WebRelease? StableWebRelease(JsonElement item)
+    public static WebRelease? StableWebRelease(JsonElement item)
     {
         if (item.GetProperty("draft").GetBoolean() || item.GetProperty("prerelease").GetBoolean())
         {
@@ -144,12 +143,22 @@ internal sealed class WebReleaseSource : IDisposable
         }
 
         var tag = item.GetProperty("tag_name").GetString() ?? throw new InvalidDataException();
-        if (!tag.StartsWith("web-v", StringComparison.Ordinal))
+        const string patchPrefix = "web-patch-";
+        const string regularPrefix = "web-v";
+        var patch = tag.StartsWith(patchPrefix, StringComparison.Ordinal);
+        if (!patch && !tag.StartsWith(regularPrefix, StringComparison.Ordinal))
         {
             return null;
         }
 
-        return Parse(item, tag[5..]);
+        var prefix = patch ? patchPrefix : regularPrefix;
+        var release = Parse(item, tag[prefix.Length..]);
+        if (patch != (release.Version.Build > 0))
+        {
+            throw new InvalidDataException();
+        }
+
+        return release;
     }
 
     /// <summary>

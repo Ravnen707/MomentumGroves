@@ -5,6 +5,10 @@ Squash feature PRs into `dev-master` for integration. Promote the repository's o
 | Production PR labels | Request |
 | --- | --- |
 | No target | Skip publication |
+| `version:mobile-patch` | Mobile patch |
+| `version:web-patch` | Web patch |
+| `version:shared-patch` | Independent Mobile and Web patches |
+| `version:mobile-patch` and `version:web-major` | Mobile patch and Web major |
 | `release:mobile` | Mobile minor |
 | `release:web` | Web minor |
 | `release:shared` or both normal labels | Mobile minor and Web minor |
@@ -14,7 +18,11 @@ Squash feature PRs into `dev-master` for integration. Promote the repository's o
 | `release:mobile` and `version:web-major` | Mobile minor and Web major |
 | Both major labels | Mobile major and Web major |
 
-Each major label selects its application on its own and overrides the normal or shared increment for that application only. Overlapping targets count once. CI requires a changed `CURRENT_RELEASE.md` for each selected application.
+Use **patch** for bug fixes and corrective updates, **minor** for regular features and meaningful improvements, and **major** for major application releases. Each patch label selects its own targets. A patch combined with a regular or major request for the same application fails CI and planning. Duplicate patch requests count once. Use application-specific labels for different increments.
+
+Compare numeric components independently per application, including permanent reservations, drafts, prereleases and retained tags. From Web 1.7 and Mobile 2.2, a shared patch produces 1.7.1 and 2.2.1. From 2.2.9 the next patch is 2.2.10. Minor and major increments discard any patch component and produce 2.3 and 3.0 respectively.
+
+Each major label selects its application on its own and overrides the normal or shared increment for that application only. Overlapping targets count once. CI requires a content change relative to the PR merge base in each selected application's `CURRENT_PATCH.md` for patches or `CURRENT_RELEASE.md` for minor and major releases. For example, `release:web` with `version:mobile-patch` requires `Web/CURRENT_RELEASE.md` and `Mobile/CURRENT_PATCH.md`.
 
 The workflow holds the existing `mobile-production` concurrency group through both jobs. Shared requests finish Mobile first and require that exact release ID for Web. No Mobile latest means Web stops before reservation. Bootstrap Mobile first or request both.
 
@@ -22,7 +30,9 @@ On the first promotion that introduces the merge trigger, confirm that **Product
 
 ## Rolling release notes
 
-Before promotion or manual publication, prepare [Web notes](../../Web/CURRENT_RELEASE.md) and [Mobile notes](../../Mobile/CURRENT_RELEASE.md) independently. Apply the same rules to major and minor releases.
+Use `git text mobile patch release`, `git text web patch release` or `git text shared patch release` to prepare notes and commit text. These commands do not allocate versions. CI checks the changed notes for each selected target and runs `version.tests.ps1` with synthetic history during full builds.
+
+Prepare [Web release notes](../../Web/CURRENT_RELEASE.md) and [Mobile release notes](../../Mobile/CURRENT_RELEASE.md) independently for minor and major releases. For patches use [Web patch notes](../../Web/CURRENT_PATCH.md) or [Mobile patch notes](../../Mobile/CURRENT_PATCH.md). These files are repository documentation only. Publishers and application updaters do not consume their contents.
 
 1. Update only the selected application's file. For a shared release, update both. Preserve the other file when releasing one application.
 2. Check each expected version against its own release and reservation history. Compare the candidate with that application's last published production release, even if other releases have reached `main` since then. For a first release, describe the functionality and distribution included.
@@ -32,35 +42,37 @@ Before promotion or manual publication, prepare [Web notes](../../Web/CURRENT_RE
 
 For each application independently, keep the upcoming changes first. For M.1 through M.5 inclusive, include the full published M.0 notes once below them under `## Originally released in M.0`. Use the application's `CURRENT_RELEASE.md` at the published M.0 tag, omit its top-level heading and demote its remaining headings by one level. Preserve the original wording. Do not accumulate earlier minor releases or copy an older major.
 
+Patch releases never advance the retention counter. Include the same original notes for every patch of M.0 through M.5, including M.5.10. Use the published major tag as the source, without accumulating intervening patches.
+
 At M.6 and later, omit the retained section. A new major release starts a fresh cycle with only its own notes. If M.0 was never published, skip retention for that series. If the publication history or original notes cannot be verified, report the gap.
 
 ## Manual dispatch inputs
 
-For GitHub CLI, Ansible or REST, dispatch `mobile-release.yml` at `main`. Set `application` to `mobile` (default) or `web` and `increment` to `minor` or `major`. An omitted or `default` increment uses the legacy `mobile_increment` when supplied, otherwise minor. Leave the legacy field blank for new calls. Only Mobile accepts a nonempty legacy value (`minor` or `major`). Explicit increments must agree. Planning rejects conflicts before either publisher runs.
+For GitHub CLI, Ansible or REST, dispatch `mobile-release.yml` at `main`. Set `application` to `mobile` (default) or `web` and `increment` to `patch`, `minor` or `major`. An omitted or `default` increment uses the legacy `mobile_increment` when supplied, otherwise minor. Leave the legacy field blank for new calls. Only Mobile accepts a nonempty legacy value (`minor` or `major`). Explicit increments must agree. Planning rejects conflicts before either publisher runs.
 
 Each selected application defaults to minor. The shared calculator takes one application's numeric history and baseline per call. From Mobile 1.9 and Web 1.4, shared minor would yield 1.10 and 1.5. Either major label changes only that result to 2.0. Both major labels would yield 2.0 independently. Android build numbers always advance, including across major increments.
 
 ## Mobile recovery
 
-Use **Actions > Production release > Run workflow** on `main` for a new Mobile release. Choose `mobile` and minor or major. Manual dispatch requires the selected commit to remain the current main tip. Automatic runs allow later main commits but reject a merge behind published Mobile history.
+Use **Actions > Production release > Run workflow** on `main` for a new Mobile release. Choose `mobile` and patch, minor or major. Manual dispatch requires the selected commit to remain the current main tip. Automatic runs allow later main commits but reject a merge behind published Mobile history.
 
 Keep the [production environment, signing configuration and reservation rules](../../Mobile/docs/mobile-updates.md#mobile-releases). Never move or remove reservations. Local APK generation and ADB deployment share the existing build-number tags. A local build pointing to the production commit does not claim publication.
 
-The serialized Mobile job uses the permanent `mobile-build-version-M.m` tag at the merge SHA as the automatic claim. Before that reservation, retrying consumes a fresh build number. After it, automatic attempts and workflow reruns stop. A published stable Mobile tag on the same commit also blocks a fresh dispatch.
+The serialized Mobile job uses the permanent `mobile-build-version-M.m` or `mobile-build-version-M.m.p` tag at the merge SHA as the automatic claim. Before that reservation, retrying consumes a fresh build number. After it, automatic attempts and workflow reruns stop. A published stable Mobile tag on the same commit also blocks a fresh dispatch.
 
-After failure or an uncertain publication response, check the release tag, draft and repository latest. If already published, reconcile latest without republishing. If publication failed, leave any draft untouched and start a fresh manual dispatch on current main. Choose minor after a reserved major to stay on that major (for example, failed 2.0 becomes 2.1). Selecting major again requests 3.0.
+After failure or an uncertain publication response, check the release tag, draft and repository latest. If already published, reconcile latest without republishing. If publication failed, leave any draft untouched and start a fresh manual dispatch on current main. Choose minor after a reserved major to stay on that major (for example, failed 2.0 becomes 2.1). Selecting major again requests 3.0. For either application a fresh patch dispatch after a failed reserved 2.2.1 advances to 2.2.2. Always inspect the failed run first.
 
 ## Web deployment
 
-Label the promotion PR as above or use **Actions > Production release > Run workflow** on current `main`. Choose `web` and minor (default) or major. Both paths reserve, package, validate and publish automatically. There is no manual upload or version input.
+Label the promotion PR as above or use **Actions > Production release > Run workflow** on current `main`. Choose `web` and patch, minor (default) or major. Both paths reserve, package, validate and publish automatically. There is no manual upload or version input.
 
-Only `web-v*` and `web-build-version-*` participate in Web tag history. Malformed tags in either namespace block allocation. The Mobile gate validates the current latest against release history and both authenticated and anonymous reads. Older releases may lack APKs. Another stable numeric release advertising the same or a higher Public APK build blocks Web until reconciled.
+Only `web-v*`, `web-patch-*` and `web-build-version-*` participate in Web tag history. Malformed tags in these namespaces block allocation. The Mobile gate validates the current latest against release history and both authenticated and anonymous reads. Older releases may lack APKs. Another stable numeric release advertising the same or a higher Public APK build blocks Web until reconciled.
 
-The first production Web version is 1.0 for either choice, following Mobile's first release. Subsequent allocations advance the highest Web version including drafts, prereleases, retained tags and failed reservations. The allocator cross-checks GitHub refs against public Git and creates one permanent lightweight `web-build-version-M.m` ref at the selected SHA without force. An automatic claim or rerun cannot reuse the commit after reservation. A fresh dispatch can recover an unpublished commit. Existing stable releases block another publication at that SHA.
+The first production Web version is 1.0 for any choice, following Mobile's first release. Subsequent allocations advance the highest Web version including drafts, prereleases, retained tags and failed reservations. The allocator cross-checks GitHub refs against public Git and creates one permanent lightweight `web-build-version-M.m` or `web-build-version-M.m.p` ref at the selected SHA without force. An automatic claim or rerun cannot reuse the commit after reservation. A fresh dispatch can recover an unpublished commit. Existing stable releases block another publication at that SHA.
 
 ### GitHub configuration
 
-- Under **Settings > Rules > Rulesets > New tag ruleset**, set enforcement to **Active**, include pattern `web-build-version-*`, no exclusions, empty bypass list. Enable **Restrict updates** and **Restrict deletions**. Leave **Restrict creations** off. Protect `web-v*` the same way, allowing Actions to create release tags. No seed tag is needed. Keep Mobile protections unchanged.
+- Under **Settings > Rules > Rulesets > New tag ruleset**, set enforcement to **Active**, include pattern `web-build-version-*`, no exclusions, empty bypass list. Enable **Restrict updates** and **Restrict deletions**. Leave **Restrict creations** off. Protect `web-v*` and `web-patch-*` the same way before publication, allowing Actions to create release tags. No seed tag is needed. Keep Mobile protections unchanged.
 - Keep the public repository, reviewed `main`, production labels and existing `production` environment limited to `main`. Allow Actions to create tags, drafts and assets and update releases with Contents write. Planning uses Contents and Pull requests read. Web needs no signing secrets. Keep Android secrets confined to Mobile signing. Use only these serialized publishers. External edits and tag creation do not share the workflow lock.
 - Windows 2025 and .NET 10 build the unsigned archive. The validator compiles the updater's distribution source directly and checks the final ZIP in temporary storage without starting the app. Packaging uses tracked inputs, an output allowlist and sensitive content checks. Review inputs for embedded credentials and private data before merging. Pattern checks cannot identify every secret.
 
@@ -73,12 +85,14 @@ The first production Web version is 1.0 for either choice, following Mobile's fi
 
 ### Standalone Web release contract
 
-Use the public repository `Ravnen707/MomentumGroves`. Exclude local 0.0, Mobile build numbers, numeric Mobile tags and Mobile reservations. Never reuse a published version. Both components are canonical unsigned decimal integers from 0 to 65534 without padding. Compare major first and then minor, so 1.10 follows 1.9 and 2.0 follows 1.10.
+Use the public repository `Ravnen707/MomentumGroves`. Exclude local 0.0, Mobile build numbers, numeric Mobile tags and Mobile reservations. Never reuse a published version. All components are canonical unsigned decimal integers from 0 to 65534 without padding. A patch must be positive. Compare major, minor and then patch numerically, so 1.10 follows 1.9 and 2.0 follows 1.10.
 
-1. Build the production commit with `Automation/Web/publish.ps1 -Version M.m`. Publish a stable release tagged exactly `web-vM.m`. The display title is informational. Use one asset only, `MomentumGroves-Web-M.m-win-x64.zip` (maximum 512 MiB). No enclosing directory, APK, checksum sidecar or alternate architecture.
-2. Keep the script's self-contained Windows x64 layout and sanitization. Include root `version.json` with string fields `application=Web`, `runtime=win-x64`, `version=M.m`, apphost product version M.m with optional build metadata, and MomentumGroves assembly version M.m.0.0. Include the SDK dependency graph and `distribution.sha256`, UTF-8 lines of uppercase file SHA-256, one space and slash-separated relative path for every other file. Preserve script-generated filenames, runtime DLLs, browser assets, shortcut script and instructions. Regular files only, at most 8192 entries, paths up to 240 characters, up to 1536 MiB expanded.
+Web 1.7 and earlier reject three-part `web-v` tags during discovery. Publish the patch-aware updater in a regular two-component Web release first for automatic upgrades. Older clients skip `web-patch-*` and can still discover the next regular release. Keep both tag namespaces protected.
+
+1. For a patch use `-Version M.m.p`, tag `web-patch-M.m.p` and asset `MomentumGroves-Web-M.m.p-win-x64.zip`. For regular and major releases build the production commit with `Automation/Web/publish.ps1 -Version M.m`. Publish a stable release tagged exactly `web-vM.m`. The display title is informational. Use one asset only, `MomentumGroves-Web-M.m-win-x64.zip` (maximum 512 MiB). No enclosing directory, APK, checksum sidecar or alternate architecture.
+2. Keep the script's self-contained Windows x64 layout and sanitization. Include root `version.json` with string fields `application=Web`, `runtime=win-x64`, `version=M.m`, apphost product version M.m with optional build metadata, and MomentumGroves assembly version M.m.0.0. A patch uses M.m.p in version.json and the product version, and M.m.p.0 for the assembly. Include the SDK dependency graph and `distribution.sha256`, UTF-8 lines of uppercase file SHA-256, one space and slash-separated relative path for every other file. Preserve script-generated filenames, runtime DLLs, browser assets, shortcut script and instructions. Regular files only, at most 8192 entries, paths up to 240 characters, up to 1536 MiB expanded.
 3. Before publication verify the uploaded asset's positive ID, exact repository asset API URL, name, `uploaded` state, byte count and GitHub-provided `digest` equal to `sha256:` plus the ZIP's 64 hexadecimal SHA-256 digits. Verify release tag, commit and contents. Keep the draft unpublished on any mismatch. Review database migrations and recovery compatibility before promotion.
-4. The client scans anonymous HTTPS `GET /repos/Ravnen707/MomentumGroves/releases?per_page=100&page=N` up to 100 pages. It skips drafts, prereleases and other namespaces. Invalid stable web-v metadata, duplicate Web versions or incomplete scans make the check unavailable. Only the highest strictly newer version is eligible. Downloads use the asset API with octet-stream acceptance and limited HTTPS redirects to GitHub asset hosts. The ZIP digest is anchored in GitHub metadata. See [installation and recovery](../../Web/docs/Windows.md#optional-web-updates).
+4. The client scans anonymous HTTPS `GET /repos/Ravnen707/MomentumGroves/releases?per_page=100&page=N` up to 100 pages. It skips drafts, prereleases and other namespaces. Invalid stable Web tag or asset metadata, duplicate Web versions or incomplete scans make the check unavailable. Only the highest strictly newer version is eligible. Downloads use the asset API with octet-stream acceptance and limited HTTPS redirects to GitHub asset hosts. The ZIP digest is anchored in GitHub metadata. See [installation and recovery](../../Web/docs/Windows.md#optional-web-updates).
 
 ### Mobile publication gate
 

@@ -21,7 +21,7 @@ if ($Action -eq 'Reserve') {
 }
 
 $version = $env:DISPLAY_VERSION
-if ($version -notmatch '\A[0-9]+\.[0-9]+\z' -or $env:BUILD_NUMBER -notmatch '\A[1-9][0-9]{0,9}\z') {
+if ($version -notmatch '\A[0-9]+\.[0-9]+(?:\.[1-9][0-9]*)?\z' -or $env:BUILD_NUMBER -notmatch '\A[1-9][0-9]{0,9}\z') {
     throw 'Invalid Mobile reservation.'
 }
 $tag = "v$version"
