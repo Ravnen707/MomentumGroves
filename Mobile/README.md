@@ -49,6 +49,7 @@ Use the bottom bar to switch sections and return to the page you left, including
 - .NET 10 SDK with the `maui-android` workload.
 - Android SDK Platform 36 and a compatible JDK. The app compiles against and targets API 36. Use the Android and Java SDK paths configured in your IDE or local build settings.
 - An Android device or emulator running Android 7.0 (API 24) or later. Barcode scanning needs a usable camera.
+- Both scanners share the ZXing.Net.Maui.Controls 0.5.0 preview with MAUI Controls 9.0.120 and CameraX 1.4.2.3. Restore the project packages together before rebuilding.
 - The separate Momentum Groves web project for sync and the full training editor. You can start entering foods before pairing.
 
 Clone or download this monorepo, open the `Mobile` directory, and run:
@@ -189,6 +190,7 @@ Brug bundmenuen til at skifte sektion og vende tilbage til den side, du forlod, 
 - .NET 10 SDK med `maui-android`-workloaden.
 - Android SDK Platform 36 og en kompatibel JDK. Appen kompileres til og målrettes mod API 36. Brug stierne til Android SDK og Java SDK fra dit udviklingsmiljø eller dine lokale buildindstillinger.
 - En Android-enhed eller emulator med Android 7.0 (API 24) eller nyere. Stregkodescanning kræver et fungerende kamera.
+- Begge scannere bruger kameravisningen fra ZXing.Net.Maui.Controls 0.5.0 med MAUI Controls 9.0.120 og CameraX 1.4.2.3. Gendan projektets pakker samlet før næste build.
 - Det separate Momentum Groves-webprojekt til synkronisering og den fulde programeditor. Du kan begynde at registrere madvarer, før du forbinder de to apps.
 
 Klon eller download dette monorepo, åbn mappen `Mobile`, og kør:

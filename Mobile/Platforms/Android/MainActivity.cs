@@ -59,7 +59,7 @@ public class MainActivity : MauiAppCompatActivity, NativeView.IOnApplyWindowInse
         return WindowInsets.Consumed;
     }
 
-    /// <summary>Routes committed Android back gestures through MAUI 8's modal and Shell guards.</summary>
+    /// <summary>Routes committed Android back gestures through MAUI's modal and Shell guards.</summary>
     /// <param name="activity">The host whose dispatcher owns the callback.</param>
     private class MauiBackCallback(MainActivity activity) : OnBackPressedCallback(true)
     {
