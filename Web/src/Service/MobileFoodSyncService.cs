@@ -135,7 +135,7 @@ public sealed class MobileFoodSyncService
             return true;
         }
 
-        if (food.Unit != "g" || servings.Any(item => item == null || item.Id == Guid.Empty))
+        if (food.Unit is not ("g" or "ml") || servings.Any(item => item == null || item.Id == Guid.Empty))
         {
             return false;
         }

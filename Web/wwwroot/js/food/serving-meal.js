@@ -1,3 +1,4 @@
+import {formatNutritionInput} from './nutrition-inputs.js?v=manual-ingredients';
 import {nutritionSummary} from './ingredient-row.js?v=diary-units';
 import {debounceSearch, resultButton, scaleNutrition, searchServings, servingNutrition} from './serving-data.js?v=my-servings';
 
@@ -5,7 +6,12 @@ export function servingMealItem(basis, count) {
     if (!basis || !Number.isSafeInteger(count) || count < 1) return null;
     const values = {grams: basis.weight * count, ...scaleNutrition(basis, count)};
     if (values.grams <= 0 || !Object.values(values).every(value => value === null || Number.isFinite(value))) return null;
-    return {name: basis.name, unit: 'g', servingBasis: basis, servingQuantity: count, ...values};
+    if (basis.unit) {
+        for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {
+            if (values[key] != null) values[key] = Number(formatNutritionInput(values[key]));
+        }
+    }
+    return {name: basis.name, unit: basis.unit ?? 'g', servingBasis: basis, servingQuantity: count, ...values};
 }
 
 export function setupServingMeal(dialog, addToMeal) {
@@ -27,7 +33,7 @@ export function setupServingMeal(dialog, addToMeal) {
             const servings = await searchServings(search.value);
             if (!current()) return;
             results.replaceChildren(...servings.filter(serving => serving.sourceName != null)
-                .map(serving => resultButton(`${serving.name} · ${serving.weight} g`, () => select(serving.id))));
+                .map(serving => resultButton(`${serving.name} · ${serving.weight} ${serving.unit}`, () => select(serving.id))));
             message.textContent = results.childElementCount ? '' : 'No available servings found.';
         } catch (error) {
             if (current()) message.textContent = error.message;
@@ -38,7 +44,7 @@ export function setupServingMeal(dialog, addToMeal) {
         const values = servingMealItem(basis, quantity.valueAsNumber);
         panel.hidden = !basis;
         name.textContent = basis?.name ?? '';
-        preview.textContent = values ? `${values.grams.toLocaleString('en-GB', {maximumSignificantDigits: 12})} g · ${nutritionSummary(values)}` : '';
+        preview.textContent = values ? `${values.grams.toLocaleString('en-GB', {maximumSignificantDigits: 12})} ${values.unit} · ${nutritionSummary(values, formatNutritionInput)}` : '';
         saveButton.disabled = !values;
     }
 

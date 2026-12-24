@@ -19,6 +19,8 @@ Match these commands case-insensitively. Without `Major`, use a minor increment 
 
 On every request, verify each selected application's upcoming version against its release and reservation history and the intended major or minor increment. Replace the file with a single entry for that upcoming version, including an overview and all meaningful changes since its last published production release. Include changes already prepared for the same release and refresh them to match what will ship. Never assume Web and Mobile share a version or release date.
 
+Keep the current major release’s original notes in a separate subsection of the upcoming entry for minor versions .1 through .5 inclusive. Remove that subsection at .6 or later. A new major starts its own cycle. Follow the rolling release policy below for the source and formatting.
+
 These shortcuts authorize editing the selected notes and drafting the commit message. They do not authorize committing, pushing or publishing a release.
 
 Use the [rolling release policy](Automation/Releases/README.md#rolling-release-notes). Check releases, including drafts and prereleases, retained tags and version reservations for each selected application. Calculate from the highest applicable version. Use the last published production release as the baseline for changes. If history is incomplete, report the gap instead of guessing. Verify the selected notes before returning the message.

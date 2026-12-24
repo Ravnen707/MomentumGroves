@@ -120,7 +120,7 @@ public sealed class MobileFoodSyncRepository
     /// <param name="connection">The desktop library connection.</param>
     /// <param name="transaction">The active batch transaction.</param>
     /// <param name="food">The acknowledged mobile food.</param>
-    /// <returns>The verified gram-based desktop food identifier.</returns>
+    /// <returns>The verified matching desktop food identifier.</returns>
     /// <exception cref="InvalidDataException">No unique matching source exists.</exception>
     private static long ResolveSource(DbConnection connection, DbTransaction transaction, FoodSyncDto food)
     {
@@ -129,10 +129,11 @@ public sealed class MobileFoodSyncRepository
         command.CommandText = """
             SELECT f.Id FROM CustomFoods f LEFT JOIN MobileFoodImports m ON m.MobileId = @mobile
             WHERE (m.FoodId IS NULL OR m.FoodId = f.Id) AND lower(trim(f.Name)) = lower(@name)
-              AND f.Unit = 'g' AND f.Kcal = @kcal AND f.Protein = @protein AND f.Carbs = @carbs AND f.Fat = @fat
+              AND f.Unit = @unit AND f.Kcal = @kcal AND f.Protein = @protein AND f.Carbs = @carbs AND f.Fat = @fat
               AND (f.Fiber = @fiber OR (f.Fiber IS NULL AND @fiber IS NULL)) LIMIT 2
             """;
         command.AddParameter("@mobile", food.Id.ToString("D"));
+        command.AddParameter("@unit", food.Unit);
         command.AddParameter("@name", food.Name.Trim());
         command.AddParameter("@kcal", food.Kcal);
         command.AddParameter("@protein", food.Protein);

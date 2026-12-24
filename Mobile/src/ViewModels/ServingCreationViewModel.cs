@@ -32,7 +32,9 @@ public class ServingCreationViewModel
         _revision = provider.AccountRevision;
     }
 
-    /// <summary>Loads gram-based foods and restores selection by provider identity only.</summary>
+    public string? ScanUnit { get; set; }
+
+    /// <summary>Loads foods in the requested unit and restores selection by provider identity only.</summary>
     /// <param name="token">Cancels the load when the page leaves the active section.</param>
     /// <returns>The selection refresh task.</returns>
     /// <exception cref="DataStoreException">The account changed during selection.</exception>
@@ -55,23 +57,24 @@ public class ServingCreationViewModel
             throw new DataStoreException("Reopen the serving form for the active account.");
         }
 
-        Sources = rows.Where(food => food.Unit == "g").OrderBy(food => food.Name).ToList();
+        Sources = rows.Where(food => food.Unit is ("g" or "ml") && (ScanUnit == null || ScanUnit == food.Unit))
+            .OrderBy(food => food.Name).ToList();
         var previous = Selected;
         Selected = previous == null
             ? null
-            : Sources.FirstOrDefault(food =>
-                _provider.IsCloud ? food.CloudId != null && food.CloudId == previous.CloudId : food.Id == previous.Id);
+            : Sources.FirstOrDefault(food => food.Unit == previous.Unit &&
+                (_provider.IsCloud ? food.CloudId != null && food.CloudId == previous.CloudId : food.Id == previous.Id));
     }
 
     /// <summary>Computes a preview from the current source without storing a nutritional snapshot.</summary>
-    /// <param name="weight">Serving weight in grams.</param>
+    /// <param name="weight">Serving quantity in the source unit.</param>
     /// <returns>Nutrition calculated by the Web serving rules.</returns>
     /// <exception cref="DataStoreException">The selected source is unavailable.</exception>
     public Nutrients Preview(double weight)
     {
-        if (Selected is not { Unit: "g" } food)
+        if (Selected is not { Unit: "g" or "ml" } food)
         {
-            throw new DataStoreException("Choose a food measured in grams.");
+            throw new DataStoreException("Choose a food measured in g or ml.");
         }
 
         return ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, weight);
@@ -79,7 +82,7 @@ public class ServingCreationViewModel
 
     /// <summary>Validates and saves the definition once to the active provider.</summary>
     /// <param name="name">The entered name.</param>
-    /// <param name="weight">The reviewed grams.</param>
+    /// <param name="weight">The quantity reviewed in the source unit.</param>
     /// <returns>The explicit save task.</returns>
     /// <exception cref="ArgumentException">The serving definition is invalid.</exception>
     /// <exception cref="DataStoreException">The active provider cannot confirm the source or write.</exception>
@@ -90,9 +93,9 @@ public class ServingCreationViewModel
             return;
         }
 
-        if (!Current || Selected is not { Unit: "g" } food || !Sources.Contains(food))
+        if (!Current || Selected is not { Unit: "g" or "ml" } food || !Sources.Contains(food))
         {
-            throw new DataStoreException("Select an available food measured in grams.");
+            throw new DataStoreException("Select an available food measured in g or ml.");
         }
 
         ServingRules.Validate(name, weight, true);

@@ -25,11 +25,26 @@ DROP POLICY IF EXISTS mobile_nutrition_manual_ingredients ON manualrecipeingredi
 CREATE POLICY mobile_nutrition_manual_ingredients ON manualrecipeingredients FOR SELECT TO momentum_mobile_rpc USING (true);
 DROP POLICY IF EXISTS mobile_nutrition_servings ON servings;
 CREATE POLICY mobile_nutrition_servings ON servings FOR SELECT TO momentum_mobile_rpc USING (true);
+-- A serving inherits its unit. Changing that unit would reinterpret all linked quantities.
+CREATE OR REPLACE FUNCTION momentum_groves.guard_serving_unit()
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, momentum_groves AS $
+BEGIN
+    IF NEW.unit IS DISTINCT FROM OLD.unit AND EXISTS (SELECT FROM servings WHERE foodid = OLD.id) THEN
+        RAISE EXCEPTION 'Keep the original unit for foods with servings' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END
+$;
+REVOKE ALL ON FUNCTION momentum_groves.guard_serving_unit() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS guard_serving_unit ON customfoods;
+CREATE TRIGGER guard_serving_unit BEFORE UPDATE OF unit ON customfoods
+    FOR EACH ROW EXECUTE FUNCTION momentum_groves.guard_serving_unit();
+
 GRANT INSERT (name, weight, foodid) ON servings TO momentum_mobile_rpc;
 DROP POLICY IF EXISTS mobile_create_serving ON servings;
 CREATE POLICY mobile_create_serving ON servings FOR INSERT TO momentum_mobile_rpc
     WITH CHECK (foodid IS NOT NULL AND recipeid IS NULL AND weight > 0 AND weight < 'Infinity'::double precision
-        AND EXISTS (SELECT FROM customfoods f WHERE f.id = foodid AND f.unit = 'g'));
+        AND EXISTS (SELECT FROM customfoods f WHERE f.id = foodid AND f.unit IN ('g', 'ml')));
 DO $sequence$
 BEGIN
     EXECUTE format('GRANT USAGE ON SEQUENCE %s TO momentum_mobile_rpc',
@@ -140,7 +155,7 @@ BEGIN
         )
         SELECT jsonb_build_object('status', 'ok', 'items',
             coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'weight', s.weight,
-                'foodId', s.foodid, 'recipeId', s.recipeid, 'sourceName', coalesce(f.name, r.name))
+                'foodId', s.foodid, 'recipeId', s.recipeid, 'unit', coalesce(f.unit, 'g'), 'sourceName', coalesce(f.name, r.name))
                 ORDER BY s.id), '[]'::jsonb),
             'nextAfterId', CASE WHEN (SELECT count(*) FROM candidates) > page_size THEN max(s.id) END)
         FROM page s LEFT JOIN customfoods f ON f.id = s.foodid LEFT JOIN recipes r ON r.id = s.recipeid
@@ -152,7 +167,7 @@ BEGIN
 
     IF serving->>'foodId' IS NOT NULL THEN
         SELECT to_jsonb(f), 100 INTO source, reference_weight
-        FROM customfoods f WHERE f.id = (serving->>'foodId')::bigint AND f.unit = 'g';
+        FROM customfoods f WHERE f.id = (serving->>'foodId')::bigint AND f.unit IN ('g', 'ml');
     ELSIF serving->>'recipeId' IS NOT NULL THEN
         source := mobile_recipes((serving->>'recipeId')::bigint) #> '{items,0}';
         IF jsonb_array_length(source->'ingredients') > 0 THEN
@@ -163,7 +178,7 @@ BEGIN
     IF reference_weight > 0 AND reference_weight < 'Infinity'::double precision THEN
         ratio := (serving->>'weight')::double precision / reference_weight;
         serving := serving || jsonb_build_object('nutrition', jsonb_build_object(
-            'name', btrim(serving->>'name'), 'weight', serving->'weight',
+            'name', btrim(serving->>'name'), 'weight', serving->'weight', 'unit', serving->'unit',
             'kcal', (source->>'kcal')::double precision * ratio, 'protein', (source->>'protein')::double precision * ratio,
             'carbs', (source->>'carbs')::double precision * ratio, 'fat', (source->>'fat')::double precision * ratio,
             'fiber', (source->>'fiber')::double precision * ratio));
@@ -174,6 +189,7 @@ BEGIN
 END
 $$;
 
+-- The legacy grams argument is the quantity in the version-checked source unit (g or ml).
 -- The existing personal import ledger stores only request identities and source links.
 -- Serialized with food edits/deletes. A replay must match the original serving exactly.
 CREATE OR REPLACE FUNCTION momentum_groves.mobile_create_serving(request_id uuid, source_id bigint,
@@ -202,7 +218,7 @@ BEGIN
         END IF;
         RETURN jsonb_build_object('status', 'conflict');
     END IF;
-    SELECT * INTO source FROM customfoods WHERE id = source_id AND unit = 'g';
+    SELECT * INTO source FROM customfoods WHERE id = source_id AND unit IN ('g', 'ml');
     IF NOT FOUND OR md5(to_jsonb(source)::text) IS DISTINCT FROM expected_version THEN
         RETURN jsonb_build_object('status', 'conflict');
     END IF;

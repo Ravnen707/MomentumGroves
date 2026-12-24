@@ -25,6 +25,26 @@ public sealed class FoodLibraryControllerTests : DatabaseServiceTests
         _controller = new FoodLibraryController(_service);
     }
 
+    /// <summary>Checks that nutrition edits reach linked servings and rejected unit changes leave the source intact.</summary>
+    /// <param name="unit">The original food and serving unit.</param>
+    /// <param name="replacement">The incompatible unit requested for the linked food.</param>
+    [TestCase("g", "ml")]
+    [TestCase("ml", "g")]
+    public void UpdateFood_WithServing_RefreshesNutritionAndProtectsUnit(string unit, string replacement)
+    {
+        var food = Apple with { Unit = unit };
+        var foodId = _service.SaveFood(null, food);
+        var servingId = _service.SaveServing(null, new SaveServing("Snack", 50, foodId, null, unit));
+
+        Assert.That(_controller.UpdateFood(foodId, food with { Kcal = 80 }, null), Is.TypeOf<OkObjectResult>());
+        Assert.That(_service.GetServingNutrition(servingId).Kcal, Is.EqualTo(40));
+        Assert.That(_controller.UpdateFood(foodId, food with { Unit = replacement }, null), Is.TypeOf<BadRequestObjectResult>());
+
+        var serving = _service.GetServingNutrition(servingId);
+        Assert.That(serving.Unit, Is.EqualTo(unit));
+        Assert.That(serving.Kcal, Is.EqualTo(40));
+    }
+
     /// <summary>
     /// Disposes the MVC controller after the case.
     /// </summary>
@@ -147,7 +167,7 @@ public sealed class FoodLibraryControllerTests : DatabaseServiceTests
         var nutrition = (ServingNutrition)((OkObjectResult)_controller.ServingNutrition(id)).Value!;
         Assert.That(nutrition.Kcal, Is.EqualTo(26));
 
-        _service.SaveFood(foodId, Apple with { Unit = "ml" });
+        Assert.That(_controller.RemoveFood(foodId, null), Is.TypeOf<NoContentResult>());
         Assert.That(_controller.ServingNutrition(id), Is.TypeOf<BadRequestObjectResult>());
         Assert.That(_controller.RemoveServing(id), Is.TypeOf<NoContentResult>());
         Assert.That(_service.Servings(null), Is.Empty);

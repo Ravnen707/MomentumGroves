@@ -9,6 +9,29 @@ namespace MomentumGroves.Mobile.Views;
 
 public partial class FoodScannerPage
 {
+    /// <summary>Uses CameraX texture composition so the preview cannot cover the controls.</summary>
+    /// <param name="sender">The scanner view.</param>
+    /// <param name="args">The handler notification.</param>
+    private void ConfigurePreview(object? sender, EventArgs args)
+    {
+        if (_reader.Handler?.PlatformView is not PreviewView preview)
+        {
+            return;
+        }
+
+        var reader = JNIEnv.FindClass("dk/momentumgroves/scanning/LabelReader");
+        try
+        {
+            var method = JNIEnv.GetStaticMethodID(reader, "configure", "(Landroid/view/View;)V");
+            JNIEnv.CallStaticVoidMethod(reader, method, new JValue[] { new(preview) });
+        }
+        finally
+        {
+            JNIEnv.DeleteGlobalRef(reader);
+            GC.KeepAlive(preview);
+        }
+    }
+
     /// <summary>Copies the displayed, rotation-corrected CameraX frame before leaving the UI thread.</summary>
     /// <returns>Label values read locally from this frame.</returns>
     private async Task<List<LabelColumn>> ReadFrameAsync()
@@ -20,20 +43,42 @@ public partial class FoodScannerPage
 
         using (bitmap)
         {
-            return await Task.Run(() => NutritionLabel.Read(DecodeWords(Recognize(bitmap))));
+            return await Task.Run(() => ReadTable(bitmap));
         }
+    }
+
+    /// <summary>Retries incomplete panels with cylindrical correction without joining different reads.</summary>
+    /// <param name="bitmap">The same focused frame for both attempts.</param>
+    /// <returns>The more complete coherent reading, favouring the original on ties.</returns>
+    private static List<LabelColumn> ReadTable(Android.Graphics.Bitmap bitmap)
+    {
+        var original = NutritionLabel.Read(DecodeWords(Recognize(bitmap, false)));
+        if (original.Count > 0 && original.All(column => column.Unit != null && column.ValueCount == 5))
+        {
+            return original;
+        }
+
+        var curved = NutritionLabel.Read(DecodeWords(Recognize(bitmap, true)));
+        if (original.Any(column => column.Unit != null &&
+            !curved.Any(other => other.Serving == column.Serving && other.Unit == column.Unit)))
+        {
+            return original;
+        }
+
+        return curved.Sum(column => column.ValueCount) > original.Sum(column => column.ValueCount) ? curved : original;
     }
 
     /// <summary>Calls the packaged Java reader directly on the recognition worker.</summary>
     /// <param name="frame">The upright preview bitmap owned by the caller.</param>
+    /// <param name="curved">Whether to expand compressed edges of a centred can.</param>
     /// <returns>The recognized word boxes, or an empty string for a blank frame.</returns>
-    private static string Recognize(Android.Graphics.Bitmap frame)
+    private static string Recognize(Android.Graphics.Bitmap frame, bool curved)
     {
         var reader = JNIEnv.FindClass("dk/momentumgroves/scanning/LabelReader");
         try
         {
-            var method = JNIEnv.GetStaticMethodID(reader, "recognize", "(Landroid/graphics/Bitmap;)Ljava/lang/String;");
-            var result = JNIEnv.CallStaticObjectMethod(reader, method, new JValue[] { new(frame) });
+            var method = JNIEnv.GetStaticMethodID(reader, "recognize", "(Landroid/graphics/Bitmap;Z)Ljava/lang/String;");
+            var result = JNIEnv.CallStaticObjectMethod(reader, method, new JValue[] { new(frame), new(curved) });
             return JNIEnv.GetString(result, JniHandleOwnership.TransferLocalRef) ?? "";
         }
         finally

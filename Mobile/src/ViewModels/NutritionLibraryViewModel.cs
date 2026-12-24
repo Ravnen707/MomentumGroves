@@ -89,14 +89,14 @@ internal sealed class NutritionLibraryViewModel
     }
 
     /// <summary>Displays pending servings from their actual source without a second nutrition record.</summary>
-    /// <param name="food">The pending gram-based source.</param>
+    /// <param name="food">The pending source.</param>
     /// <param name="serving">The attached request.</param>
     /// <returns>A local serving row for the existing browser.</returns>
     private static NutritionChoice LocalServing(FoodDto food, ServingRequest serving)
     {
         var nutrients = ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100,
             serving.Weight);
-        var line = NutritionLine(nutrients, $"{serving.Weight:0.##} g · {food.Name} · Pending sync");
+        var line = NutritionLine(nutrients, $"{serving.Weight:0.##} {food.Unit} · {food.Name} · Pending sync");
         return new NutritionChoice(0, serving.Name, line, serving);
     }
 
@@ -242,7 +242,7 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>The display row.</returns>
     private static NutritionChoice ServingChoice(NutritionServing serving)
     {
-        var size = $"{serving.Weight:0.#} g \u00b7 {serving.SourceName ?? "Source unavailable"}";
+        var size = $"{serving.Weight:0.##} {(serving.SourceName == null ? "unit unknown" : serving.Unit)} \u00b7 {serving.SourceName ?? "Source unavailable"}";
         var line = serving.Nutrition is { } basis
             ? NutritionLine(new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber), size)
             : size;
@@ -312,7 +312,7 @@ internal sealed class NutritionLibraryViewModel
             case NutritionLibraryKind.Servings:
                 var servings = await store.ReadServingsAsync(choice.Id, null, token);
                 Cached = servings.IsCached;
-                var serving = servings.Items.SingleOrDefault();
+                var serving = ReviewServing(servings.Items.SingleOrDefault());
                 if (serving?.Nutrition == null || serving.RecipeId == null || Cached)
                 {
                     return serving;
@@ -353,6 +353,26 @@ internal sealed class NutritionLibraryViewModel
         {
             MealWeightInGrams = weight, Kcal = totals.Kcal, Protein = totals.Protein,
             Carbs = totals.Carbs, Fat = totals.Fat, Fiber = totals.Fiber
+        };
+    }
+
+    /// <summary>Applies the shared serving precision to the raw scaled RPC result.</summary>
+    /// <param name="serving">An authorized source, including cached responses.</param>
+    /// <returns>The same definition with field precision for a new diary snapshot.</returns>
+    private static NutritionServing? ReviewServing(NutritionServing? serving)
+    {
+        if (serving?.Nutrition is not { } basis)
+        {
+            return serving;
+        }
+
+        var fields = ServingRules.Fields(new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
+        return serving with
+        {
+            Nutrition = basis with
+            {
+                Kcal = fields.Kcal, Protein = fields.Protein, Carbs = fields.Carbs, Fat = fields.Fat, Fiber = fields.Fiber
+            }
         };
     }
 
