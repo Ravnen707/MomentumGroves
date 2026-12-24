@@ -1,8 +1,12 @@
 # Pull request validation
 
-[CI](../.github/workflows/ci.yml) validates PRs into `dev-master` and `main` when opened, reopened, synchronized or retargeted. New validations cancel older runs for that PR. Metadata-only edits create a separate run with all jobs skipped and a distinct aggregate name, preserving active validation and the required check. Manual dispatch validates the selected ref independently. No push, tag, label or path triggers. Open a draft PR for early feature feedback.
+[CI](../.github/workflows/ci.yml) builds PRs into `dev-master` and `main` when opened, reopened, synchronized or retargeted. New full builds supersede older builds for that PR. Manual dispatch validates the selected ref independently. Open a draft PR for early feature feedback.
 
-Two GitHub-hosted jobs run in parallel with read-only repository access, no persisted checkout credentials, environments or secret inputs. Review workflow changes before approving fork runs. Never use a personal runner or supply production configuration.
+Title and description edits and label additions or removals run only **CI / Required** in a separate concurrency group. They leave active builds running. The check waits for the latest full CI run for the same PR number, target branch and head SHA. Missing, cancelled or incomplete validation blocks the check. If there is no matching build, reopen the PR to start one.
+
+Every PR check reads the current [release labels](../Automation/Releases/README.md) and compares the selected files against the PR merge base. Regular and major releases require changes to each selected application's `CURRENT_RELEASE.md`. Patches require `CURRENT_PATCH.md`. Conflicting increments for one application fail. A corrected label selection can resolve a documentation-only failure after successful Web and Android validation. Other required failures need a successful full validation.
+
+Full builds run two required build jobs and an advisory Windows batch job in parallel on GitHub-hosted runners with read-only repository access, no persisted checkout credentials, environments or secret inputs. Review workflow changes before approving fork runs. Never use a personal runner or supply production configuration.
 
 - **Web and tests** uses Ubuntu 24.04, .NET 10, Node 24 and PowerShell 7. Debug and Release builds include Core, Browser, Infrastructure and Infrastructure.Server. Debug tests run once each in order, portable Mobile NUnit, Web NUnit, .NET Playwright and TypeScript Playwright. Both Playwright installers use the shared Chromium cache. The existing Testing hosts use ephemeral loopback ports, temporary SQLite data and empty Supabase settings. TypeScript requires the Debug Web binary. No k6 or device tests run.
 - **Android Debug** uses Windows Server 2025, .NET 10, MAUI Android, Temurin 21, Android platform 36 and build tools 36.0.0. Debug requires no production key. Release signing stays exclusively in the existing release process.

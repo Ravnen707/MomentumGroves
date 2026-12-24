@@ -79,7 +79,9 @@ internal static class WindowsHost
                 WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot"),
                 EnvironmentName = Environments.Production
             });
+            stage = "validating the desktop and private HTTPS listener settings";
             var desktopPort = ConfigureListeners(builder);
+            stage = "building the application";
             builder.Services.AddApplicationServices();
             builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMinutes(2));
             builder.Services.AddSingleton(installer);
@@ -99,10 +101,10 @@ internal static class WindowsHost
             app.OpenBrowserOnStartup($"http://localhost:{desktopPort}");
             var updates = app.Services.GetRequiredService<WebUpdateService>();
             app.Lifetime.ApplicationStarted.Register(updates.Started);
-            stage =
-                $"starting the server. Check port {desktopPort}, other running instances and any HTTPS certificate settings";
+            stage = "starting the server";
             Console.WriteLine("MomentumGroves Web - press Ctrl+C in this window to stop the server.");
-            await app.RunAsync();
+            await WebListeners.RunAsync(app);
+            stage = "closing the update service";
             await updates.CloseAsync();
             return 0;
         }
@@ -250,28 +252,16 @@ internal static class WindowsHost
         var configuration = builder.Configuration;
         var desktopPort = GetDesktopPort(configuration);
         configuration["Kestrel:Endpoints:Desktop:Url"] = $"http://{IPAddress.Loopback}:{desktopPort}";
-        configuration["preferHostingUrls"] = "false";
         foreach (var endpoint in configuration.GetSection("Kestrel:Endpoints").GetChildren())
         {
-            if (endpoint.Key.Equals("Desktop", StringComparison.OrdinalIgnoreCase))
+            if (!endpoint.Key.Equals("Desktop", StringComparison.OrdinalIgnoreCase) &&
+                !endpoint.Key.Equals("MobileSync", StringComparison.OrdinalIgnoreCase))
             {
-                continue;
+                throw new InvalidOperationException("Unexpected Windows listener.");
             }
-
-            if (!endpoint.Key.Equals("MobileSync", StringComparison.OrdinalIgnoreCase) ||
-                !Uri.TryCreate(endpoint["Url"], UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps ||
-                url.Port == 0 || url.Port != configuration.GetValue<int?>("MobileSync:Port") ||
-                !IPAddress.TryParse(url.Host, out var address) || !IsPrivateAddress(address))
-            {
-                throw new InvalidOperationException("Invalid mobile synchronization endpoint.");
-            }
-
-            configuration["Kestrel:Endpoints:MobileSync:Url"] =
-                new UriBuilder(Uri.UriSchemeHttps, address.ToString(), url.Port).Uri.GetLeftPart(UriPartial.Authority);
         }
 
-        builder.WebHost.ConfigureKestrel(options =>
-            options.Configure(configuration.GetSection("Kestrel"), reloadOnChange: false));
+        WebListeners.Configure(builder);
         return desktopPort;
     }
 
@@ -281,7 +271,7 @@ internal static class WindowsHost
     /// <param name="configuration">The selected profile settings.</param>
     /// <returns>The port for desktop requests.</returns>
     /// <exception cref="InvalidOperationException">The configured address is not a local HTTP origin.</exception>
-    private static int GetDesktopPort(IConfiguration configuration)
+    public static int GetDesktopPort(IConfiguration configuration)
     {
         var desktopUrl = configuration["WindowsHost:DesktopUrl"] ?? Defaults["WindowsHost__DesktopUrl"];
         if (!Uri.TryCreate(desktopUrl, UriKind.Absolute, out var desktop) || desktop.Scheme != Uri.UriSchemeHttp ||
@@ -292,17 +282,6 @@ internal static class WindowsHost
         }
 
         return desktop.Port;
-    }
-
-    /// <summary>
-    /// Allows specific private LAN addresses while excluding wildcard and public listeners.
-    /// </summary>
-    /// <param name="address">The literal synchronization interface address.</param>
-    /// <returns>True for a private IPv4 or unique local IPv6 address.</returns>
-    private static bool IsPrivateAddress(IPAddress address)
-    {
-        return address.IsIPv6UniqueLocal ||
-               address.GetAddressBytes() is [10, _, _, _] or [172, >= 16 and <= 31, _, _] or [192, 168, _, _];
     }
 
     /// <summary>

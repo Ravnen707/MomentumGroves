@@ -19,7 +19,7 @@ concurrency:
 jobs:
   batch:
     name: Windows batch and synthetic verification
-    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) }}
+    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from != '') }}
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -74,7 +74,7 @@ jobs:
 
   web:
     name: Web and tests
-    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) }}
+    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -149,7 +149,7 @@ jobs:
 
   android:
     name: Android Debug
-    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from) }}
+    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from != '') }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -174,10 +174,10 @@ jobs:
           dotnet build Mobile/MomentumGroves.Mobile.csproj -c Debug "-p:JavaSdkDirectory=$env:JAVA_HOME" "-p:AndroidSdkDirectory=$env:ANDROID_HOME"
 
   required:
-    # A skipped job must never reuse the required check context for metadata edits.
-    name: CI / ${{ (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared' || github.event.label.name == 'version:mobile-major' || github.event.label.name == 'version:web-major' || github.event.label.name == 'version:web-patch' || github.event.label.name == 'version:mobile-patch' || github.event.label.name == 'version:shared-patch') && 'Required' || 'Metadata edit' }}
+    # GitHub can accept skipped checks. Always publish a real verdict under the same name.
+    name: CI / Required
     needs: [web, android]
-    if: ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared' || github.event.label.name == 'version:mobile-major' || github.event.label.name == 'version:web-major' || github.event.label.name == 'version:web-patch' || github.event.label.name == 'version:mobile-patch' || github.event.label.name == 'version:shared-patch') }}
+    if: ${{ always() }}
     permissions:
       actions: read
       contents: read
@@ -191,17 +191,27 @@ jobs:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - name: Require both jobs to succeed
-        if: ${{ always() && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+        if: ${{ !cancelled() }}
+        shell: bash
         env:
+          FULL_BUILD: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' && (github.event.action != 'edited' || github.event.changes.base.ref.from != '') }}
           WEB: ${{ needs.web.result }}
           ANDROID: ${{ needs.android.result }}
         run: |
           echo "Web and tests=$WEB Android=$ANDROID"
-          [[ "$WEB" == success && "$ANDROID" == success ]]
-      - name: Require the latest full build on label changes
-        if: ${{ !cancelled() && (github.event.action == 'labeled' || github.event.action == 'unlabeled') }}
-        shell: bash
-        run: |
+          if [[ "$FULL_BUILD" == true ]]; then
+            if [[ "$WEB" != success || "$ANDROID" != success ]]; then
+              echo "::error::Both Web and Android must succeed in this full build."
+              exit 1
+            fi
+            exit 0
+          fi
+
+          # Only intentional skips on PR metadata events may reuse previous results.
+          if [[ "$GITHUB_EVENT_NAME" != pull_request || "$FULL_BUILD" != false || "$WEB" != skipped || "$ANDROID" != skipped ]]; then
+            echo "::error::Unexpected build mode or dependency results."
+            exit 1
+          fi
           title="Build PR #$PR into $GITHUB_BASE_REF at $HEAD_SHA"
           runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
           while true; do
@@ -214,20 +224,26 @@ jobs:
             [[ $(jq -r .status <<< "$info") == completed ]] && break
             sleep 30
           done
-          # Batch is advisory. Only the explicit missing-docs failure can be
-          # superseded by a label change. Never accept a cancelled workflow.
+          # Batch is advisory. Only the explicit docs failure can be superseded
+          # because this job rechecks the live labels and files below.
           jq -e '.conclusion == "success" or .conclusion == "failure"' <<< "$info" >/dev/null
           id=$(jq -er .id <<< "$info")
           jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100")
           if ! jq -e '
             def job($name): [.jobs[] | select(.name == $name)] |
               if length == 1 then .[0] else error("Expected one " + $name) end;
-            (job("Web and tests").conclusion == "success") and
-            (job("Android Debug").conclusion == "success") and
+            def passed: .status == "completed" and .conclusion == "success";
+            def stepPassed($name): [.steps[] | select(.name == $name) | .conclusion] == ["success"];
+            (.total_count == (.jobs | length)) and
+            (job("Web and tests") | passed) and
+            (job("Android Debug") | passed) and
             (job("CI / Required") |
               .status == "completed" and
+              stepPassed("Require both jobs to succeed") and
+              stepPassed("Read current release labels") and
               (.conclusion == "success" or
                 (.conclusion == "failure" and
+                 stepPassed("Compare release file contents from the PR merge base") and
                  [.steps[] | select(.conclusion != "success" and .conclusion != "skipped") | [.name, .conclusion]]
                    == [["Require release documentation", "failure"]])))
           ' <<< "$jobs" >/dev/null; then
