@@ -43,7 +43,7 @@ Use the bottom bar to switch sections and return to the page you left, including
 ### Requirements and installation
 
 - .NET 10 SDK with the `maui-android` workload.
-- Android SDK Platform 36 for compiling, plus a compatible JDK. Use the Android and Java SDK paths configured in your IDE or local build settings.
+- Android SDK Platform 36 and a compatible JDK. The app compiles against and targets API 36. Use the Android and Java SDK paths configured in your IDE or local build settings.
 - An Android device or emulator running Android 7.0 (API 24) or later. Barcode scanning needs a usable camera.
 - The separate Momentum Groves web project for sync and the full training editor. You can start entering foods before pairing.
 
@@ -179,7 +179,7 @@ Brug bundmenuen til at skifte sektion og vende tilbage til den side, du forlod, 
 ### Krav og installation
 
 - .NET 10 SDK med `maui-android`-workloaden.
-- Android SDK Platform 36 til kompilering samt en kompatibel JDK. Brug stierne til Android SDK og Java SDK fra dit udviklingsmiljø eller dine lokale buildindstillinger.
+- Android SDK Platform 36 og en kompatibel JDK. Appen kompileres til og målrettes mod API 36. Brug stierne til Android SDK og Java SDK fra dit udviklingsmiljø eller dine lokale buildindstillinger.
 - En Android-enhed eller emulator med Android 7.0 (API 24) eller nyere. Stregkodescanning kræver et fungerende kamera.
 - Det separate Momentum Groves-webprojekt til synkronisering og den fulde programeditor. Du kan begynde at registrere madvarer, før du forbinder de to apps.
 
