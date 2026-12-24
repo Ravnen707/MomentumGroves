@@ -92,6 +92,9 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Check release planning and reservation recovery
+        shell: pwsh
+        run: ./Automation/Releases/version.tests.ps1
       - name: Build Web and shared projects
         run: |
           dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature
@@ -172,9 +175,9 @@ jobs:
 
   required:
     # A skipped job must never reuse the required check context for metadata edits.
-    name: CI / ${{ (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared' || github.event.label.name == 'version:mobile-major' || github.event.label.name == 'version:web-major') && 'Required' || 'Metadata edit' }}
+    name: CI / ${{ (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared' || github.event.label.name == 'version:mobile-major' || github.event.label.name == 'version:web-major' || github.event.label.name == 'version:web-patch' || github.event.label.name == 'version:mobile-patch' || github.event.label.name == 'version:shared-patch') && 'Required' || 'Metadata edit' }}
     needs: [web, android]
-    if: ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared' || github.event.label.name == 'version:mobile-major' || github.event.label.name == 'version:web-major') }}
+    if: ${{ always() && (github.event.action != 'edited' || github.event.changes.base.ref.from) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'release:web' || github.event.label.name == 'release:mobile' || github.event.label.name == 'release:shared' || github.event.label.name == 'version:mobile-major' || github.event.label.name == 'version:web-major' || github.event.label.name == 'version:web-patch' || github.event.label.name == 'version:mobile-patch' || github.event.label.name == 'version:shared-patch') }}
     permissions:
       actions: read
       contents: read
@@ -239,12 +242,15 @@ jobs:
           metadata=$(gh api "$pull")
           jq -e --arg sha "$HEAD_SHA" --arg base "$GITHUB_BASE_REF" '.head.sha == $sha and .base.ref == $base' <<< "$metadata" >/dev/null
           required=$(jq -r '
-            .labels[].name | ascii_downcase |
-            if . == "release:web" or . == "version:web-major" then "Web"
-            elif . == "release:mobile" or . == "version:mobile-major" then "Mobile"
-            elif . == "release:shared" then "Web", "Mobile"
-            else empty end | . + "/CURRENT_RELEASE.md"
-          ' <<< "$metadata" | sort -u)
+            [.labels[].name | ascii_downcase] as $labels |
+            def hasLabel($name): ($labels | index($name)) != null;
+            ("Web", "Mobile") as $app | ($app | ascii_downcase) as $key |
+            (hasLabel("version:shared-patch") or hasLabel("version:\($key)-patch")) as $patch |
+            (hasLabel("release:shared") or hasLabel("release:\($key)") or hasLabel("version:\($key)-major")) as $regular |
+            if $patch and $regular then "conflict " + $app
+            elif $patch or $regular then $app + "/CURRENT_RELEASE.md"
+            else empty end
+          ' <<< "$metadata")
           [[ -n "$required" ]] || exit 0
           printf '%s\n' "$required" > "$RUNNER_TEMP/release-paths"
           echo "required=true" >> "$GITHUB_OUTPUT"
@@ -265,6 +271,11 @@ jobs:
         run: |
           base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
           while IFS= read -r path; do
+            if [[ "$path" == "conflict "* ]]; then
+              echo "::error::Conflicting ${path#conflict } increments. Remove the patch or overlapping regular/major label."
+              echo "missing=true" >> "$GITHUB_OUTPUT"
+              continue
+            fi
             before=$(git ls-tree --format='%(objectname)' "$base" -- "$path")
             after=$(git ls-tree --format='%(objectname)' "$HEAD_SHA" -- "$path")
             mode=$(git ls-tree --format='%(objectmode)' "$HEAD_SHA" -- "$path")

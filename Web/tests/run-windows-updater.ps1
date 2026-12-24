@@ -33,7 +33,13 @@ Edit-FixtureSource Configuration/WindowsHost 'app.OpenBrowserOnStartup\(.*?;' 'a
 Edit-FixtureSource Service/WebReleaseSource 'var versions = new HashSet<Version>\(\);' 'if (Environment.GetEnvironmentVariable("MG_TEST_PROFILE") != null)
         {
             var current = WebInstaller.RunningVersion();
-            return new WebRelease(new Version(current.Major, current.Minor + 1), 1, 0, "");
+            var next = current.ToString() switch
+            {
+                "8.0" => new Version(8, 0, 1),
+                "8.0.1" => new Version(8, 0, 10),
+                _ => new Version(current.Major, current.Minor + 1)
+            };
+            return new WebRelease(next, 1, 0, "");
         }
 
         var versions = new HashSet<Version>();'
@@ -76,7 +82,7 @@ Edit-FixtureSource Configuration/WindowsHost 'builder.Services.AddApplicationSer
                 .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(root, "keys")));'
 Edit-FixtureSource Configuration/WindowsHost 'using MomentumGroves.Helper;' 'using Microsoft.AspNetCore.DataProtection;
 using MomentumGroves.Helper;'
-foreach ($version in '8.0','8.1','8.2','8.3') {
+foreach ($version in '8.0','8.0.1','8.0.10','8.1','8.2','8.3') {
     $app = "$work/app-$version"
     . ([scriptblock]::Create($package))
     Move-Item -LiteralPath "$app.zip" -Destination "$profilePath/$version.zip"
@@ -160,7 +166,7 @@ try {
     foreach ($fault in 'host','before','after','kill') {
         [IO.File]::WriteAllText("$profilePath/fault", $fault)
         $script:terminateHost = $fault -eq 'host'
-        Install-Fixture '8.0' '8.1'
+        Install-Fixture '8.0' '8.0.1'
         if ($fault -ne 'host') {
             for ($attempt=0; $attempt -lt 200; $attempt++) {
                 if ((Test-Path "$profilePath/failure") -or ($fault -eq 'kill' -and (Test-Path "$workspace/previous"))) { break }
@@ -186,16 +192,17 @@ try {
         Write-Output "Recovered $fault"
     }
     [IO.File]::WriteAllText("$profilePath/fault", "")
-    foreach ($minor in 1,2,3) {
-        $target = "8.$minor"
-        if ($minor -eq 1) {
+    $current = '8.0'
+    foreach ($target in '8.0.1','8.0.10','8.1','8.2','8.3') {
+        if ($target -eq '8.1') {
             (Get-Item "$stable/MomentumGroves.exe").IsReadOnly = $true
             (Get-Item "$stable/distribution.sha256").IsReadOnly = $true
         }
-        if ($minor -eq 3) { [IO.File]::WriteAllText("$profilePath/fault", "lock") }
-        Install-Fixture "8.$($minor-1)" $target
+        if ($target -eq '8.3') { [IO.File]::WriteAllText("$profilePath/fault", "lock") }
+        Install-Fixture $current $target
         $status = Wait-State $target ''
-        if ($minor -eq 3) {
+        $current = $target
+        if ($target -eq '8.3') {
             if ($status.installationSeverity -ne 'warning' -or !(Test-Path "$workspace/acknowledged") -or
                 !(Test-Path "$workspace/retiring")) { throw 'Incorrect cleanup failure state' }
             Stop-Fixture

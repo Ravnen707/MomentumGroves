@@ -76,7 +76,7 @@ internal sealed class WebUpdateService
                 if (File.Exists(stamp) && DateTime.UtcNow - File.GetLastWriteTimeUtc(stamp) < TimeSpan.FromDays(1))
                 {
                     var cached = File.ReadAllText(stamp);
-                    if (Version.TryParse(cached, out var version) && version.Build == -1 && version > _current)
+                    if (WebDistribution.TryReleaseVersion(cached, out var version) && version > _current)
                     {
                         _status = _status with
                         {

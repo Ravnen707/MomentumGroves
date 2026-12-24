@@ -14,7 +14,7 @@ on:
       increment:
         description: Version increment (default uses minor unless supplied by a legacy caller)
         type: choice
-        options: [default, minor, major]
+        options: [default, patch, minor, major]
         default: default
         required: false
       mobile_increment:
