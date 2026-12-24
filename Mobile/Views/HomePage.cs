@@ -195,6 +195,9 @@ public sealed class HomePage : Shell
             training.Children.Add(Card("Calculator", NutritionSymbol.Calculator, OpenCalculatorAsync));
         }
 
+        training.Children.Add(Link("Weight Progress", NutritionSymbol.Health,
+            () => _services.GetRequiredService<WeightProgressPage>()));
+
         return new ScrollView { Content = training };
     }
 

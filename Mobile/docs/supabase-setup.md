@@ -47,6 +47,8 @@ finally {
 
 ## 3. Configure the mobile app
 
+For Weight Progress, update all Web instances and the browser runtime before enabling writes. After the [nutrition setup](../../Web/docs/mobile-nutrition-integration.md), apply [mobile weight SQL](../../Web/docs/sql/momentum-groves-mobile-weight.sql) as administrator. Verify only the approved account can use the authenticated weight RPC. Withdraw its execution grant before reverting to a Web version without conditional weight saves.
+
 Run these commands from the **MomentumGroves.Mobile repository**:
 
 ```powershell

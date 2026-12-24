@@ -15,6 +15,8 @@ Release builds check [GitHub Releases](docs/mobile-updates.md#public-updates-and
 
 ## English
 
+**Training → Weight Progress** records a weight or an explicit skipped day. Standalone entries and milestones stay on this phone. Calculator goals, BMI and shared history require the same Supabase project as Web and the [weight migration](../Web/docs/sql/momentum-groves-mobile-weight.sql). Cloud changes require a connection. Reopen to refresh before editing after a conflict.
+
 See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects, storage boundaries and publishing dependencies.
 
 - [Overview](#overview)
@@ -151,6 +153,8 @@ Keep real sync keys, `.env` files, signing keys, private databases, exports, and
 <summary>Dansk</summary>
 
 ## Dansk
+
+**Training → Weight Progress** gemmer vægt eller en dag uden vejning. Lokale registreringer og delmål bliver på telefonen. Beregnerens mål, BMI og fælles historik kræver samme Supabase-projekt som Web og [vægtmigreringen](../Web/docs/sql/momentum-groves-mobile-weight.sql). Ændringer i skyen kræver forbindelse. Genåbn siden efter en konflikt.
 
 Se [monorepoets arkitekturoverblik](../ARCHITECTURE.md) for fælles projekter, grænser for dataadgang og afhængigheder ved publicering.
 

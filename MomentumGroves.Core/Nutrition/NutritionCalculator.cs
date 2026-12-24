@@ -95,7 +95,7 @@ public static class NutritionCalculator
     /// <summary>Classifies an adult's unrounded body mass index.</summary>
     /// <param name="bmi">The optional body mass index.</param>
     /// <returns>The weight category, or null when BMI is omitted.</returns>
-    private static string? BmiCategory(double? bmi)
+    public static string? BmiCategory(double? bmi)
     {
         return bmi switch
         {

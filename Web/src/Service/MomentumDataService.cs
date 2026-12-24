@@ -98,7 +98,8 @@ public sealed partial class MomentumDataService
             throw new ArgumentException("Use the training endpoint to save programmes.");
         }
 
-        if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey or SickDayKey or CheatDayKey))
+        if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey or SickDayKey or CheatDayKey
+            or "sunhed.weight-history.v1" or "sunhed.weight-goals.v1"))
         {
             throw new ArgumentException("Reload the page to use the current nutrition save endpoint.");
         }
@@ -132,10 +133,11 @@ public sealed partial class MomentumDataService
         var diary = changes.Count == 1 && changes.ContainsKey(FoodKey);
         var calculator = changes.Count == 2 && changes.ContainsKey(ProfileKey) && changes.ContainsKey(GoalKey);
         var dayFlags = changes.Count == 1 && (changes.ContainsKey(SickDayKey) || changes.ContainsKey(CheatDayKey));
-        if (!diary && !calculator && !dayFlags)
+        var weight = changes.Count == 1 && (changes.ContainsKey("sunhed.weight-history.v1") || changes.ContainsKey("sunhed.weight-goals.v1"));
+        if (!diary && !calculator && !dayFlags && !weight)
         {
             throw new ArgumentException(
-                "Submit a diary change, one day flag map, or the calculator profile and targets together.");
+                "Submit one diary, weight or day flag document, or the calculator profile and targets together.");
         }
 
         foreach (var (key, change) in changes)

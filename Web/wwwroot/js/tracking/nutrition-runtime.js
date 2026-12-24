@@ -1,5 +1,13 @@
 let initialization;
 let exports;
+
+export function weightTrend(previous, weight, days) {
+    return exports.WeightTrend(previous ?? NaN, weight, days);
+}
+
+export function weightGoals(current, final, enabled, milestones) {
+    return exports.WeightGoals(current ?? NaN, Number(final), enabled, milestones.map(Number));
+}
 const nutrientKeys = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
 
 export function initializeNutritionRuntime() {

@@ -3,6 +3,7 @@ using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Local;
 using MomentumGroves.Mobile.Data.Supabase;
+using MomentumGroves.Mobile.Data.Weight;
 using MomentumGroves.Mobile.Infrastructure.Supabase;
 using MomentumGroves.Mobile.Views;
 using MomentumGroves.Mobile.Views.Nutrition;
@@ -47,6 +48,7 @@ public static class MauiProgram
                 services.GetRequiredService<SupabaseSessionStorage>(),
                 services.GetRequiredService<HttpClient>()));
             builder.Services.AddSingleton<NutritionOfflineStorage>();
+            builder.Services.AddTransient<WeightStore>();
             builder.Services.AddSingleton<SupabaseNutritionStore>();
             builder.Services.AddSingleton<ITrainingImageCache>(services => new SupabaseTrainingImageCache(
                 services.GetRequiredService<SupabaseConfiguration>(),
@@ -57,6 +59,7 @@ public static class MauiProgram
         }
         else
         {
+            builder.Services.AddTransient(_ => new WeightStore(null));
             builder.Services.AddSingleton<IFoodStore>(services =>
                 services.GetRequiredService<LocalFoodStore>());
             builder.Services.AddSingleton<ITrainingStore>(services =>
@@ -75,6 +78,8 @@ public static class MauiProgram
         builder.Services.AddTransient<ViewModels.ServingCreationViewModel>();
         builder.Services.AddTransient<ServingCreationPage>();
         builder.Services.AddTransient<OfflineTrainingPage>();
+        builder.Services.AddTransient<ViewModels.WeightProgressViewModel>();
+        builder.Services.AddTransient<WeightProgressPage>();
         builder.Services.AddTransient<PcSyncPage>();
         App.RegisterUpdates(builder.Services);
         builder.Services.AddSingleton<HomePage>();
