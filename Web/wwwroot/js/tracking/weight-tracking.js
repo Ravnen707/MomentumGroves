@@ -1,5 +1,5 @@
 import {renderBmi} from "./bmi.js";
-import {initializeNutritionRuntime} from './nutrition-runtime.js';
+import {initializeNutritionRuntime, weightGoals, weightTrend} from './nutrition-runtime.js';
 import {selectDate, selectedDate} from '../core/selected-date.js';
 import {localDate} from '../core/utils.js';
 
@@ -20,6 +20,7 @@ import {localDate} from '../core/utils.js';
         year: 'numeric'
     });
     const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+    const observed = {};
     let history = {};
     let profile = {};
     let goals = {mode: 'final', milestones: []};
@@ -33,7 +34,7 @@ import {localDate} from '../core/utils.js';
         let previousDate = null;
         return points.map(point => {
             const elapsed = previousDate === null ? 0 : Math.max(0, daysBetween(previousDate, point.date));
-            trend = trend === null ? point.weight : trend + (1 - Math.pow(0.9, elapsed)) * (point.weight - trend);
+            trend = weightTrend(trend, point.weight, elapsed);
             previousDate = point.date;
             return {...point, trend};
         });
@@ -68,52 +69,36 @@ import {localDate} from '../core/utils.js';
             .map(([date, item]) => ({date, weight: Number(item.weight)})).sort((a, b) => a.date.localeCompare(b.date));
     }
 
-    // Chooses the next unreached milestone or falls back to the final BMI target.
-    function activeGoal(points) {
-        const current = points.at(-1)?.weight;
-        const final = Number(profile.targetWeight);
-        const validFinal = Number.isFinite(final) && final >= 20 && final <= 500 ? final : null;
-        const milestones = [...new Set((Array.isArray(goals.milestones) ? goals.milestones : [])
-            .map(Number).filter(n => Number.isFinite(n) && n >= 20 && n <= 500))].sort((a, b) => b - a);
-        const isAhead = n => current === undefined || n < current - 0.00001;
-        const remaining = milestones.filter(isAhead);
-        if (goals.mode === 'milestone' && remaining.length) {
-            return {value: remaining[0], type: 'milestone', finished: false};
-        }
-        if (validFinal !== null && isAhead(validFinal)) {
-            return {value: validFinal, type: 'final', finished: false};
-        }
-        return {
-            value: null,
-            type: null,
-            finished: current !== undefined && (milestones.length > 0 || validFinal !== null)
-        };
-    }
-
-    // Updates compact goal cards without changing the stored weigh-ins.
+    // Resolve both displayed and tracked goals from the same shared calculation.
     function renderGoals(points) {
-        const active = activeGoal(points);
         const current = points.at(-1)?.weight;
-        const values = [...new Set((goals.milestones || []).map(Number))].filter(n => Number.isFinite(n) && n >= 20
-            && n <= 500).sort((a, b) => b - a);
-        const nextMilestone = values.find(n => current === undefined || n < current - 0.00001);
+        const enabled = goals.mode === 'milestone';
+        const [next, lowest, final, target] = weightGoals(current, profile.targetWeight, enabled, goals.milestones);
+        const validFinal = Number.isFinite(final) ? final : null;
+        const active = {
+            value: Number.isFinite(target) ? target : null,
+            type: Number.isFinite(target) ? (enabled && Number.isFinite(next) ? 'milestone' : 'final') : null,
+            finished: !Number.isFinite(target) && current !== undefined && (Number.isFinite(lowest) || validFinal !== null)
+        };
         const input = byId('weight-milestone-form').elements.namedItem('milestone');
-        if (document.activeElement !== input) input.value = nextMilestone ?? values.at(-1) ?? '';
-        byId('weight-milestone-enabled').checked = goals.mode === 'milestone';
-        byId('weight-milestone-detail').textContent = milestoneDetail(active, current, values, nextMilestone);
-        const final = Number(profile.targetWeight);
-        const validFinal = Number.isFinite(final) && final >= 20 && final <= 500 ? final : null;
+        if (document.activeElement !== input) {
+            input.value = next || lowest || '';
+        }
+        byId('weight-milestone-enabled').checked = enabled;
+        byId('weight-milestone-detail').textContent = milestoneDetail(active, current, Number.isFinite(lowest), next);
         byId('weight-final-goal').textContent = validFinal === null ? 'Not set' : `${fmt(validFinal)} kg`;
         byId('weight-final-selected').textContent = finalStatus(active.type);
         byId('weight-final-detail').textContent = finalDetail(validFinal, active.type);
         return active;
     }
 
-    function milestoneDetail(active, current, values, nextMilestone) {
+    function milestoneDetail(active, current, hasMilestone, nextMilestone) {
         if (active.type === 'milestone') {
             return `${fmt(Math.max(0, (current ?? active.value) - active.value))} kg remaining to milestone`;
         }
-        if (!values.length) return 'Set a milestone';
+        if (!hasMilestone) {
+            return 'Set a milestone';
+        }
         return nextMilestone ? 'Enable to track your milestone' : 'Milestone reached';
     }
 
@@ -129,14 +114,14 @@ import {localDate} from '../core/utils.js';
 
     // Persists milestone settings without changing the BMI profile or weigh-ins.
     function updateGoals(patch) {
-        const next = {...goals, ...patch};
         byId('weight-goal-message').textContent = 'Saving goals…';
         queueUpdate(async () => {
+            const next = {...goals, ...patch};
             await save(GOALS_KEY, next);
             goals = next;
             render();
         }).then(() => {
-            byId('weight-goal-message').textContent = '✓ Goals saved to SQLite.';
+            byId('weight-goal-message').textContent = '✓ Goals saved.';
         })
             .catch(error => {
                 byId('weight-goal-message').textContent = `Could not save goals: ${error.message}`;
@@ -358,14 +343,20 @@ import {localDate} from '../core/utils.js';
         toggleWeight();
     }
 
-    // Saves a JSON value through the existing SQLite API and reports server errors.
+    // Compare the exact loaded document, including the distinction between absent and empty.
     async function save(key, value) {
-        const response = await fetch('/api/momentum-data/' + encodeURIComponent(key), {
+        const response = await fetch('/api/momentum-data/nutrition', {
             method: 'PUT',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(value)
+            body: JSON.stringify({[key]: {original: observed[key], value}})
         });
-        if (!response.ok) throw new Error(`SQLite afviste gemningen (${response.status}): ${await response.text()}`);
+        if (response.status === 409) {
+            throw new Error('Weight data changed. Reload before editing again.');
+        }
+        if (!response.ok) {
+            throw new Error(`Save failed (${response.status}).`);
+        }
+        observed[key] = value;
     }
 
     // Serializes edits to prevent out-of-order updates to the history document.
@@ -393,6 +384,8 @@ import {localDate} from '../core/utils.js';
             ]);
             if (!response.ok) throw new Error(`Could not load data (${response.status}).`);
             const state = await response.json();
+            observed[HISTORY_KEY] = state[HISTORY_KEY] ?? null;
+            observed[GOALS_KEY] = state[GOALS_KEY] ?? null;
             profile = state[PROFILE_KEY] ?? {};
             const savedGoals = state[GOALS_KEY];
             goals = savedGoals && typeof savedGoals === 'object' && !Array.isArray(savedGoals) ? {
@@ -426,7 +419,7 @@ import {localDate} from '../core/utils.js';
         if (status === 'weighed' && (!Number.isFinite(weight) || weight < 20 || weight > 500)) return;
         byId('weight-message').textContent = 'Saving…';
         queueUpdate(() => updateEntry(date, status === 'weighed' ? {status, weight} : {status})).then(() => {
-            byId('weight-message').textContent = '✓ Saved to SQLite.';
+            byId('weight-message').textContent = '✓ Saved.';
         }).catch(error => {
             console.error(error);
             byId('weight-message').textContent = `Could not save: ${error.message}`;

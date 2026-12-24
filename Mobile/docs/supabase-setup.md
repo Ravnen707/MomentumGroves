@@ -47,6 +47,10 @@ finally {
 
 ## 3. Configure the mobile app
 
+For Weight Progress, update all Web instances and the browser runtime before enabling writes. After the [nutrition setup](../../Web/docs/mobile-nutrition-integration.md), apply [mobile weight SQL](../../Web/docs/sql/momentum-groves-mobile-weight.sql) as administrator. Verify only the approved account can use the authenticated weight RPC. Withdraw its execution grant before reverting to a Web version without conditional weight saves.
+
+On an existing project with mobile nutrition installed, run the complete weight migration once in Supabase SQL Editor. It reuses the approved account, the profile read policy and the existing state, version and save helpers. The new policies cover only weight history and goals. If this migration is already installed, verify the signature `momentum_groves.mobile_weight_progress(text,text,text,numeric)` and the three `mobile_weight_*` policies before deciding whether to reapply it. The PC can remain offline during Mobile use.
+
 Run these commands from the **MomentumGroves.Mobile repository**:
 
 ```powershell
@@ -54,7 +58,7 @@ dotnet workload restore .\MomentumGroves.Mobile.csproj
 dotnet build .\MomentumGroves.Mobile.csproj -c Debug
 ```
 
-Install or update the app with your usual deploy method. Open **More → Settings**, enter the project URL and publishable key, and tap **Use Supabase after restart**. Force stop the app from Android's **App info** screen, then reopen it. Confirm **Active data provider: Supabase** in Settings, then sign in with the email and password of the account from step 2. The phone saves the session in MAUI Secure Storage.
+Install or update the app with your usual deploy method. Open **More → Account Settings**, enter the project URL and publishable key, and tap **Use Supabase after restart**. Force stop the app from Android's **App info** screen, then reopen it. Confirm **Active data provider: Supabase** in Account Settings, then sign in with the email and password of the account from step 2. The phone saves the session in MAUI Secure Storage.
 
 - **Food** reads and updates the shared custom food library. Barcode lookup still reaches Open Food Facts.
 - **Training** reads shared programmes and saves weights. Explicit refresh and opening the screen fetch the latest cloud data. A conflict means another client changed the weight. Refresh to review the stored value before saving again.

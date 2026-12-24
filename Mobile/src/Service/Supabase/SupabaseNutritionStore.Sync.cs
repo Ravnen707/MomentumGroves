@@ -12,6 +12,7 @@ internal sealed partial class SupabaseNutritionStore
 {
     private const string SendingState = "Sending";
     private const string DiaryRpc = "mobile_food_diary";
+    private const string CalendarCache = "nutrition-breaks.json";
     private const string EntryKey = "entry";
 
     private const string QueueName = "pending.json";
@@ -94,6 +95,11 @@ internal sealed partial class SupabaseNutritionStore
                 if (account is not null)
                 {
                     await WriteOptionalCacheAsync(account, name, response).ConfigureAwait(false);
+                    if (response is DiaryDay diary)
+                    {
+                        await WriteOptionalCacheAsync(account, CalendarCache,
+                            diary.BreakDates ?? MomentumGroves.Core.Nutrition.NutritionCalendar.Defaults.ToArray()).ConfigureAwait(false);
+                    }
                 }
 
                 return response;
@@ -108,10 +114,38 @@ internal sealed partial class SupabaseNutritionStore
             await _offline.ReadAsync<T>(account, name, token).ConfigureAwait(false) is { } cached &&
             account == await _offline.AccountAsync().ConfigureAwait(false))
         {
+            if (cached is DiaryDay day)
+            {
+                cached = (T)(object)await RestoreCalendarAsync(account, day, token).ConfigureAwait(false);
+            }
             return markCached is null ? cached : markCached(cached);
         }
 
         throw new DataStoreException("No offline copy is available for this request. Open this data online first.");
+    }
+
+    /// <summary>Uses the most recent account-wide exclusions across cached diary dates.</summary>
+    /// <param name="account">Original signed-in account.</param>
+    /// <param name="day">Cached day including its own last confirmed settings.</param>
+    /// <param name="token">Cancels obsolete reads.</param>
+    /// <returns>The day with the latest known exclusions.</returns>
+    /// <exception cref="DataStoreException">The account changed during the read.</exception>
+    private async Task<DiaryDay> RestoreCalendarAsync(string account, DiaryDay day, CancellationToken token)
+    {
+        string[]? dates = null;
+        try
+        {
+            dates = await _offline.ReadAsync<string[]>(account, CalendarCache, token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or JsonException or System.Security.Cryptography.CryptographicException)
+        {
+            Debug.WriteLine($"Nutrition calendar cache: {error.GetType().Name}");
+        }
+        if (account != await _offline.AccountAsync().ConfigureAwait(false))
+        {
+            throw new DataStoreException("Account changed. Reopen Nutrition.");
+        }
+        return dates == null ? day : day with { BreakDates = dates };
     }
 
     /// <summary>

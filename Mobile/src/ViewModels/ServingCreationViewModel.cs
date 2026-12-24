@@ -63,7 +63,9 @@ public class ServingCreationViewModel
         Selected = previous == null
             ? null
             : Sources.FirstOrDefault(food => food.Unit == previous.Unit &&
-                (_provider.IsCloud ? food.CloudId != null && food.CloudId == previous.CloudId : food.Id == previous.Id));
+                                             (_provider.IsCloud
+                                                 ? food.CloudId != null && food.CloudId == previous.CloudId
+                                                 : food.Id == previous.Id));
     }
 
     /// <summary>Computes a preview from the current source without storing a nutritional snapshot.</summary>

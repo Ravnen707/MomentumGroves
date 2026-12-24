@@ -1,3 +1,19 @@
+#nutrition-day-notice[data-season="christmas"] {
+    --festive: var(--accent);
+}
+
+#nutrition-day-notice[data-season="new-year"] {
+    --festive: #f2c94c;
+}
+
+#nutrition-day-notice[data-season]:not([data-season=""]) {
+    background: radial-gradient(ellipse at top, color-mix(in srgb, var(--festive) 18%, var(--panel)), var(--panel));
+    border-color: var(--festive);
+    color: var(--festive);
+    text-align: center;
+    font-weight: 600;
+}
+
 :root {
     color-scheme: dark;
     --bg: #101417;

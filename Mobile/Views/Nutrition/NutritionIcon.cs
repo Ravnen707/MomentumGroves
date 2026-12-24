@@ -6,6 +6,8 @@ internal enum NutritionSymbol
     Food,
     Calories,
     Settings,
+    Theme,
+    Calendar,
     Recipe,
     Serving,
     Protein,
@@ -145,6 +147,19 @@ internal sealed class NutritionIcon : GraphicsView
                     drop.CurveTo(5, 24, 19, 24, 19, 15);
                     drop.CurveTo(19, 11, 15, 7, 12, 2);
                     canvas.DrawPath(drop);
+                    break;
+                case NutritionSymbol.Theme:
+                    canvas.DrawCircle(12, 12, 9);
+                    canvas.DrawLine(12, 3, 12, 21);
+                    canvas.DrawLine(15, 6, 15, 18);
+                    canvas.DrawLine(18, 8, 18, 16);
+                    break;
+                case NutritionSymbol.Calendar:
+                    canvas.DrawRoundedRectangle(3, 5, 18, 16, 3);
+                    canvas.DrawLine(3, 10, 21, 10);
+                    canvas.DrawLine(8, 3, 8, 7);
+                    canvas.DrawLine(16, 3, 16, 7);
+                    canvas.DrawLine(9, 15, 15, 15);
                     break;
                 case NutritionSymbol.Settings:
                     canvas.DrawCircle(12, 12, 7);

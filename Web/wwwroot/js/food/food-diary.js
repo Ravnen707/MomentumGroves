@@ -3,6 +3,7 @@ import {fmt, esc, setText, setHTML} from "../core/utils.js";
 import {selectedDate} from "../core/selected-date.js";
 import {isCheatDay, setCheatDay} from "../tracking/cheat-days.js";
 import {isSickDay, fiberActive, fiberKnown, fiberComplete, setSickDay} from "../tracking/sick-days.js";
+import {showDayNotice} from "../tracking/nutrition-runtime.js";
 import {updateZoneDisplay, getGoals, setProgress} from "../tracking/nutrition-targets.js?v=body-fat-estimate";
 import {setupDrinks} from "./drinks.js?v=nutrition-precision";
 import {setupMealCopy} from "./meal-copy.js?v=meal-edit";
@@ -86,18 +87,22 @@ function renderFood() {
         const date = selectedDate();
         const t = totals(date), g = getGoals(date), items = food().filter(x => x.date === date);
         const sick = isSickDay(date);
+        const off = showDayNotice(date);
         const cheat = isCheatDay(date);
         document.querySelector('#cheat-day')?.closest('.cheat-day-panel')?.classList.toggle('cheat-day-active', cheat);
         document.querySelector('#food-list')?.classList.toggle('cheat-day-entries', cheat);
         document.querySelector('.stats.stats-four')?.classList.toggle('cheat-day-stats', cheat && !sick);
         for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {
-            setText(`#food-${key}`, nutrientIntake(key, t[key], g[key], date, sick || cheat));
+            setText(`#food-${key}`, nutrientIntake(key, t[key], g[key], date, off || sick || cheat));
             setProgress(`#food-${key}-bar`, t[key], g[key], date, key);
             updateZoneDisplay(key, t[key], g[key], date, 'food');
             const stat = document.querySelector(`#food-${key}`);
-            if (stat) stat.classList.toggle('cheat-over', !sick && isCheatDay(date) && t[key] > g[key]);
+            if (stat) stat.classList.toggle('cheat-over', !off && !sick && cheat && t[key] > g[key]);
         }
         updateDayFlags(sick, cheat);
+        if (off) {
+            setText('#cheat-day-status', 'Your day off takes precedence over this flag.');
+        }
         renderMeals(items, openFoodModal, update);
     }
 

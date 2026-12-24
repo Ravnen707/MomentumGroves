@@ -1,4 +1,5 @@
 using MomentumGroves.Data;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Repositories;
 using static MomentumGroves.Repositories.MomentumDataRepository;
@@ -10,6 +11,26 @@ namespace MomentumGroves.Service;
 public sealed partial class MomentumDataService
 {
     private const string FoodKey = "sunhed.food.v1";
+
+    /// <summary>Conditionally replaces the local administrator's nutrition calendar.</summary>
+    /// <param name="change">Observed and edited calendar documents.</param>
+    /// <param name="token">Request cancellation.</param>
+    /// <returns>False if another client changed the dates first.</returns>
+    /// <exception cref="ArgumentException">The calendar contains invalid dates.</exception>
+    public Task<bool> SaveBreaksAsync(NutritionStateChange change, CancellationToken token)
+    {
+        if (change.Original.ValueKind is not (JsonValueKind.Null or JsonValueKind.Object) ||
+            change.Value.ValueKind != JsonValueKind.Object || !change.Value.TryGetProperty("dates", out var dates) ||
+            dates.ValueKind != JsonValueKind.Array || dates.EnumerateArray().Any(item =>
+                item.ValueKind != JsonValueKind.String || !NutritionCalendar.Valid(item.GetString())))
+        {
+            throw new ArgumentException("Choose valid calendar dates.");
+        }
+
+        var keys = dates.EnumerateArray().Select(item => item.GetString()).Distinct().ToArray();
+        var replacement = JsonSerializer.SerializeToElement(new { dates = keys });
+        return _repository.CompareAndSaveAsync(new() { [NutritionCalendar.Key] = change with { Value = replacement } }, token);
+    }
     private const string ProfileKey = "sunhed.profile.v1";
     private const string SickDayKey = "sunhed.sick-days.v1";
     private const string CheatDayKey = "sunhed.cheat-days.v1";
@@ -98,7 +119,8 @@ public sealed partial class MomentumDataService
             throw new ArgumentException("Use the training endpoint to save programmes.");
         }
 
-        if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey or SickDayKey or CheatDayKey))
+        if (_repository.UsesCloudStorage && (key is FoodKey or ProfileKey or GoalKey or SickDayKey or CheatDayKey
+            or "sunhed.weight-history.v1" or "sunhed.weight-goals.v1"))
         {
             throw new ArgumentException("Reload the page to use the current nutrition save endpoint.");
         }
@@ -132,10 +154,11 @@ public sealed partial class MomentumDataService
         var diary = changes.Count == 1 && changes.ContainsKey(FoodKey);
         var calculator = changes.Count == 2 && changes.ContainsKey(ProfileKey) && changes.ContainsKey(GoalKey);
         var dayFlags = changes.Count == 1 && (changes.ContainsKey(SickDayKey) || changes.ContainsKey(CheatDayKey));
-        if (!diary && !calculator && !dayFlags)
+        var weight = changes.Count == 1 && (changes.ContainsKey("sunhed.weight-history.v1") || changes.ContainsKey("sunhed.weight-goals.v1"));
+        if (!diary && !calculator && !dayFlags && !weight)
         {
             throw new ArgumentException(
-                "Submit a diary change, one day flag map, or the calculator profile and targets together.");
+                "Submit one diary, weight or day flag document, or the calculator profile and targets together.");
         }
 
         foreach (var (key, change) in changes)

@@ -1,4 +1,4 @@
-import {calculateNutrition as calculate, calculateNutritionRanges} from './nutrition-runtime.js';
+import {calculateNutrition as calculate, calculateNutritionRanges, excludedDay} from './nutrition-runtime.js';
 import {renderBmi} from "./bmi.js";
 import {read, saveNutrition, PROFILE_KEY, GOAL_KEY} from "../core/storage.js";
 import {parseDecimal, fmt, setText, localDate} from "../core/utils.js";
@@ -21,6 +21,9 @@ function nutritionZone(value, limits) {
 }
 
 function nutritionColor(key, value, goal, date) {
+    if (excludedDay(date)) {
+        return 'var(--muted)';
+    }
     const ranges = getNutritionRanges(date);
     if (!ranges || (goal <= 0 && key !== 'carbs')) return 'var(--muted)';
     if (key === 'fiber' && !fiberActive(date)) return '#8fb4ce';
@@ -36,6 +39,9 @@ function nutritionColor(key, value, goal, date) {
 const zoneNames = {low: 'Low', good: 'Good', high: 'High', over: 'Above target'};
 
 function zoneDescription(ranges, key, value, date, inactive, unknown) {
+    if (excludedDay(date)) {
+        return {title: 'Nutrition day off', text: ''};
+    }
     if (!ranges) return {title: '', text: ''};
     if (inactive) return {title: 'Fibre was not assessed on this date', text: 'Not active yet'};
     if (unknown) return {title: 'Fibre is missing for one or more entries', text: 'Partially/not specified'};
@@ -96,6 +102,9 @@ function getGoals(date = selectedDate()) {
 }
 
 function getNutritionRanges(date = selectedDate()) {
+    if (excludedDay(date)) {
+        return null;
+    }
     const target = targetForDate(date);
     return target ? calculateNutritionRanges(target) : null;
 }
@@ -103,7 +112,7 @@ function getNutritionRanges(date = selectedDate()) {
 function setProgress(selector, value, goal, date = localDate(), key = 'kcal') {
     const el = document.querySelector(selector);
     if (!el) return;
-    el.style.width = `${goal > 0 ? Math.min(100, Math.max(0, value / goal * 100)) : 0}%`;
+    el.style.width = `${!excludedDay(date) && goal > 0 ? Math.min(100, Math.max(0, value / goal * 100)) : 0}%`;
     el.style.background = key === 'fiber' && (!fiberActive(date) || !fiberComplete(date)) ? 'var(--muted)' : nutritionColor(key, value, goal, date);
 }
 

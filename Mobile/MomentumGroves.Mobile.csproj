@@ -42,7 +42,14 @@
         <!-- Align KTX with the resolved AndroidX libraries. Activity.Ktx also aligns SavedState and Lifecycle Runtime/ViewModel. -->
         <PackageReference Include="Xamarin.AndroidX.Activity.Ktx" Version="1.13.0.1" />
         <PackageReference Include="Xamarin.AndroidX.Collection.Ktx" Version="1.6.0.1" />
+        <!-- CameraX's minimum LiveData 2.9.2 restricts Core and Core.Ktx to 2.9.2.x. -->
+        <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" Version="2.11.0.1" />
         <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx" Version="2.11.0.1" />
+        <!-- ZXing 0.4 defaults to CameraX 1.1. Keep its three entry points on one 16 KB compatible line.
+             View brings the matching Core, Lifecycle and Video packages. -->
+        <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" Version="1.4.2.3" />
+        <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.4.2.3" />
+        <PackageReference Include="Xamarin.AndroidX.Camera.View" Version="1.4.2.3" />
         <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.4.0" />
         <PackageReference Include="Xamarin.Google.MLKit.TextRecognition" Version="116.0.1.8" />
         <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\Images\momentum_groves_logo.png" ForegroundScale="0.72" />

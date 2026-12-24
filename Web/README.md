@@ -260,6 +260,10 @@ With `ConnectionStrings:Supabase` unset or blank, MomentumGroves uses local SQLi
 
 ### Optional Supabase PostgreSQL
 
+**Admin → Nutrition days off** excludes one-time and recurring dates from assessments and weekly balances while keeping diary entries. December 24, December 31 and January 1 recur by default. SQLite keeps these settings locally. Sharing with Mobile requires the [calendar migration](docs/mobile-nutrition-integration.md).
+
+For shared Weight Progress, update Web (including its browser runtime), then apply [mobile weight SQL](docs/sql/momentum-groves-mobile-weight.sql) after the mobile nutrition setup. Reload existing browser tabs. The migration reuses application state and restricts writes to the approved account. No SQLite migration is needed.
+
 Set `ConnectionStrings:Supabase` in .NET User Secrets for Development, or supply `ConnectionStrings__Supabase` through the deployment's secret store. Use the project's PostgreSQL connection string for the direct connection or session pooler. For certificate and hostname verification, download the CA certificate from Supabase **Database Settings → SSL Configuration**, then set `SSL Mode=VerifyFull` and point `Root Certificate` to the downloaded file. The app defaults to `SSL Mode=Require` when the connection string omits an SSL mode.
 
 A nonblank connection string sends application state, training, custom foods, recipes, and mobile food import tracking to PostgreSQL. MomentumGroves initializes the `momentum_groves` schema on startup using a server-side database role that can create and own its schema and tables. Startup fails if the selected database is unavailable or initialization fails. With the setting absent or blank, the app uses the existing `momentum.db` and `food_and_recipes.db` files. Keep the connection credential server-side. Frida search and Admin updates always use local `frida.db`.
@@ -368,6 +372,7 @@ Web has two test projects. See [solution-wide code coverage](../docs/Reports/Cov
 
 - **MomentumGroves.UnitTests** uses NUnit to exercise application services and controllers.
 - **MomentumGroves.PlaywrightTests** is used to learn browser automation by interacting with the web app through its user interface.
+  Nutrition tests use a fixed browser date in UTC. Separate cases check recurring holidays, custom days off and weekly balances.
 
 To run the unit test project, use the following command from the repository root.
 
@@ -877,6 +882,10 @@ Når `ConnectionStrings:Supabase` er tom eller udeladt, bruger MomentumGroves lo
 
 ### Valgfri PostgreSQL via Supabase
 
+**Admin → Nutrition days off** udelader enkelte og årlige datoer fra vurderinger og ugens balance uden at slette måltider. Den 24. og 31. december samt 1. januar gentages som standard. SQLite gemmer datoerne lokalt. Deling med Mobile kræver [kalendermigreringen](docs/mobile-nutrition-integration.md).
+
+For fælles vægtregistrering skal du opdatere Web inklusive browserens runtime og køre [SQL til vægt](docs/sql/momentum-groves-mobile-weight.sql) efter opsætning af mobil ernæring. Genindlæs åbne faner. Migreringen genbruger eksisterende data og begrænser skrivning til den godkendte konto. SQLite kræver ingen migrering.
+
 Angiv `ConnectionStrings:Supabase` i .NET User Secrets under udvikling, eller angiv `ConnectionStrings__Supabase` i serverens hemmelighedslager. Brug projektets PostgreSQL-forbindelsesstreng til direkte forbindelse eller session pooler. Hent CA-certifikatet under **Database Settings → SSL Configuration** i Supabase for at kontrollere certifikat og værtsnavn. Angiv derefter `SSL Mode=VerifyFull` og stien til filen som `Root Certificate`. Appen bruger `SSL Mode=Require`, hvis forbindelsesstrengen ikke angiver en SSL-tilstand.
 
 En ikke-tom forbindelsesstreng sender appdata, træning, egne madvarer, opskrifter og registrering af mobilimport til PostgreSQL. Appen initialiserer skemaet `momentum_groves` ved opstart med en serverrolle, der kan oprette og eje skemaet og dets tabeller. Opstarten stopper, hvis databasen ikke er tilgængelig eller initialiseringen fejler. Når indstillingen mangler eller er tom, bruges de eksisterende filer `momentum.db` og `food_and_recipes.db`. Behold legitimationsoplysningerne på serveren. Frida-søgning og opdateringer via Admin bruger altid den lokale `frida.db`.
@@ -985,6 +994,7 @@ Web har to testprojekter. Se [kodedækning for hele løsningen](../docs/Reports/
 
 - **MomentumGroves.UnitTests** bruger NUnit til at teste appens services og controllers.
 - **MomentumGroves.PlaywrightTests** bruges til at lære browserautomatisering ved at arbejde med webappen gennem dens brugergrænseflade.
+  Ernæringstest bruger en fast dato i browseren i UTC. Særskilte test dækker årlige helligdage, egne fridage og ugentlige balancer.
 
 Kør følgende kommando fra repositoryets rodmappe for at køre unit test-projektet.
 

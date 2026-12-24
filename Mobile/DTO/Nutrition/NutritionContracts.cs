@@ -23,7 +23,8 @@ internal sealed record DiaryDay(
     bool SickDay,
     bool CheatDay,
     bool FiberActive,
-    bool IsCached = false);
+    bool IsCached = false,
+    string[]? BreakDates = null);
 
 internal sealed record DiaryMutation(string Status, JsonObject? Entry, string? Version);
 

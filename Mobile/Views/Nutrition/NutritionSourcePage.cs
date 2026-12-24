@@ -53,7 +53,8 @@ internal sealed class NutritionSourcePage : ContentPage
         {
             Title = serving.Name;
             layout.Children.Add(
-                Text($"{serving.Weight:0.##} {(serving.SourceName == null ? "unit unknown" : serving.Unit)} per serving · {serving.SourceName ?? "Source unavailable"}"));
+                Text(
+                    $"{serving.Weight:0.##} {(serving.SourceName == null ? "unit unknown" : serving.Unit)} per serving · {serving.SourceName ?? "Source unavailable"}"));
             if (serving.Nutrition is { } basis)
             {
                 ShowNutrition(layout, new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
