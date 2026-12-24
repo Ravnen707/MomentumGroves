@@ -22,7 +22,7 @@ Use **patch** for bug fixes and corrective updates, **minor** for regular featur
 
 Compare numeric components independently per application, including permanent reservations, drafts, prereleases and retained tags. From Web 1.7 and Mobile 2.2, a shared patch produces 1.7.1 and 2.2.1. From 2.2.9 the next patch is 2.2.10. Minor and major increments discard any patch component and produce 2.3 and 3.0 respectively.
 
-Each major label selects its application on its own and overrides the normal or shared increment for that application only. Overlapping targets count once. CI requires a changed `CURRENT_RELEASE.md` for each selected application.
+Each major label selects its application on its own and overrides the normal or shared increment for that application only. Overlapping targets count once. CI requires a content change relative to the PR merge base in each selected application's `CURRENT_PATCH.md` for patches or `CURRENT_RELEASE.md` for minor and major releases. For example, `release:web` with `version:mobile-patch` requires `Web/CURRENT_RELEASE.md` and `Mobile/CURRENT_PATCH.md`.
 
 The workflow holds the existing `mobile-production` concurrency group through both jobs. Shared requests finish Mobile first and require that exact release ID for Web. No Mobile latest means Web stops before reservation. Bootstrap Mobile first or request both.
 
@@ -32,7 +32,7 @@ On the first promotion that introduces the merge trigger, confirm that **Product
 
 Use `git text mobile patch release`, `git text web patch release` or `git text shared patch release` to prepare notes and commit text. These commands do not allocate versions. CI checks the changed notes for each selected target and runs `version.tests.ps1` with synthetic history during full builds.
 
-Before promotion or manual publication, prepare [Web notes](../../Web/CURRENT_RELEASE.md) and [Mobile notes](../../Mobile/CURRENT_RELEASE.md) independently. Apply the same rules to patch, minor and major releases.
+Prepare [Web release notes](../../Web/CURRENT_RELEASE.md) and [Mobile release notes](../../Mobile/CURRENT_RELEASE.md) independently for minor and major releases. For patches use [Web patch notes](../../Web/CURRENT_PATCH.md) or [Mobile patch notes](../../Mobile/CURRENT_PATCH.md). These files are repository documentation only. Publishers and application updaters do not consume their contents.
 
 1. Update only the selected application's file. For a shared release, update both. Preserve the other file when releasing one application.
 2. Check each expected version against its own release and reservation history. Compare the candidate with that application's last published production release, even if other releases have reached `main` since then. For a first release, describe the functionality and distribution included.
