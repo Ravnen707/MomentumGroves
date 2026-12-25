@@ -148,7 +148,7 @@ internal sealed class NutritionLibraryPage : ContentPage
     private async Task LoadAsync()
     {
         if (!_visible || !_model.CurrentAccount || _request is { IsCancellationRequested: false } ||
-            _model.Loaded && _model.NextCursor is null)
+            _model.Loaded && !_model.HasMore)
         {
             return;
         }
@@ -159,20 +159,19 @@ internal sealed class NutritionLibraryPage : ContentPage
         SetStatus(_status, "Loading…");
         try
         {
-            var (items, cursor) = await _model.ReadAsync(request.Token);
+            var items = await _model.ReadBrowserPageAsync(request.Token);
             if (request.IsCancellationRequested || !_visible || !_model.CurrentAccount)
             {
                 return;
             }
 
-            _model.Apply(cursor);
             foreach (var item in items)
             {
                 _matches.Add(item);
             }
 
             _more.Text = "Load more";
-            _more.IsVisible = cursor is not null;
+            _more.IsVisible = _model.HasMore;
             DescribeMatches();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)

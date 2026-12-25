@@ -13,6 +13,8 @@ namespace MomentumGroves.Mobile.ViewModels;
 
 internal sealed class NutritionLibraryViewModel
 {
+    private const int PageSize = 10;
+    private readonly Queue<NutritionChoice> _pending = new();
     private readonly SupabaseNutritionStore? _store;
     private readonly IFoodStore _foods;
     private readonly DataProvider _provider;
@@ -24,6 +26,7 @@ internal sealed class NutritionLibraryViewModel
     public string Query { get; private set; } = "";
     public long? NextCursor { get; private set; }
     public bool Loaded { get; private set; }
+    public bool HasMore => _pending.Count > 0 || NextCursor is not null;
     public bool Cached { get; private set; }
 
     /// <summary>
@@ -43,6 +46,32 @@ internal sealed class NutritionLibraryViewModel
         Kind = kind;
     }
 
+    /// <summary>Returns one display page, retaining unused provider rows for the next explicit request.</summary>
+    /// <param name="token">Cancels a superseded library request.</param>
+    /// <returns>Up to ten additional matches in provider order.</returns>
+    public async Task<NutritionChoice[]> ReadBrowserPageAsync(CancellationToken token)
+    {
+        if (_pending.Count < PageSize && (!Loaded || NextCursor is not null))
+        {
+            var (items, cursor) = await ReadAsync(token);
+            token.ThrowIfCancellationRequested();
+            foreach (var item in items)
+            {
+                _pending.Enqueue(item);
+            }
+
+            Apply(cursor);
+        }
+
+        var page = new NutritionChoice[Math.Min(PageSize, _pending.Count)];
+        for (var index = 0; index < page.Length; index++)
+        {
+            page[index] = _pending.Dequeue();
+        }
+
+        return page;
+    }
+
     /// <summary>
     /// Fetches exactly one cursor page without changing state until it succeeds.
     /// </summary>
@@ -53,17 +82,20 @@ internal sealed class NutritionLibraryViewModel
         if (!_provider.IsCloud && Kind is NutritionLibraryKind.Foods or NutritionLibraryKind.Servings)
         {
             var query = Query;
+            var offset = checked((int)(NextCursor ?? 0));
             var saved = await _foods.GetFoodsAsync(token).ConfigureAwait(false);
             if (Kind == NutritionLibraryKind.Servings)
             {
-                var rows = saved.SelectMany(food => (food.Servings ?? []).Select(item => LocalServing(food, item)));
-                return (
-                    rows.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(row => row.Name).ToArray(), null);
+                var rows = saved.SelectMany(food => food.Servings ?? [], (food, serving) => (food, serving))
+                    .Where(row => row.serving.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(row => row.serving.Name).Skip(offset).Take(PageSize + 1).ToArray();
+                return (rows.Take(PageSize).Select(row => LocalServing(row.food, row.serving)).ToArray(),
+                    rows.Length > PageSize ? offset + PageSize : null);
             }
 
-            return (saved.Where(food => food.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(food => food.Name).Select(LocalChoice).ToArray(), null);
+            var matches = saved.Where(food => food.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(food => food.Name).Skip(offset).Take(PageSize + 1).ToArray();
+            return (matches.Take(PageSize).Select(LocalChoice).ToArray(), matches.Length > PageSize ? offset + PageSize : null);
         }
 
         var store = _store ?? throw new DataStoreException("This library requires Supabase.");
@@ -189,6 +221,7 @@ internal sealed class NutritionLibraryViewModel
     /// <param name="query">The new search term, or empty for browsing.</param>
     public void Reset(string query)
     {
+        _pending.Clear();
         Query = query;
         NextCursor = null;
         Loaded = false;

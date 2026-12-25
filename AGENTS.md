@@ -2,7 +2,7 @@
 
 ## Repository-wide command shortcuts
 
-**Before answering any `git text` request, read and apply this section in full.** This file is the sole authority for shortcuts in every directory. For plain `git text` (case-insensitive, no target), suggest a commit message only and leave release notes unchanged.
+**Before answering any `git text` request, including recognizable variants and misspellings, read and apply this section in full.** This file is the sole authority for shortcuts in every directory. For plain `git text` (case-insensitive, no target), suggest a commit message only and leave release notes unchanged.
 
 ### Release notes for Git text requests
 
@@ -18,6 +18,10 @@ Match these commands case-insensitively. Use a minor increment for regular featu
 - `Git Text Shared Major` updates both files for their respective next major releases, calculated independently.
 
 ### Patch-release shortcuts
+
+Recognize patch requests by intent before applying the regular release shortcuts. For Mobile, Web and Shared, accept any word order, capitalization and obvious spelling mistakes. The word `release` is optional. In a Git text shortcut, treat `test` as `text`, `path` as `patch`, and `rease` or `rlease` as `release`. These examples are illustrative, not exhaustive.
+
+`Git Text Patch Mobile`, `Git Text Mobile Path Release`, `Git Test Rease Path Mobile` and `Git Test Rlease Mobile Path` all invoke the full Mobile patch workflow below. Replacing Mobile with Web or Shared invokes the corresponding patch workflow. Always update the selected patch Markdown file or files after verifying history and before returning commit text.
 
 - `git text mobile patch release` updates only `Mobile/CURRENT_PATCH.md` and identifies `version:mobile-patch`.
 - `git text web patch release` updates only `Web/CURRENT_PATCH.md` and identifies `version:web-patch`.
