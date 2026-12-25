@@ -1,614 +1,73 @@
-# AI Directions for MomentumGroves Mobile
+# MomentumGroves Mobile instructions
 
-**Before answering any `git text` request, read and execute the [repository shortcut instructions](../AGENTS.md#repository-wide-command-shortcuts) in full.** Retrieve any truncated instructions in smaller ranges through the end of the file.
+Apply [root AGENTS.md](../AGENTS.md) in full, including the repository-wide command shortcuts for every git text request. These rules apply to all work under Mobile/. Root authorization, coding, security, testing and reporting rules remain mandatory.
 
-## Mandatory Project Rules
+## Mobile-first development
 
-These rules apply to every task involving files under `Mobile/`, including reading, creating, modifying, refactoring, moving and removing files. Existing violations do not authorize new ones.
+- Mobile establishes intended shared functionality. Implement and refine Mobile first; stop for owner Android Studio testing/review and explicit acceptance before Web implementation.
+- Inspect Core, Browser and relevant Web consumers before changing shared rules. Reuse shared calculations, validation and contracts rather than duplicating them in MAUI pages or view models.
+- Preserve Web compatibility during Mobile development; ask before otherwise unauthorized Web edits. Necessary shared contracts and migration definitions must be explicitly within scope.
+- Keep Mobile independently operational when the PC is off; do not route cloud features through local Web endpoints. Preserve optional standalone PC sync.
 
-Explicit instructions provided by the project owner for a specific task take precedence over these general project rules.
+## Architecture and file organization
 
----
+Follow existing .NET MAUI Android architecture and constructor injection through MauiProgram.cs.
 
-## 1. Architecture and Separation of Responsibilities
+- Views/: MAUI pages, XAML/code-behind, controls and dialogs; nutrition UI under Views/Nutrition/.
+- src/ViewModels/: UI state, bindings and coordination.
+- src/Service/: application logic, barcode lookup, PC sync, Supabase nutrition and session workflows.
+- src/Data/: store contracts and local/Supabase implementations.
+- src/Configuration/ and src/Infrastructure/: provider configuration and platform-backed infrastructure, including session persistence.
+- src/Models/ and DTO/: application models and transfer contracts in separate descriptive files.
+- Platforms/Android/: Android entry points, APIs, permissions and background jobs.
+- Resources/: application assets.
+- tests/MomentumGroves.Mobile.Tests/: portable NUnit tests.
 
-Follow the existing .NET MAUI Android architecture. Keep pages focused on presentation, navigation, and forwarding user actions. Use view models for UI state and coordination, services for application logic and sync workflows, and store implementations for persistence and provider-specific requests.
+Keep pages focused on presentation, navigation, bindings and forwarding user actions. Put reusable state and coordination in view models; application operations and synchronization in services; persistence/provider requests in stores.
 
-Keep JSON serialization, Supabase queries and RPC calls, and Secure Storage details behind their existing boundaries. Maintain dependency injection through `MauiProgram.cs` and use constructor injection where appropriate.
+Keep JSON serialization, Supabase queries/RPCs and Secure Storage behind existing boundaries. Keep provider-specific persistence details out of shared transfer contracts. Use existing folders and feature conventions; follow root rules for scoped moves and model separation.
 
-### C# accessibility and inheritance
+## MAUI pages, dialogs and layout
 
-- Declare top-level application types explicitly as `public`. Omitting the modifier makes them `internal`.
-- Use `public` for members intended for other classes and `private` for implementation details used only within the declaring type.
-- Do not introduce `internal` or `sealed` on application types or members. Use `public class` for ordinary classes.
-- Review existing declarations individually before changing them. Changing `internal` to `public` can expand the accessible API, and removing `sealed` can allow inheritance or further overrides. Check callers, exposed types and intended boundaries. Do not bulk-replace modifiers or change unrelated declarations.
-- Use `static` independently of accessibility when no instance state is needed. Preserve access modifiers required by framework overrides.
+- Follow each feature's existing XAML or C# view approach.
+- Use dedicated dialogs following existing examples such as Views/Nutrition/DayFlagsDialog.cs.
+- Preserve navigation, bindings, binding paths and automation identifiers; inspect references before changing them.
+- Reuse MAUI resources and feature controls; preserve visual conventions and scope styling to the requested feature.
+- Account for relevant Android screen sizes, scrolling, keyboard and lifecycle. Device/layout verification requires owner authorization.
 
----
+## Android integration
 
-## 2. File and Folder Organization
+- Keep Android-specific APIs, permission declarations and background jobs in Platforms/Android/; prefer existing MAUI abstractions in shared app code.
+- Handle camera permission denial and unavailable hardware for scanner features.
+- Keep network/file work asynchronous; marshal UI updates onto the UI thread when necessary.
+- Preserve existing lifecycle, navigation, permission, scanning and platform storage behaviour when modifying related features.
 
-Place files according to their responsibilities.
+## Data access and synchronization
 
-- `Views/` holds MAUI pages, XAML and code-behind, and presentation controls and dialogs. Nutrition-specific UI lives under `Views/Nutrition/`.
-- `src/ViewModels/` holds screen state and coordination.
-- `src/Service/` holds application logic, barcode lookup, PC sync, and Supabase nutrition and session workflows.
-- `src/Data/` holds store contracts and local and Supabase implementations.
-- `src/Configuration/` and `src/Infrastructure/` hold provider configuration and platform-backed infrastructure such as session persistence.
-- `src/Models/` holds app models and `DTO/` holds transfer contracts.
-- `Platforms/Android/` holds Android entry points, permissions, and background jobs. `Resources/` holds app assets.
-- `tests/MomentumGroves.Mobile.Tests/` holds portable NUnit tests.
+- Use existing store/service boundaries. Preserve standalone local JSON and optional Supabase operation.
+- Standalone must work without Supabase; cloud failures must never silently write to standalone storage. Preserve local data and pending changes when switching providers.
+- Standalone PC sync is explicitly initiated through Sync now over HTTPS. Retain pending food until PC acknowledgement; preserve PC-scoped training data and existing weight conflict handling.
+- Supabase nutrition replay uses an encrypted queue scoped to project and signed-in account. Preserve retry identity, conflict checks, foreground replay and Android background replay.
+- Coordinate shared DTO, endpoint and RPC changes with Web. Server migration definitions belong under Web and are deployed separately from Mobile, with authorization and compatible ordering.
+- Preserve consistency across failures, retries and concurrent operations; no destructive data operations without explicit owner authorization.
+- Handle HTTP failures deliberately; distinguish connectivity, authentication and conflicts where UI can act on them.
 
-Use existing folders for matching responsibilities. Give new models, DTOs and records descriptive filenames. Keep moves scoped to the requested work and update affected namespaces, imports and references.
+## Security and dependencies
 
----
+Use existing local configuration and MAUI Secure Storage as appropriate. Never expose privileged server credentials to Mobile or distributable assets. Preserve authentication, RLS, synchronization keys and certificate validation. Follow root dependency and security requirements, including platform compatibility.
 
-## 3. C# Formatting and Curly Braces
+## Build and testing references
 
-Every `if`, `else if`, `else`, `for`, `foreach`, `while` and `do` statement MUST use explicit curly braces, even when the body contains only one statement.
+All build/test execution and test-file changes require explicit owner permission under root rules. The following are references, not authorization.
 
-Opening and closing braces MUST appear on their own lines.
+- App targets net10.0-android; use .NET 10 SDK, maui-android workload, Android SDK Platform 36 and compatible JDK. See [README.md](README.md) for setup.
+- Authorized build from Mobile/: `dotnet build MomentumGroves.Mobile.csproj -c Debug` (must not run tests without separate permission).
+- Portable NUnit project links production sources for desktop execution without Android. Authorized test command from Mobile/: `dotnet test .\tests\MomentumGroves.Mobile.Tests -c Debug`.
+- Use existing fake Secure Storage and scripted HTTP handler for relevant provider tests.
+- With permission, use Android device/emulator for navigation, lifecycle, permissions, scanning and platform storage verification.
+- For affected PC sync flows, follow README standalone sync walkthrough and verify both device/server outcomes, including retention of pending changes after failure.
+- Use isolated synthetic fixtures and disposable infrastructure or separate Supabase project for real integration; never production data or credentials.
 
-Statements inside a block MUST be properly indented.
+## Completion
 
-Correct:
-
-```csharp
-if (status.RequiresPairing)
-{
-    return;
-}
-```
-
-Incorrect:
-
-```csharp
-if (status.RequiresPairing)
-    return;
-```
-
-Incorrect:
-
-```csharp
-if (status.RequiresPairing) return;
-```
-
-Methods that return a value MUST use a block body with an explicit `return` statement.
-
-Correct:
-
-```csharp
-public bool IsAvailable()
-{
-    return _service.IsAvailable();
-}
-```
-
-Incorrect:
-
-```csharp
-public bool IsAvailable() => _service.IsAvailable();
-```
-
-Do not use expression-bodied methods as a shortcut for normal method implementations.
-
-These formatting requirements also apply to test projects, helper classes, store implementations and newly generated code.
-
----
-
-## 4. XML Documentation
-
-Document every new C# method and constructor, even when self-explanatory. This includes all access levels, page event handlers, service, store and helper methods, asynchronous methods and tests. Add missing XML documentation when modifying existing methods and update it whenever behaviour, parameters or return values change.
-
-Describe actual behaviour without placeholders or empty entries. Include a meaningful `<summary>`, a `<param>` for every parameter, a `<typeparam>` for each generic parameter, meaningful `<returns>` for returned values and `<exception>` where relevant.
-
----
-
-## 5. Code Readability and Formatting
-
-Code MUST be written for readability, maintainability and future development.
-
-Use conventional C# formatting and avoid unnecessary vertical expansion.
-
-Keep short declarations, assignments, method calls and return statements on a single line when they remain readable.
-
-Correct:
-
-```csharp
-return new FoodSyncResult(true, acceptedCount);
-```
-
-Incorrect when unnecessary:
-
-```csharp
-return new FoodSyncResult(
-    true,
-    acceptedCount
-);
-```
-
-Correct:
-
-```csharp
-const string defaultProvider = "Standalone";
-```
-
-Do not introduce unnecessary line breaks simply to make code appear more structured.
-
-When wrapping is required under **Line Length and Unnecessary Line Wrapping**, split long expressions and calls for readability.
-
-Additional requirements:
-
-- Use meaningful variable, method and class names.
-- Avoid unnecessary abbreviations.
-- Avoid deeply nested logic when a readable alternative exists.
-- Prefer clear control flow.
-- Avoid unnecessary temporary variables.
-- Avoid unnecessary abstractions.
-- Avoid magic numbers and unexplained hardcoded values.
-- Keep related operations together.
-- Follow existing naming conventions.
-- Maintain consistent formatting across the project.
-
-Do not sacrifice readability for shorter code.
-
-Do not sacrifice readability for unnecessary architectural complexity.
-
----
-
-## 6. Method and Class Responsibilities
-
-Methods MUST have a clearly defined responsibility.
-
-Classes MUST have a clearly defined purpose.
-
-Do not create excessively large methods that combine unrelated operations.
-
-Extract reusable or independently testable logic into appropriately named methods when necessary.
-
-Do not extract every individual statement into a separate method. Method extraction MUST provide a meaningful improvement in readability, reuse or testability.
-
-Avoid creating unnecessary wrapper methods that only introduce additional layers of indirection.
-
-Do not create interfaces, factories, managers or abstraction layers without a clear architectural purpose.
-
-Do not introduce design patterns solely for the sake of using design patterns.
-
-Prefer the simplest implementation that satisfies the requirements while remaining maintainable, testable and scalable.
-
----
-
-## 7. Models, DTOs and Records
-
-Models, DTOs and records MUST be placed in the appropriate `src/Models/` or `DTO/` folder or an appropriate subfolder.
-
-Do not declare models or records inside:
-
-- Pages.
-- Services.
-- Store implementations.
-- Helper classes.
-- Unrelated implementation files.
-
-Use meaningful names that describe the purpose of each model.
-
-Separate request models, response models and domain models when they represent different responsibilities.
-
-Keep provider-specific persistence details out of shared transfer contracts.
-
-Keep conversion and mapping logic in appropriate helper or mapping components when it is reusable.
-
-Do not duplicate existing models without a valid reason.
-
----
-
-## 8. MAUI Pages and Dialogs
-
-Follow the feature's existing approach to XAML or C# views. Keep code-behind focused on UI events, navigation and binding. Put reusable state and coordination in view models where appropriate. Follow existing feature examples such as `Views/Nutrition/DayFlagsDialog.cs` for dedicated dialogs. Preserve bindings, navigation and automation identifiers that existing code relies on.
-
----
-
-## 9. Android Platform Integration
-
-Keep Android-specific APIs, permission declarations and background jobs under `Platforms/Android/`. Use existing MAUI abstractions for shared app code. Handle camera permission denial and unavailable camera hardware when working on barcode scanning. Keep network and file work asynchronous and marshal UI updates to the UI thread when necessary.
-
----
-
-## 10. Styling and Layout
-
-Follow the app's visual conventions and reuse existing MAUI resources or feature controls where appropriate. Verify affected layouts across relevant Android screen sizes and account for scrolling and the on-screen keyboard when applicable. Keep styling changes scoped to the requested feature.
-
----
-
-## 11. Data Access and Synchronization
-
-Use the existing store and service boundaries. Preserve standalone local JSON and optional Supabase operation. Standalone operation must work without Supabase. Cloud failures must never silently write into standalone storage. Preserve existing local data and pending changes when switching providers.
-
-- Standalone PC sync is initiated by **Sync now** over HTTPS. Keep pending food until the PC acknowledges it. Preserve PC-scoped training data and existing weight conflict handling.
-- Supabase nutrition replay uses an encrypted queue scoped to the project and signed-in account. Preserve retry identity, conflict checks, and existing foreground and Android background replay behavior.
-- Coordinate shared DTO, endpoint, and RPC changes with the sibling [Web application](../Web/). Server migrations belong there and are deployed separately from the mobile app.
-- Keep writes consistent across failures, retries and concurrent operations. Obtain explicit owner authorization before destructive operations on existing data.
-
----
-
-## 12. Error Handling and Validation
-
-Expected failure scenarios MUST be handled deliberately.
-
-Validate external input at the appropriate application boundary.
-
-Business rules MUST be enforced within the appropriate service or domain layer.
-
-Do not rely exclusively on frontend validation.
-
-Do not silently swallow exceptions.
-
-Incorrect:
-
-```csharp
-try
-{
-    await _service.SaveAsync();
-}
-catch
-{
-}
-```
-
-Errors MUST be handled or propagated appropriately.
-
-Provide meaningful error messages without exposing credentials, sensitive information or unnecessary internal implementation details.
-
-Handle HTTP failures and distinguish connectivity, authentication and conflicts where the UI can act on them.
-
-Do not hide underlying defects by introducing arbitrary fallback behaviour.
-
-Fix the underlying cause of a problem rather than suppressing its symptoms.
-
----
-
-## 13. Performance and Optimization
-
-Performance MUST be considered when implementing or modifying functionality.
-
-Avoid:
-
-- Unnecessary database queries.
-- Repeated processing of the same data.
-- Unnecessary network requests.
-- Loading large amounts of data without a valid reason.
-- Blocking asynchronous operations.
-- Unnecessary allocations.
-- Repeated conversions and calculations.
-- Inefficient loops where a clearer and more efficient alternative exists.
-
-Use asynchronous operations appropriately for database, network and file access.
-
-Do not introduce `.Result` or `.Wait()` as shortcuts for asynchronous execution.
-
-Do not introduce parallel processing without considering thread safety, shared state and resource usage.
-
-Do not introduce caching without considering invalidation and data consistency.
-
-Optimization MUST NOT come at the expense of correctness, maintainability or readability.
-
-Do not claim that an implementation is faster without measurements or a clear technical basis.
-
----
-
-## 14. Testing Philosophy
-
-Testing is a core part of MomentumGroves development, not an optional final step.
-
-New functionality MUST be designed with testability in mind.
-
-Consider the following scenarios when developing or modifying functionality:
-
-- Expected behaviour.
-- Invalid input.
-- Boundary values.
-- Empty collections.
-- Null values where applicable.
-- Failure scenarios.
-- Duplicate operations.
-- Repeated operations.
-- State changes.
-- Data consistency.
-- Relevant concurrency scenarios.
-- Regression scenarios.
-- Integration boundaries.
-
-Do not only test the happy path.
-
-The objective is meaningful behavioural coverage, not simply increasing the number of tests or achieving a particular coverage percentage.
-
-A passing test suite does not guarantee that the application is free of defects.
-
-Tests MUST verify actual behaviour and MUST NOT be written solely to make the test suite pass.
-
----
-
-## 15. NUnit Testing
-
-NUnit is the primary testing framework for MomentumGroves.
-
-Follow the existing NUnit project at `tests/MomentumGroves.Mobile.Tests/`. It links production sources for desktop execution without Android. With explicit owner permission under **All Testing Requires Explicit Owner Permission**, run `dotnet test .\tests\MomentumGroves.Mobile.Tests -c Debug` from the `Mobile/` directory.
-
-Tests MUST be placed in the appropriate test project and organized according to the functionality being tested.
-
-Test names MUST clearly communicate the scenario and expected behaviour.
-
-Use parameterized tests when multiple input scenarios verify the same behaviour.
-
-Use appropriate NUnit features, including:
-
-- `[Test]`
-- `[TestCase]`
-- `[TestCaseSource]`
-- `[SetUp]`
-- `[TearDown]`
-
-Use the Arrange, Act and Assert pattern where appropriate.
-
-Tests MUST be independent and repeatable.
-
-Do not create tests that depend on another test being executed first.
-
-Do not depend on the execution order of the test suite.
-
-Use test helpers, fixtures and reusable setup components when they provide meaningful improvements in readability and maintainability.
-
-Do not introduce unnecessary duplication across test classes.
-
-Do not mock the functionality that the test is intended to verify.
-
-Do not remove or weaken an existing assertion simply because a test fails.
-
-Do not introduce another testing framework into an existing NUnit test project without explicit authorization.
-
-XML documentation and C# formatting requirements also apply to all test methods and test helper methods.
-
----
-
-## 16. Android and Integration Testing
-
-With explicit owner permission under **All Testing Requires Explicit Owner Permission**, use an Android device or emulator for changes involving navigation, lifecycle, permissions, scanning, or platform storage. Use the README's standalone sync walkthrough for affected PC sync flows. Check both device and server outcomes when verifying a transfer, including retention of pending changes after failure.
-
-Use isolated test data. Follow the portable NUnit project's existing fake Secure Storage and scripted HTTP handler for relevant provider tests. Use disposable infrastructure or a separate Supabase project with synthetic fixtures when real integration is required. Keep production data and credentials out of test runs.
-
----
-
-## 17. Test Ownership and Learning
-
-The project owner actively uses MomentumGroves to develop and improve testing skills.
-
-Do not automatically generate a comprehensive test suite for every implementation unless requested.
-
-When asked to provide a test foundation, skeleton or example:
-
-- Create the requested structure.
-- Provide a limited number of meaningful example tests.
-- Keep the examples understandable and reusable.
-- Leave room for the project owner to implement additional tests independently.
-
-Do not turn a request for a small testing example into hundreds of generated tests.
-
-When modifying functionality, identify relevant tests. Update them where necessary only with explicit owner permission.
-
-If a change introduces new behaviour that is not covered by tests, identify the missing coverage in the task summary.
-
-The project owner determines when a comprehensive expansion of the test suite is required.
-
----
-
-## 18. Dependencies and Packages
-
-Do not introduce new NuGet packages or other external dependencies without a valid technical reason.
-
-Check whether the required functionality can be implemented using existing dependencies or built-in framework functionality.
-
-Do not introduce a package merely to replace a small and understandable implementation.
-
-Preserve compatibility with the project's target framework and supported environments.
-
-Do not perform unrelated package upgrades.
-
-Do not introduce breaking dependency changes without explicit authorization.
-
-If a dependency has a known security vulnerability, report it and explain the proposed resolution.
-
-Do not claim that dependencies are secure without performing an appropriate verification.
-
----
-
-## 19. Security and Sensitive Information
-
-Never hardcode credentials or secrets into source code.
-
-This includes:
-
-- Database passwords.
-- API keys.
-- Supabase secret keys.
-- Authentication tokens.
-- Connection strings containing credentials.
-- Mobile synchronization keys.
-- Personal access tokens.
-
-Use the project's existing configuration mechanisms, local configuration or MAUI Secure Storage as appropriate.
-
-Never commit sensitive information to Git.
-
-Do not expose server-side credentials to the mobile application or its distributable assets.
-
-Preserve existing authentication and authorization boundaries.
-
-Do not weaken Row Level Security, database permissions or access controls to make an implementation easier.
-
-Do not disable certificate validation or other security mechanisms to resolve connectivity problems.
-
-Do not remove existing authentication mechanisms or synchronization keys without explicit authorization.
-
-The repository MUST remain safe for other developers to clone and use.
-
-Private cloud configuration MUST NOT be required for standalone operation.
-
----
-
-## 20. Existing Functionality and Scope of Changes
-
-Only implement changes relevant to the requested task.
-
-### Strict Task Scope
-
-- Complete exactly what the project owner requests. Every explicitly requested part is required, and anything beyond that scope requires separate authorization.
-- Modify only the files and content explicitly authorized for the task. A file linked for context does not, by itself, authorize edits to that file.
-- If you discover an unrelated issue, leave it untouched. If an out-of-scope issue blocks the requested work or its verification, report the specific blocker and obtain explicit authorization before editing outside the requested scope.
-- If unrelated issue is seen, report it back to owner.
-
-Existing functionality MUST be preserved unless the project owner explicitly requests a behavioural change.
-
-Do not remove working functionality because it appears unnecessary.
-
-Do not replace an existing implementation with a different approach solely because it is preferred by the AI.
-
-Do not perform unrelated refactoring, redesign or architectural changes.
-
-Do not rename public methods, endpoints, models, binding paths or automation identifiers or configuration keys without considering their existing references.
-
-When changing shared functionality, inspect all relevant consumers before making the change.
-
-If a requested implementation conflicts with existing functionality, explain the conflict before making destructive or incompatible changes.
-
-Do not assume that an existing feature is unused simply because its usage is not immediately obvious.
-
----
-
-## 21. Git and Commit Messages
-
-Do not create Git commits or push changes unless explicitly requested.
-
-Suggested commit messages must explain the purpose and relevant implementation details. Avoid short, generic or unexplained summaries. Accurately describe actual changes. Claim only implementation, tests and verification actually completed.
-
-Do not modify Git history, force-push, reset branches or discard existing changes without explicit authorization.
-
----
-
-## 22. Documentation and Comments
-
-Follow the [rolling release policy](../Automation/Releases/README.md#rolling-release-notes) for every patch, minor and major production release. Replace each selected application's `CURRENT_RELEASE.md` with all relevant changes since its own previous production release. Update both files for shared releases and leave unselected applications' notes untouched. Keep the original major notes through minor .5 inclusive, regardless of patch count, as specified in the rolling release policy. Never clear a file without replacement or append other release history.
-
-Keep project documentation consistent with the actual implementation.
-
-Update relevant README files and setup documentation when changes affect:
-
-- Installation.
-- Configuration.
-- Dependencies.
-- Database setup.
-- Authentication.
-- Application behaviour.
-- Testing.
-- Deployment.
-
-Do not add documentation for functionality that does not exist.
-
-Use inline comments when they explain a meaningful decision, complex behaviour or important constraint.
-
-Do not add unnecessary comments that merely repeat what an individual line of code does.
-
-This does not override the mandatory XML documentation requirements.
-
-All new methods and constructors MUST still have XML documentation.
-
-Write documentation and code comments in English unless explicitly instructed otherwise.
-
----
-
-## 23. Verification Before Completing a Task
-
-Before considering a task complete, the AI MUST inspect its changes against these project rules.
-
-Verify the following where applicable:
-
-- Files are located in the correct folders.
-- Architectural responsibilities are correctly separated.
-- Pages remain focused on presentation and navigation.
-- New methods and constructors have XML documentation.
-- All required control-flow blocks use explicit curly braces.
-- Methods use appropriate block bodies and return statements.
-- Code formatting is consistent and readable.
-- No unnecessary duplication has been introduced.
-- Existing functionality has been preserved.
-- Relevant references and namespaces have been updated.
-- Relevant tests have been reviewed.
-- The project builds successfully.
-- Relevant automated tests pass.
-- No credentials or sensitive information have been introduced.
-- No unrelated files have been modified.
-
-For app changes, work from `Mobile/` and run `dotnet build MomentumGroves.Mobile.csproj -c Debug` when the environment permits. The app targets `net10.0-android` and uses the .NET 10 SDK, the `maui-android` workload, Android SDK Platform 36 and a compatible JDK. See [README.md](README.md) for setup. Obtain explicit owner permission before performing any testing under **All Testing Requires Explicit Owner Permission**.
-
-If verification cannot be performed, explicitly state what could not be verified and why.
-
-Do not report a successful build or test run unless it was actually performed successfully.
-
-Do not hide warnings, errors or unresolved problems.
-
----
-
-## 24. Task Completion and Reporting
-
-After implementing a task, provide a clear summary containing:
-
-1. What was implemented.
-2. Which relevant files were created, modified, moved or removed.
-3. Important architectural or implementation decisions.
-4. Which tests and build commands were executed.
-5. The actual results of those checks.
-6. Any remaining warnings, limitations or unresolved problems.
-7. Any additional manual steps required from the project owner.
-
-Do not describe incomplete work as complete.
-
-Do not make assumptions about requirements that materially change the intended functionality.
-
-When an important requirement is unclear, request clarification before implementing an incompatible solution.
-
-The project owner retains control over architectural decisions, functionality, dependencies, data, deployment and Git operations.
-
----
-
-## 25. All Testing Requires Explicit Owner Permission
-
-This rule applies to every form of testing, including NUnit, Android device and emulator, unit, service, integration, end-to-end, manual, smoke and exploratory testing.
-
-Without explicit permission from the project owner for the specific testing work, coding agents MUST NOT:
-
-- Create, modify, refactor, delete, rename or move tests and their supporting files, including helpers, fixtures, page objects and configuration.
-- Execute or attempt to execute tests, manually exercise application flows for testing, or delegate testing.
-- Run commands or workflows that execute tests, including combined build and test commands.
-- Debug failing tests or add test coverage.
-
-Authorization to implement a change, write tests or build the project does not itself authorize running tests. A build command may be run only if it does not execute tests, unless the owner explicitly authorizes that execution.
-
-If a change potentially affects existing tests, report the affected functionality and any relevant coverage gaps. When testing has not been authorized, state that it was not performed. Educational guidance is permitted when explicitly requested.
-
-This restriction takes precedence over all testing, refactoring, verification and task completion requirements in this document.
-
-
----
-
-## 26. Line Length and Unnecessary Line Wrapping
-
-Inspect `.editorconfig` and Rider settings for the configured right margin. Never change the margin or formatting configuration without explicit authorization.
-
-- Keep every readable statement or declaration that fits on one line. This includes classes, constructors (including primary constructors), signatures, calls, parameters, arguments, variables, constants, returns, attributes, conditions and LINQ.
-- Use available horizontal space. Never expand code just because it has multiple arguments or expressions, place each item on its own line when the call fits, or shorten meaningful names to fit.
-- Wrap only when the margin is exceeded or another mandatory formatting rule requires it. Break at syntactic boundaries with consistent indentation. Preserve explicit braces, block bodies, explicit returns and XML documentation.
-
-These rules are mandatory throughout the project, including production and test code.
-
-## Final Requirement
-
-Every change must contribute to improving readability, maintainability, reliability, testability, performance, scalability, security and consistency. These mandatory requirements apply to production code, tests, configuration, documentation and project structure.
+Follow root static verification and concise reporting. In particular inspect MAUI responsibilities, bindings/navigation, platform boundaries, provider consistency and shared consumers. Identify affected tests and manual device checks without executing them unless authorized. Stop at the Mobile approval gate; do not begin Web implementation automatically.
