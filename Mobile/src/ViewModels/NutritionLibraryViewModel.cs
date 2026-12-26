@@ -12,7 +12,7 @@ using static MomentumGroves.Core.Nutrition.FoodLibraryRules;
 
 namespace MomentumGroves.Mobile.ViewModels;
 
-internal sealed class NutritionLibraryViewModel
+internal sealed partial class NutritionLibraryViewModel
 {
     private const int FoodBatchSize = 100;
     private readonly Queue<NutritionChoice> _pending = new();
@@ -101,16 +101,26 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>The page rows and next cursor.</returns>
     public async Task<(NutritionChoice[] Items, long? Cursor)> ReadAsync(CancellationToken token)
     {
-        if (!_provider.IsCloud && Kind is NutritionLibraryKind.Foods or NutritionLibraryKind.Servings)
+        if (!_provider.IsCloud)
         {
             var query = Query;
             var offset = checked((int)(NextCursor ?? 0));
+            var library = Kind != NutritionLibraryKind.Foods && _foods is LocalFoodStore local
+                ? await local.LibraryAsync(null, token).ConfigureAwait(false)
+                : new LocalLibrary();
+            if (Kind == NutritionLibraryKind.Recipes)
+            {
+                var recipes = SearchPage(library.Recipes, recipe => recipe.Name, query, offset);
+                return (recipes.Items.Select(RecipeChoice).ToArray(), recipes.NextOffset);
+            }
+
             var saved = await _foods.GetFoodsAsync(token).ConfigureAwait(false);
             if (Kind == NutritionLibraryKind.Servings)
             {
-                var servings = saved.SelectMany(food => food.Servings ?? [], (food, serving) => (food, serving));
-                var page = SearchPage(servings, row => row.serving.Name, query, offset);
-                return (page.Items.Select(row => LocalServing(row.food, row.serving)).ToArray(), page.NextOffset);
+                var servings = saved.SelectMany(food => food.Servings ?? [], LocalServing)
+                    .Concat(library.Servings.Select(ServingChoice));
+                var page = SearchPage(servings, row => row.Name, query, offset);
+                return (page.Items.ToArray(), page.NextOffset);
             }
 
             var matches = SearchPage(saved, food => food.Name, query, offset);
@@ -130,12 +140,15 @@ internal sealed class NutritionLibraryViewModel
         {
             case NutritionLibraryKind.Recipes:
                 var recipes = await store.ReadRecipesAsync(null, NextCursor, token).ConfigureAwait(false);
+                Cached = recipes.IsCached;
                 return (recipes.Items.Select(RecipeChoice).ToArray(), recipes.NextAfterId);
             case NutritionLibraryKind.Servings:
                 var servings = await store.ReadServingsAsync(null, NextCursor, token).ConfigureAwait(false);
+                Cached = servings.IsCached;
                 return (servings.Items.Select(ServingChoice).ToArray(), servings.NextAfterId);
             default:
-                var foods = await store.ReadFoodsAsync(NextCursor, token).ConfigureAwait(false);
+                Cached = false;
+                var foods = await store.ReadFoodsAsync(NextCursor, token, () => Cached = true).ConfigureAwait(false);
                 return (foods.Select(FoodChoice).ToArray(), foods.Count == FoodBatchSize ? foods[^1].Id : null);
         }
     }
@@ -149,7 +162,7 @@ internal sealed class NutritionLibraryViewModel
         var nutrients = ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100,
             serving.Weight);
         var line = NutritionLine(nutrients, $"{serving.Weight:0.##} {food.Unit} · {food.Name} · Pending sync");
-        return new NutritionChoice(0, serving.Name, line, serving);
+        return new NutritionChoice(0, serving.Name, line, (food, serving));
     }
 
     /// <summary>Shows locally pending foods in the same list without inventing a cloud identity.</summary>
@@ -306,7 +319,7 @@ internal sealed class NutritionLibraryViewModel
     /// <param name="nutrients">The available values.</param>
     /// <param name="basis">The measurement context.</param>
     /// <returns>A compact calorie and macro description.</returns>
-    private static string NutritionLine(Nutrients nutrients, string basis)
+    public static string NutritionLine(Nutrients nutrients, string basis)
     {
         nutrients = NutritionPrecision.DisplayValues(nutrients);
         var main = nutrients.Kcal is double kcal ? $"{kcal:0.##} kcal \u00b7 {basis}" : basis;
@@ -350,7 +363,7 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>The exact recipe, serving or already loaded food.</returns>
     public async Task<object?> ReadDetailAsync(NutritionChoice choice, CancellationToken token)
     {
-        if (Kind == NutritionLibraryKind.Foods || !_provider.IsCloud && Kind == NutritionLibraryKind.Servings)
+        if (Kind == NutritionLibraryKind.Foods || !_provider.IsCloud)
         {
             return choice.Source;
         }
@@ -393,11 +406,21 @@ internal sealed class NutritionLibraryViewModel
         var page = await store.ReadRecipesAsync(id, null, token);
         Cached = page.IsCached;
         var recipe = page.Items.SingleOrDefault();
-        if (recipe?.Ingredients is not { Count: > 0 } ingredients)
+        if (recipe?.Ingredients is not { Count: > 0 })
         {
             return recipe;
         }
 
+        return CalculateRecipe(recipe);
+    }
+
+    /// <summary>Calculates the same full precision values for a loaded recipe and an editor preview.</summary>
+    /// <param name="recipe">The recipe including its ingredient bases.</param>
+    /// <returns>The measured recipe with calculated totals.</returns>
+    /// <exception cref="DataStoreException">A measurement or nutrient is invalid.</exception>
+    private static NutritionRecipe CalculateRecipe(NutritionRecipe recipe)
+    {
+        var ingredients = recipe.Ingredients ?? [];
         var measurement = RecipeNutrition.Measurement(ingredients.Select(item => (item.Amount, item.Unit)),
             recipe.FinishedWeight);
         if (measurement is null)

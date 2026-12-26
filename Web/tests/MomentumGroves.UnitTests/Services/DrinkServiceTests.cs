@@ -264,24 +264,22 @@ public class DrinkServiceTests
     }
 
     /// <summary>
-    /// Checks that using nutrition per 100 g to estimate beverage nutrition is labeled approximate.
+    /// Checks that beverage categories cannot establish a volume basis for gram measurements.
     /// </summary>
     /// <param name="nutrient">The nutrient field used by the provider fixture.</param>
-    /// <param name="property">The corresponding result property to check.</param>
     /// <returns>A task that completes after the assertions finish.</returns>
-    [TestCase("energy-kcal", "Kcal")]
-    [TestCase("proteins", "Protein")]
-    [TestCase("carbohydrates", "Carbs")]
-    [TestCase("fat", "Fat")]
-    public async Task Search_Beverage100gFallback_IsExplicitlyMarkedApproximate(string nutrient, string property)
+    [TestCase("energy-kcal")]
+    [TestCase("proteins")]
+    [TestCase("carbohydrates")]
+    [TestCase("fat")]
+    [TestCase("fiber")]
+    public async Task Search_GramOnlyBeverage_NoVolumeResult(string nutrient)
     {
         _http = new(_ =>
             TestHttp.Response(
                 "[{\"product_name\":\"Drink\",\"categories_tags\":[null,7,\"en:beverages\"],\"nutriments\":{\"" +
                 nutrient + "_100g\":5}}]"));
-        var drink = (await Create().SearchAsync("drink")).Drinks.Single();
-        Assert.That(typeof(MomentumGroves.Models.DrinkResult).GetProperty(property)!.GetValue(drink), Is.EqualTo(5d));
-        Assert.That(drink.Source, Does.Contain("100 g"));
+        Assert.That((await Create().SearchAsync("drink")).Drinks, Is.Empty);
     }
 
     /// <summary>

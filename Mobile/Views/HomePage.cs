@@ -163,11 +163,7 @@ public sealed class HomePage : Shell
             Tile("Manual entry", NutritionSymbol.Plus, ChooseManualEntryAsync, compact: true)));
         foods.Children.Add(
             Link("Servings", NutritionSymbol.Serving, () => CreateLibrary(NutritionLibraryKind.Servings)));
-        if (_nutrition != null)
-        {
-            foods.Children.Add(Link("Recipes", NutritionSymbol.Recipe,
-                () => CreateLibrary(NutritionLibraryKind.Recipes)));
-        }
+        foods.Children.Add(Link("Recipes", NutritionSymbol.Recipe, () => CreateLibrary(NutritionLibraryKind.Recipes)));
 
         foods.Children.Add(Link("Food Database", NutritionSymbol.Search,
             () => CreateLibrary(NutritionLibraryKind.Foods)));

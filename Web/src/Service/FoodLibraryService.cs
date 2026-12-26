@@ -163,21 +163,12 @@ public sealed class FoodLibraryService
     /// <exception cref="ArgumentException">The recipe or an ingredient is invalid.</exception>
     public long SaveRecipe(long? id, SaveRecipe recipe)
     {
-        if (string.IsNullOrWhiteSpace(recipe.Name) || recipe.Name.Length > 200 ||
-            recipe.FinishedWeight is double finishedWeight && !NutritionPortions.IsPositive(finishedWeight) ||
-            recipe.Ingredients is null || recipe.Ingredients.Count == 0 ||
-            recipe.Ingredients.Any(ingredient => !IsValidRecipeIngredient(ingredient)))
+        if (recipe.Ingredients is null || recipe.Ingredients.Any(ingredient => !IsValidRecipeIngredient(ingredient)))
         {
             throw new ArgumentException("The recipe does not contain valid details.");
         }
 
-        var savedFoodIds = recipe.Ingredients.Where(ingredient => ingredient.FoodId.HasValue)
-            .Select(ingredient => ingredient.FoodId).ToArray();
-        if (savedFoodIds.Distinct().Count() != savedFoodIds.Length)
-        {
-            throw new ArgumentException("The recipe does not contain valid details.");
-        }
-
+        RecipeNutrition.Validate(recipe.Name, recipe.FinishedWeight, recipe.Ingredients.Select(ingredient => ingredient.FoodId));
         var ingredients = recipe.Ingredients.Select(ingredient => ingredient.ManualFood is { } manual
             ? ingredient with { ManualFood = ResolveFoodInput(manual) }
             : ingredient).ToList();

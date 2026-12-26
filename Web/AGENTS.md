@@ -2,14 +2,6 @@
 
 Apply [root AGENTS.md](../AGENTS.md) in full, including the repository-wide command shortcuts for every git text request. These rules apply to all work under Web/. Root authorization, coding, security, testing and reporting rules remain mandatory.
 
-## Mobile-first development
-
-- For shared functionality, begin Web implementation only after explicit owner acceptance of Mobile and authorization to proceed.
-- Inspect approved Mobile behaviour, Core rules and Browser/WebAssembly exports before implementing equivalent functionality. Reuse shared calculations, validation, rounding and business rules; do not recreate them independently in JavaScript or backend services.
-- Match functional outcomes, not necessarily UI layout. Preserve intentional Web-specific features and standalone operation.
-- Web remains locally hosted and independent of the Android app. Mobile cloud functionality must not require Web or the PC to run.
-- Web-only changes follow their authorized scope; do not automatically modify Mobile.
-
 ## ASP.NET Core MVC architecture
 
 Maintain clear separation of responsibilities and existing dependency injection; use constructor injection where appropriate.
@@ -80,8 +72,6 @@ Repositories must not be placed inside Data. Models, records and DTOs require se
 
 ## NUnit and Playwright
 
-All build/test execution and test-file changes require explicit owner permission under root rules. Use existing NUnit and Playwright/NUnit integration; no new framework without authorization.
-
 - Follow existing test project structure and root NUnit standards. Relevant build commands may be run only with explicit permission and must not execute unauthorized tests.
 - Playwright tests must verify meaningful user-facing outcomes, not merely perform interactions.
 - Keep browser tests readable; reuse navigation, interaction and verification helpers or page objects where justified, rather than duplicating selectors and operations in every test.
@@ -91,4 +81,4 @@ All build/test execution and test-file changes require explicit owner permission
 
 ## Completion
 
-Follow root static verification and concise reporting. Specifically inspect MVC separation, folder placement, Razor partials, JavaScript/CSS organization, selectors, provider boundaries and parity with approved Mobile functionality. Identify affected tests and manual browser checks without executing them unless authorized. Stop for owner Web acceptance before Git or release progression.
+Follow root static verification and concise reporting. Specifically inspect MVC separation, folder placement, Razor partials, JavaScript/CSS organization, selectors, provider boundaries and parity with approved Mobile functionality.

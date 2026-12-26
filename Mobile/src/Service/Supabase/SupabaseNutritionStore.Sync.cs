@@ -16,13 +16,14 @@ internal sealed partial class SupabaseNutritionStore
     private const string EntryKey = "entry";
 
     private const string QueueName = "pending.json";
+    private readonly IConnectivity _connectivity;
     private readonly NutritionOfflineStorage _offline;
     private readonly SemaphoreSlim _queueGate = new(1, 1);
     private readonly SemaphoreSlim _replayGate = new(1, 1);
     private int _started;
     private long _syncRevision;
     public long SyncRevision => Interlocked.Read(ref _syncRevision);
-    public bool IsOffline => Connectivity.Current.NetworkAccess is NetworkAccess.None or NetworkAccess.Local;
+    public bool IsOffline => _connectivity.NetworkAccess is NetworkAccess.None or NetworkAccess.Local;
     public event EventHandler? QueueChanged;
 
     /// <summary>
@@ -32,7 +33,7 @@ internal sealed partial class SupabaseNutritionStore
     {
         if (Interlocked.Exchange(ref _started, 1) == 0)
         {
-            Connectivity.Current.ConnectivityChanged += ConnectivityChanged;
+            _connectivity.ConnectivityChanged += ConnectivityChanged;
         }
 
         _ = Task.Run(() => SynchronizeAsync(CancellationToken.None));

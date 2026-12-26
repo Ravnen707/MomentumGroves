@@ -1,5 +1,5 @@
 import {renderBmi} from "./bmi.js";
-import {initializeNutritionRuntime, weightGoals, weightTrend} from './nutrition-runtime.js';
+import {initializeNutritionRuntime, validWeight, weightGoals, weightTrend} from './nutrition-runtime.js';
 import {selectDate, selectedDate} from '../core/selected-date.js';
 import {localDate} from '../core/utils.js';
 
@@ -63,10 +63,10 @@ import {localDate} from '../core/utils.js';
 
     // Converts validated saved entries into chronological measured data points.
     function measuredPoints() {
-        return Object.entries(history).filter(([date,
-                                                   item]) => validDate(date) && item?.status === 'weighed' && Number.isFinite(Number(item.weight))
-            && Number(item.weight) >= 20 && Number(item.weight) <= 500)
-            .map(([date, item]) => ({date, weight: Number(item.weight)})).sort((a, b) => a.date.localeCompare(b.date));
+        return Object.entries(history)
+            .filter(([date, item]) => validDate(date) && item?.status === 'weighed' && validWeight(Number(item.weight)))
+            .map(([date, item]) => ({date, weight: Number(item.weight)}))
+            .sort((first, second) => first.date.localeCompare(second.date));
     }
 
     // Resolve both displayed and tracked goals from the same shared calculation.
@@ -416,7 +416,7 @@ import {localDate} from '../core/utils.js';
         if (!validDate(date)) return;
         const status = form.querySelector('input[name="status"]:checked').value;
         const weight = Number(form.elements.namedItem('weight').value.replace(',', '.'));
-        if (status === 'weighed' && (!Number.isFinite(weight) || weight < 20 || weight > 500)) return;
+        if (status === 'weighed' && !validWeight(weight)) return;
         byId('weight-message').textContent = 'Saving…';
         queueUpdate(() => updateEntry(date, status === 'weighed' ? {status, weight} : {status})).then(() => {
             byId('weight-message').textContent = '✓ Saved.';
@@ -442,7 +442,7 @@ import {localDate} from '../core/utils.js';
         event.preventDefault();
         const input = event.currentTarget.elements.namedItem('milestone');
         const value = Number(input.value.replace(',', '.'));
-        if (!Number.isFinite(value) || value < 20 || value > 500) return;
+        if (!validWeight(value)) return;
         updateGoals({milestones: [value], mode: 'milestone'});
     });
     byId('weight-period-prev').addEventListener('click', () => {

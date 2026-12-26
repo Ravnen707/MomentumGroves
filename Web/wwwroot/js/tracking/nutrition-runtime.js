@@ -1,5 +1,9 @@
 import {read} from '../core/storage.js';
 
+export function validWeight(kilograms) {
+    return exports.ValidWeight(kilograms);
+}
+
 let initialization;
 let exports;
 

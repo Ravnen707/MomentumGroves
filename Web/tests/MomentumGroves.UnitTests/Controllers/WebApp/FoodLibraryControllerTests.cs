@@ -172,4 +172,30 @@ public sealed class FoodLibraryControllerTests : DatabaseServiceTests
         Assert.That(_controller.RemoveServing(id), Is.TypeOf<NoContentResult>());
         Assert.That(_service.Servings(null), Is.Empty);
     }
+
+    /// <summary>Checks filtered name ordering, continuation identity and the final short page for servings.</summary>
+    [Test]
+    public void ServingPagesPreserveFilteredOrderAndRejectIncompatibleEdits()
+    {
+        var foodId = _service.SaveFood(null, Apple);
+        var expected = new List<long>();
+        for (var index = 11; index >= 1; index--)
+        {
+            expected.Insert(0, _service.SaveServing(null, new($"Bowl {index:00}", 25, foodId, null)));
+        }
+
+        _service.SaveServing(null, new("Bag", 10, foodId, null));
+        var first = JsonSerializer.SerializeToElement(((OkObjectResult)_controller.ListPagedServings(1, "Bowl")).Value);
+        var second = JsonSerializer.SerializeToElement(((OkObjectResult)_controller.ListPagedServings(2, "Bowl")).Value);
+        Assert.That(first.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("Id").GetInt64()),
+            Is.EqualTo(expected.Take(10)));
+        Assert.That(first.GetProperty("hasMore").GetBoolean(), Is.True);
+        Assert.That(first.GetProperty("nextId").GetInt64(), Is.EqualTo(expected.Last()));
+        Assert.That(second.GetProperty("items").EnumerateArray().Single().GetProperty("Id").GetInt64(), Is.EqualTo(expected.Last()));
+        Assert.That(second.GetProperty("hasMore").GetBoolean(), Is.False);
+        Assert.That(second.GetProperty("nextId").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        var invalid = new SaveServing("Changed", 50, foodId, null, "ml");
+        Assert.That(_controller.UpdateServing(expected.Last(), invalid), Is.TypeOf<BadRequestObjectResult>());
+        Assert.That(_service.GetServingNutrition(expected.Last()).Kcal, Is.EqualTo(13));
+    }
 }

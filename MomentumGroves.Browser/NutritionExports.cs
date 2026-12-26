@@ -10,6 +10,15 @@ namespace MomentumGroves.Browser;
 [SupportedOSPlatform("browser")]
 public static partial class NutritionExports
 {
+    /// <summary>Checks a weight or milestone against the shared supported range.</summary>
+    /// <param name="kilograms">Entered weight in kilograms.</param>
+    /// <returns>Whether the value can be stored.</returns>
+    [JSExport]
+    public static bool ValidWeight(double kilograms)
+    {
+        return WeightProgress.Valid(kilograms);
+    }
+
     /// <summary>Matches the selected day against the same rules as Mobile.</summary>
     /// <param name="date">ISO day.</param>
     /// <param name="dates">Comma-separated keys, or a marker for an absent document.</param>

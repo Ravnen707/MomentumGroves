@@ -1,5 +1,7 @@
 # Optional Supabase setup
 
+For recipe and serving management, follow the [library deployment order](../../Web/docs/mobile-nutrition-integration.md#recipe-and-serving-management) after nutrition sync and before updating Mobile. The client uses authenticated RPCs without a running PC.
+
 Momentum Groves Mobile starts in standalone mode with private JSON files and manual PC synchronisation. Cloud mode uses the same personal PostgreSQL database as the web app through Supabase Auth and the Data API. Complete the web setup and the Supabase steps before switching the phone to cloud mode.
 
 ## 1. Configure the web project

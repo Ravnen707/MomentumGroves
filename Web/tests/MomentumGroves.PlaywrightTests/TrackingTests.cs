@@ -142,18 +142,21 @@ public class TrackingTests : NutritionPageTest
         await Expect(Page.Locator("#weight-final-goal")).ToHaveTextAsync("85 kg");
         await Expect(Page.Locator("#weight-final-selected")).ToHaveTextAsync("Tracking");
         await Expect(Page.Locator("#weight-bmi .bmi-number")).ToHaveTextAsync("30.86");
-        await PlaywrightMethodsHelper.ClickLinkAsync(Page, "Food Diary");
+        await Page.GotoAsync(BaseUrl);
+        await Expect(Page.Locator("#fiber-diary-link")).ToBeVisibleAsync();
+        await Page.Locator("#fiber-diary-link").ClickAsync();
         await Expect(Page.Locator("#food-kcal")).ToHaveTextAsync("0 / 2,076");
         await Expect(Page.Locator("#food-fat")).ToHaveTextAsync("0 / 69 g");
         await AddDressingAsync();
         await CheckRecentMealsAsync();
     }
 
-    /// <summary>Checks scaled library nutrition against the updated daily targets.</summary>
+    /// <summary>Checks that logging newly saved oil changes unspecified intake to a known zero fibre intake.</summary>
     /// <returns>A task completed after logging a quarter of the seeded food's reference amount.</returns>
     private async Task AddDressingAsync()
     {
         await MarkDocumentAsync(Page);
+        await Expect(Page.Locator("#food-fiber")).ToHaveTextAsync("Not specified");
         await Page.Locator("#open-food").ClickAsync();
         var dialog = Page.Locator("#food-dialog");
         await dialog.Locator("[data-food-source=library]").ClickAsync();
@@ -166,7 +169,7 @@ public class TrackingTests : NutritionPageTest
         await SubmitAsync(dialog, dialog.Locator("#food-save-meal"));
         await Expect(Page.Locator("#food-kcal")).ToHaveTextAsync("221 / 2,076");
         await Expect(Page.Locator("#food-fat")).ToHaveTextAsync("25 / 69 g");
-        await Expect(Page.Locator("#food-fiber")).ToHaveTextAsync("Not specified");
+        await Expect(Page.Locator("#food-fiber")).ToHaveTextAsync("0 / 30 g");
         await Expect(Page.Locator("#meal-count")).ToHaveTextAsync("1 entries");
         await Expect(Page.Locator("#food-kcal-bar")).ToHaveAttributeAsync("style", new Regex(@"width:\s*10[.]64"));
         await Expect(Page.Locator("#food-fat-bar")).ToHaveAttributeAsync("style", new Regex(@"width:\s*36[.]23"));
@@ -210,7 +213,9 @@ public class TrackingTests : NutritionPageTest
         await Expect(Page.Locator("#fat-stat")).ToHaveTextAsync("25 / 69 g");
         await Expect(Page.Locator("#kcal-remaining")).ToHaveTextAsync("1,855 kcal remaining");
         await Expect(Page.Locator("#fat-remaining")).ToHaveTextAsync("44 g remaining");
-        await Expect(Page.Locator("#fiber-diary-link")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#fiber-stat")).ToHaveTextAsync("0 / 30 g");
+        await Expect(Page.Locator("#fiber-remaining")).ToHaveTextAsync("30 g remaining");
+        await Expect(Page.Locator("#fiber-diary-link")).ToBeHiddenAsync();
         await Expect(Page.Locator("#week-chart .bar-number").Last).ToHaveTextAsync("221");
         await Expect(Page.Locator("#balance-days")).ToHaveTextAsync("1 of 7 days");
         await Expect(Page.Locator("#balance-actual"))
@@ -218,5 +223,28 @@ public class TrackingTests : NutritionPageTest
         await Expect(Page.Locator("#balance-total")).ToHaveTextAsync("−1,855 kcal");
         await Expect(Page.Locator("#balance-status")).ToHaveTextAsync("Moderate deficit");
         await Expect(Page.Locator(".balance-zone-active strong")).ToHaveTextAsync("Moderate deficit");
+    }
+
+    /// <summary>Checks both inclusive weight bounds and rejects a value above the supported range.</summary>
+    /// <returns>Completion of the persisted same-day replacement check.</returns>
+    [Test]
+    public async Task SupportedWeightEndpointsPersistWithoutDuplicateDays()
+    {
+        await Page.GotoAsync(BaseUrl + "/WeightTracking");
+        await Expect(Page.Locator("#weight-history")).ToHaveTextAsync("No entries yet.");
+        var form = Page.Locator("#weight-form");
+        var input = form.Locator("[name=weight]");
+        var save = form.Locator("[type=submit]");
+        await input.FillAsync("20");
+        await save.ClickAsync();
+        await ExpectWeightAsync("20");
+        await input.FillAsync("500");
+        await save.ClickAsync();
+        await ExpectWeightAsync("500");
+        await input.FillAsync("500.1");
+        await save.ClickAsync();
+        await ExpectWeightAsync("500");
+        await Page.ReloadAsync();
+        await ExpectWeightAsync("500");
     }
 }

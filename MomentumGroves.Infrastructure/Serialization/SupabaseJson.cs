@@ -20,7 +20,7 @@ public static class SupabaseJson
     }
 
     /// <summary>
-    /// Converts JSON to plain CLR values understood by the Supabase SDK serializer.
+    /// Converts nutrition JSON to SDK values, preserving integer IDs and double-precision measurements.
     /// </summary>
     /// <param name="value">The value whose JSON types must be preserved.</param>
     /// <returns>A serializer-independent RPC value.</returns>
@@ -31,7 +31,6 @@ public static class SupabaseJson
             JsonValueKind.Object => value.EnumerateObject().ToDictionary(item => item.Name, item => ToRpcValue(item.Value)),
             JsonValueKind.Array => value.EnumerateArray().Select(ToRpcValue).ToArray(),
             JsonValueKind.Number when value.TryGetInt64(out var integer) => integer,
-            JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
             JsonValueKind.Number => value.GetDouble(),
             JsonValueKind.String => value.GetString(),
             JsonValueKind.True => true,

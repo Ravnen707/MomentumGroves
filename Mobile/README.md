@@ -1,5 +1,9 @@
 # Momentum Groves Mobile
 
+**Recipes and servings.** Open **Foods → Recipes** or **Servings** to create, edit or delete definitions. You can also duplicate a recipe. A recipe serving needs a measured gram yield or all-gram ingredients. Cloud management requires a connection and the [library migration](../Web/docs/mobile-nutrition-integration.md). Existing diary snapshots stay unchanged.
+
+In standalone mode, recipes and their servings stay on this phone. Adding a pending food to a recipe captures its ID, unit and nutrition. PC acknowledgement removes pending foods and their attached food servings without removing the retained recipe ingredients or sending them again. Editing a recipe updates its linked servings. Deleting the recipe leaves those servings unavailable until you choose another recipe.
+
 **[Mobile release notes](CURRENT_RELEASE.md)** · **[Mobile patch notes](CURRENT_PATCH.md)**
 
 Mobile starts in dark mode independently of Android. Choose **More → Themes** to switch between Dark and Light. The app remembers your choice on this device.

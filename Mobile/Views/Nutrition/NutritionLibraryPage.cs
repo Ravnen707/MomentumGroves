@@ -6,7 +6,7 @@ using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
 namespace MomentumGroves.Mobile.Views.Nutrition;
 
-internal sealed class NutritionLibraryPage : ContentPage
+internal sealed partial class NutritionLibraryPage : ContentPage
 {
     private readonly NutritionLibraryViewModel _model;
     private readonly Func<object, Page>? _editor;
@@ -44,6 +44,12 @@ internal sealed class NutritionLibraryPage : ContentPage
             var refresh = new ToolbarItem { Text = "Refresh" };
             refresh.Clicked += async (_, _) => await ReloadAsync();
             ToolbarItems.Add(refresh);
+        }
+        else
+        {
+            var create = new ToolbarItem { Text = model.Kind == NutritionLibraryKind.Recipes ? "New recipe" : "New serving" };
+            create.Clicked += async (_, _) => await OpenManagementAsync(null);
+            ToolbarItems.Add(create);
         }
 
         _query.MaxLength = 200;
@@ -329,13 +335,9 @@ internal sealed class NutritionLibraryPage : ContentPage
         {
             await ChooseFoodActionAsync(choice, token);
         }
-        else if (_editor != null)
+        else
         {
-            await HomePage.PushSectionAsync(this, new NutritionSourcePage(source, _editor));
-        }
-        else if (source is MomentumGroves.Models.ServingRequest)
-        {
-            await DisplayAlert(choice.Name, choice.Details, "OK");
+            await ChooseManagementAsync(choice, source, token);
         }
     }
 

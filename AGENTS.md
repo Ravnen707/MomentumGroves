@@ -9,15 +9,12 @@
 - Preserve existing functionality, data, public contracts, configuration keys and references unless a change is authorized. Inspect all affected consumers before changing shared code; explain incompatible or destructive changes first.
 - Do not assume features are unused, replace working implementations based on preference, or refactor/redesign unrelated code. Report unrelated defects without editing them; obtain permission for out-of-scope blockers.
 
-## Mobile-first development and approval gates
+## Shared functional development
 
-- For shared features and behavioural changes, Mobile defines the intended user experience; Core owns authoritative shared business rules.
-- Phase 1: implement Mobile and necessary shared logic, then stop for owner testing/review in Android Studio. Apply requested corrections and repeat until the owner explicitly accepts Mobile.
-- Phase 2: only after explicit Mobile approval and authorization to proceed, implement equivalent Web functionality using approved behaviour and shared rules. Stop for owner browser testing/review; repeat corrections until explicitly accepted.
-- Phase 3: after acceptance, the owner controls commit, push, PR, CI and release. Approval of functionality is not authorization for Git or deployment operations.
-- Do not implement both interfaces simultaneously by default. Web-only, Mobile-only, infrastructure and emergency fixes follow their explicitly authorized scope.
+- Use approved Mobile behaviour as the reference for corresponding Web functionality. Core owns shared business rules. Preserve approved Web capabilities and ask the owner about material conflicts.
+- Implement authorized cross-platform changes together with their tests in the same task. No intermediate manual approval is required between platforms or functional areas. Respect explicitly limited scopes.
+- The owner controls Git, CI and release operations. Functional approval alone never authorizes them.
 - Share calculations, validation, rounding, conversions, calendar rules, operation contracts and business outcomes wherever practical. Inspect existing Core and Browser exports before duplicating logic. Keep platform UI, navigation, permissions and storage adapters independent.
-- Shared changes may affect Web before its implementation phase: inspect consumers and preserve compatibility. If this requires otherwise unauthorized Web changes, report the conflict and ask before editing.
 - Equivalent functionality does not require identical UI. Preserve deliberate platform differences and existing standalone/cloud modes.
 - Mobile cloud functionality must work independently of the PC and Web runtime; use authenticated Supabase operations. Preserve optional, explicitly initiated standalone PC sync. Web remains locally hosted; do not introduce a public hosting dependency.
 - Preserve authorization, RLS, transaction and conflict semantics. Coordinate compatible DTO/RPC/schema changes and deploy required database changes before dependent releases, only with owner authorization.
@@ -59,16 +56,21 @@
 - Never expose server credentials to frontend or distributable assets. Preserve authentication, authorization, RLS, database permissions, sync keys and certificate validation; do not weaken controls for convenience.
 - Keep the public repository safe to clone and use; private cloud configuration must not be required for standalone operation.
 
-## Testing and execution — explicit owner authorization
+## Automated coverage and execution
+
+- Every functional change includes reviewing relevant tests and updating or adding meaningful automated coverage during implementation. Creating and modifying in-scope tests and supporting fixtures is authorized as part of functional development.
+- Derive expectations independently from approved requirements, business rules and known results. Never infer expected results solely from implementation output. Correct production defects exposed by valid tests. Preserve valid expectations unless an explicitly approved requirement changes them.
+- Never weaken assertions, remove meaningful coverage, suppress failures or encode implementation-specific results to obtain passing tests. Include production code and affected tests in final static review.
+- Reserve manual checks for functionality that automation cannot adequately verify.
 
 - Do not run builds, tests, apps, emulators, scripts, database operations or workflows without explicit authorization for that work. Do not delegate or attempt unauthorized execution.
-- All testing requires explicit permission, including creating, modifying, moving, renaming, deleting or refactoring tests, fixtures, helpers, page objects and configuration; debugging failing tests; adding coverage; and manual, smoke, exploratory, integration or automated execution.
+- All runtime verification, including manual checks, requires explicit owner authorization.
 - Permission to implement, write tests or build does not authorize running tests. A separately authorized build must not execute tests unless explicitly permitted. These restrictions override verification and platform instructions.
 - Design for testability: expected behaviour, invalid/boundary/null/empty inputs, failures, duplicate/repeated operations, state changes, consistency, concurrency, regressions and integration boundaries. Meaningful behavioural coverage matters more than counts; passing tests do not prove absence of defects.
 - Use existing NUnit projects and conventions; no new test framework without authorization. Use descriptive scenario/outcome names, parameterized tests where useful, Arrange/Act/Assert and appropriate NUnit setup/teardown and case sources.
 - Tests must be independent, repeatable and order-independent. Reuse fixtures/helpers where justified; never mock the behaviour under test or weaken assertions merely to pass. C# and XML rules apply to tests.
 - Isolate synthetic test data from real data; clean up only exact test-created records. Never test against production Supabase. Use disposable or separate test infrastructure for real integration.
-- The owner develops testing skills: provide limited meaningful examples/skeletons when requested, not comprehensive suites unless authorized. Identify affected tests and coverage gaps without editing or executing them when unauthorized.
+- Report remaining coverage gaps and unverified behaviour.
 
 ## Documentation, verification and reporting
 

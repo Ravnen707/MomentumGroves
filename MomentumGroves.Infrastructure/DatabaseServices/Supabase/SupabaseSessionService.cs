@@ -6,7 +6,8 @@ using Supabase.Gotrue;
 using Supabase.Gotrue.Exceptions;
 using Supabase.Gotrue.Interfaces;
 using static Supabase.Gotrue.Constants;
-using Supabase.Postgrest.Exceptions;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 
 namespace MomentumGroves.Mobile.Service.Supabase;
 
@@ -71,14 +72,14 @@ public sealed class SupabaseSessionService(
     {
         return UseAsync(async client =>
         {
-            if (client.Auth.CurrentSession is null)
+            if (client.Auth.CurrentSession is not { } session)
             {
                 throw new DataStoreException("Sign in to Supabase in Settings.");
             }
 
-            var result = await client.Rpc<TResponse>(name, parameters).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            return result ?? throw new DataStoreException("Supabase returned an empty response.");
+            var json = await SendRpcAsync(session, name, parameters, token).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<TResponse>(json, SupabaseJson.Options)
+                ?? throw new DataStoreException("Supabase returned an empty response.");
         }, token);
     }
 
@@ -94,20 +95,53 @@ public sealed class SupabaseSessionService(
     {
         return UseAsync(async client =>
         {
-            if (client.Auth.CurrentSession is null)
+            if (client.Auth.CurrentSession is not { } session)
             {
                 throw new DataStoreException("Sign in to Supabase in Settings.");
             }
 
-            if (expectedAccount is not null && client.Auth.CurrentSession.User?.Id != expectedAccount)
+            if (expectedAccount is not null && session.User?.Id != expectedAccount)
             {
                 throw new DataStoreException("The selected Supabase account changed before synchronization.");
             }
 
-            var response = await client.Rpc(name, parameters).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            return response.Content ?? throw new DataStoreException("Supabase returned an empty response.");
+            return await SendRpcAsync(session, name, parameters, token).ConfigureAwait(false);
         }, token, classifyNutritionTransport: true);
+    }
+
+    /// <summary>
+    /// Sends the original numeric arguments under the authenticated session gate. Postgrest 8.14 reparses
+    /// integer arguments as doubles, which can select a different row for large database identifiers.
+    /// </summary>
+    /// <param name="session">The session checked for the current operation.</param>
+    /// <param name="name">Exposed function name.</param>
+    /// <param name="parameters">Named function arguments.</param>
+    /// <param name="token">Cancels obsolete reads.</param>
+    /// <returns>The confirmed JSON response.</returns>
+    /// <exception cref="DataStoreException">The session, function name or response is missing or invalid.</exception>
+    /// <exception cref="HttpRequestException">The server or transport rejected the request.</exception>
+    private async Task<string> SendRpcAsync(Session session, string name, object parameters, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(session.AccessToken))
+        {
+            throw new DataStoreException("Sign in to Supabase in Settings.");
+        }
+
+        if (string.IsNullOrEmpty(name) || name.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+        {
+            throw new DataStoreException("Invalid Supabase function name.");
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{configuration.Url}/rest/v1/rpc/{name}");
+        request.Headers.Add("apikey", configuration.Key);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        request.Headers.Add("Content-Profile", "momentum_groves");
+        request.Content = JsonContent.Create(parameters, options: SupabaseJson.Options);
+        using var response = await http.SendAsync(request, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return string.IsNullOrWhiteSpace(json) ? throw new DataStoreException("Supabase returned an empty response.") : json;
     }
 
     /// <summary>
@@ -152,7 +186,7 @@ public sealed class SupabaseSessionService(
     private async Task<TResult> UseAsync<TResult>(Func<global::Supabase.Client, Task<TResult>> action,
         CancellationToken token = default, bool classifyNutritionTransport = false)
     {
-        // The SDK exposes one mutable authenticated client and no per-RPC cancellation.
+        // The SDK exposes one mutable authenticated client.
         // Leave the gate held until an in-flight call finishes, even if its reader leaves.
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
@@ -166,13 +200,13 @@ public sealed class SupabaseSessionService(
         {
             throw await AuthenticationFailureAsync(exception).ConfigureAwait(false);
         }
-        catch (PostgrestException exception) when (classifyNutritionTransport && (exception.StatusCode == 0 || exception.StatusCode >= 500))
+        catch (HttpRequestException exception) when (classifyNutritionTransport && (int?)exception.StatusCode >= 500)
         {
             throw new NutritionConnectionException();
         }
-        catch (PostgrestException exception)
+        catch (HttpRequestException exception) when (exception.StatusCode.HasValue)
         {
-            throw new DataStoreException(exception.StatusCode switch
+            throw new DataStoreException((int)exception.StatusCode.Value switch
             {
                 401 => "Supabase requires a valid session. Review your sign-in in Settings.",
                 403 => "This account cannot access Momentum Groves in Supabase.",

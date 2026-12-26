@@ -79,4 +79,34 @@ public static class RecipeNutrition
 
         return total;
     }
+
+    /// <summary>Validates a recipe header and its distinct saved food references before persistence.</summary>
+    /// <param name="name">The submitted recipe name.</param>
+    /// <param name="finishedWeight">Optional measured weight in grams.</param>
+    /// <param name="foodIds">One identifier per ingredient, with null for manual ingredients.</param>
+    /// <exception cref="ArgumentException">The header or ingredient selection is invalid.</exception>
+    public static void Validate(string? name, double? finishedWeight, IEnumerable<long?> foodIds)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 200 ||
+            finishedWeight is double weight && !NutritionPortions.IsPositive(weight))
+        {
+            throw new ArgumentException("The recipe does not contain valid details.");
+        }
+
+        var savedFoods = new HashSet<long>();
+        var hasIngredients = false;
+        foreach (var foodId in foodIds)
+        {
+            hasIngredients = true;
+            if (foodId is long identifier && (identifier <= 0 || !savedFoods.Add(identifier)))
+            {
+                throw new ArgumentException("The recipe does not contain valid details.");
+            }
+        }
+
+        if (!hasIngredients)
+        {
+            throw new ArgumentException("The recipe does not contain valid details.");
+        }
+    }
 }

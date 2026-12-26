@@ -23,10 +23,13 @@ internal sealed partial class SupabaseNutritionStore
     /// </summary>
     /// <param name="session">The shared session service.</param>
     /// <param name="offline">The account-scoped cached data and queue storage.</param>
-    public SupabaseNutritionStore(SupabaseSessionService session, NutritionOfflineStorage offline)
+    /// <param name="connectivity">Network status and events, defaulting to the current device.</param>
+    public SupabaseNutritionStore(SupabaseSessionService session, NutritionOfflineStorage offline,
+        IConnectivity? connectivity = null)
     {
         _session = session;
         _offline = offline;
+        _connectivity = connectivity ?? Connectivity.Current;
     }
 
     /// <summary>
@@ -219,5 +222,39 @@ internal sealed partial class SupabaseNutritionStore
             account => _session.CallNutritionAsync<LibraryPage<NutritionServing>>("mobile_servings",
                 new { serving_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token,
             page => page with { IsCached = true });
+    }
+
+    /// <summary>Writes an online library change against the account and definition reviewed by the user.</summary>
+    /// <param name="requestId">Stable identifier for a retry of the same draft.</param>
+    /// <param name="kind">The managed library.</param>
+    /// <param name="original">Original detail for conflict detection, or null on creation.</param>
+    /// <param name="draft">Replacement definition, or null on deletion.</param>
+    /// <param name="currentAccount">Checks the account revision after loading credentials.</param>
+    /// <param name="source">Reviewed serving source for optimistic validation.</param>
+    /// <returns>The confirmed write task. Library mutations are never queued as diary operations.</returns>
+    /// <exception cref="DataStoreException">The active account is unavailable or has changed.</exception>
+    public async Task ManageAsync(Guid requestId, NutritionLibraryKind kind, object? original, object? draft,
+        Func<bool> currentAccount, object? source = null)
+    {
+        var account = await _offline.AccountAsync().ConfigureAwait(false);
+        if (string.IsNullOrEmpty(account) || !currentAccount())
+        {
+            throw new DataStoreException("Sign in and reopen the library for the active account.");
+        }
+
+        var payload = JsonSerializer.Serialize(new { kind = kind.ToString(), original, draft, source }, Json);
+        var result = await _session.CallNutritionAsync<JsonObject>("mobile_manage_library",
+            new { request_id = requestId, payload }, "saved", default, account).ConfigureAwait(false);
+        var expectedId = original switch
+        {
+            NutritionRecipe recipe => recipe.Id,
+            NutritionServing serving => serving.Id,
+            _ => (long?)null
+        };
+        if (result["id"]?.GetValue<long>() is not long savedId || savedId <= 0 ||
+            expectedId.HasValue && expectedId != savedId)
+        {
+            throw new DataStoreException("Library change not confirmed. Refresh the library before continuing.");
+        }
     }
 }

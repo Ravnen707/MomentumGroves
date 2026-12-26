@@ -4,6 +4,9 @@ using static MomentumGroves.Mobile.DTO.TrainingData;
 using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Supabase;
+using MomentumGroves.Mobile.Data.Weight;
+using MomentumGroves.Mobile.DTO.Nutrition;
+using MomentumGroves.Mobile.ViewModels;
 using MomentumGroves.Mobile.Infrastructure.Supabase;
 using MomentumGroves.Mobile.Service.Supabase;
 using MomentumGroves.Mobile.Tests.Infrastructure;
@@ -11,7 +14,7 @@ using Supabase.Gotrue;
 
 namespace MomentumGroves.Mobile.Tests.Data;
 
-public sealed class SupabaseProviderTests
+public sealed partial class SupabaseProviderTests
 {
     private static readonly SupabaseConfiguration Config =
         SupabaseConfiguration.Parse("https://momentum.invalid", "sb_publishable_example");
@@ -221,5 +224,132 @@ public sealed class SupabaseProviderTests
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    /// <summary>Checks that signed-out or obsolete accounts cannot dispatch management writes.</summary>
+    /// <returns>Completion of both account guard checks.</returns>
+    [Test]
+    public async Task LibraryWritesRequireTheOriginalSignedInAccount()
+    {
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        var library = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config));
+        var original = new NutritionServing(7, "Glass", 200, 1, null, "Water", null, "ml");
+        Assert.ThrowsAsync<DataStoreException>(() =>
+            library.ManageAsync(Guid.NewGuid(), NutritionLibraryKind.Servings, original, null, () => true));
+        Assert.That(handler.Remaining, Is.EqualTo(1));
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        Assert.ThrowsAsync<DataStoreException>(() =>
+            library.ManageAsync(Guid.NewGuid(), NutritionLibraryKind.Servings, original, null, () => false));
+        Assert.That(handler.Remaining, Is.Zero);
+    }
+
+    /// <summary>Checks authenticated management routing, committed saves and rejected stale or invalid mutations.</summary>
+    /// <returns>Completion of the scripted provider exchanges.</returns>
+    [Test]
+    public async Task LibraryWritesSurfaceConflictsAndInvalidSources()
+    {
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn), request =>
+        {
+            Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/rest/v1/rpc/mobile_manage_library"));
+            Assert.That(request.Headers.Authorization!.Parameter, Does.EndWith(".signature"));
+            Assert.That(request.Headers.GetValues("Content-Profile").Single(), Is.EqualTo("momentum_groves"));
+            return ScriptedHttpHandler.Json("""{"status":"saved","id":7}""");
+        }, _ => ScriptedHttpHandler.Json("""{"status":"conflict"}"""),
+            _ => ScriptedHttpHandler.Json("""{"status":"invalid"}"""));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var library = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config));
+        var draft = new NutritionServing(0, "Glass", 200, 1, null, "Water", null, "ml");
+        var source = new NutritionFood(1, "Water", "ml", 0, 0, 0, 0, 0);
+        await library.ManageAsync(Guid.NewGuid(), NutritionLibraryKind.Servings, null, draft, () => true, source);
+        Assert.ThrowsAsync<NutritionConflictException>(() =>
+            library.ManageAsync(Guid.NewGuid(), NutritionLibraryKind.Servings, draft with { Id = 7 }, null, () => true));
+        Assert.ThrowsAsync<DataStoreException>(() =>
+            library.ManageAsync(Guid.NewGuid(), NutritionLibraryKind.Servings, null, draft with { FoodId = null }, () => true));
+        Assert.That(handler.Remaining, Is.Zero);
+    }
+
+    /// <summary>Computes a trend across a skipped date and protects the last confirmed state after conflicts.</summary>
+    /// <returns>Completion of the weight read and attempted changes.</returns>
+    [Test]
+    public async Task WeightHistoryUsesElapsedDaysAndRejectsStaleUpdates()
+    {
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn), request =>
+        {
+            Assert.That(request.RequestUri!.AbsolutePath, Does.EndWith("/mobile_weight_progress"));
+            return ScriptedHttpHandler.Json("""
+                {"status":"ok","version":"first","goals":{"mode":"milestone","milestones":[75]},
+                 "history":{"2026-01-01":{"status":"weighed","weight":90},"2026-01-02":{"status":"skipped"},
+                            "2026-01-03":{"status":"weighed","weight":80}}}
+                """);
+        }, _ => ScriptedHttpHandler.Json("""{"status":"conflict"}"""));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, new SupabaseSessionStorage(new MemorySecureStorage(), Config), http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var model = new WeightProgressViewModel(new WeightStore(session), new DataProvider(true));
+        var date = new DateOnly(2026, 1, 3);
+        await model.ApplyAsync("read", date, null);
+        Assert.That(model.Days, Has.Length.EqualTo(3));
+        Assert.That(model.Points, Has.Count.EqualTo(2));
+        Assert.That(model.Latest!.Trend, Is.EqualTo(88.1).Within(1e-12));
+        Assert.That(model.Goals.Target, Is.EqualTo(75));
+        Assert.ThrowsAsync<DataStoreException>(() => model.ApplyAsync("weighed", date, double.NaN));
+        Assert.That(handler.Remaining, Is.EqualTo(1));
+        Assert.ThrowsAsync<NutritionConflictException>(() => model.ApplyAsync("weighed", date, 81));
+        Assert.That(model.Latest.Kg, Is.EqualTo(80));
+        Assert.That(handler.Remaining, Is.Zero);
+    }
+
+    /// <summary>Accepts the cross-year Sunday confirmation and rejects it for the following Monday.</summary>
+    /// <returns>Completion of the two weekly completion writes.</returns>
+    [Test]
+    public async Task ProgrammeCompletionCannotCarryOverToTheNextMonday()
+    {
+        const string saved = """{"status":"saved","programmeId":"strength","weekStart":"2025-12-29","completed":true}""";
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn),
+            _ => ScriptedHttpHandler.Json(saved), _ => ScriptedHttpHandler.Json(saved));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, new SupabaseSessionStorage(new MemorySecureStorage(), Config), http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var programmes = new SupabaseTrainingStore(session);
+        var sunday = new DateOnly(2026, 1, 4);
+        var confirmation = await programmes.SaveCompletionAsync("strength", sunday, true);
+        Assert.That(confirmation.Completed, Is.True);
+        Assert.That(confirmation.WeekStart, Is.EqualTo("2025-12-29"));
+        Assert.ThrowsAsync<DataStoreException>(() => programmes.SaveCompletionAsync("strength", sunday.AddDays(1), true));
+        Assert.That(handler.Remaining, Is.Zero);
+    }
+
+    /// <summary>Propagates a denied recipe mutation without retrying as another identity or writing locally.</summary>
+    /// <returns>Completion of the signed-in account rejection check.</returns>
+    [Test]
+    public async Task DeniedRecipeMutationReportsAccountAccessFailure()
+    {
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn), request =>
+        {
+            Assert.That(request.RequestUri!.AbsolutePath, Does.EndWith("/mobile_manage_library"));
+            var response = ScriptedHttpHandler.Json("""{"code":"42501","message":"Account is not authorized"}""");
+            response.StatusCode = HttpStatusCode.Forbidden;
+            return response;
+        });
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var library = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config));
+        var recipe = NutritionLibraryViewModel.PrepareRecipe("Soup", 200,
+            [new RecipeIngredient(null, "Water", "ml", 250, null, null, null, null, null)]);
+        var denial = Assert.ThrowsAsync<DataStoreException>(() =>
+            library.ManageAsync(Guid.NewGuid(), NutritionLibraryKind.Recipes, null, recipe, () => true));
+        Assert.That(denial!.Message, Does.Contain("cannot access"));
+        Assert.That(handler.Remaining, Is.Zero);
     }
 }

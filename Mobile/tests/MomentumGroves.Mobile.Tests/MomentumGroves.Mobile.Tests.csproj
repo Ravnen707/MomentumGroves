@@ -25,6 +25,10 @@
         <Compile Include="../../src/Data/Local/*.cs" LinkBase="Application/Data/Local" />
         <Compile Include="../../src/Data/Supabase/*.cs" LinkBase="Application/Data/Supabase" />
         <Compile Include="../../src/Infrastructure/Supabase/*.cs" LinkBase="Application/Infrastructure/Supabase" />
+        <Compile Include="../../src/Models/Weight*.cs" LinkBase="Application/Models" />
+        <Compile Include="../../src/Data/Weight/WeightStore.cs" LinkBase="Application/Data/Weight" />
+        <Compile Include="../../src/ViewModels/WeightProgressViewModel.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/ViewModels/NutritionLibraryViewModel*.cs" LinkBase="Application/ViewModels" />
         <Compile Include="../../src/Service/DiaryPortions.cs" LinkBase="Application/Service" />
         <Compile Include="../../src/Service/Supabase/SupabaseNutritionStore*.cs;../../src/Service/Supabase/NutritionOfflineStorage.cs" LinkBase="Application/Service/Supabase" />
     </ItemGroup>

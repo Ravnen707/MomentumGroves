@@ -1,5 +1,13 @@
 # MomentumGroves Mobile nutrition integration
 
+## Recipe and serving management
+
+After completing the account, Web schema, nutrition and nutrition sync steps below, apply [the library migration](sql/momentum-groves-mobile-library.sql) as the same administrator, before distributing the management client. Existing installations with those prerequisites need only the new library migration. The nutrition prerequisite also corrects the trigger function delimiter for fresh installations. No SQLite migration or PC transfer update is required.
+
+The new function checks the configured owner through `mobile_require_account()`. The private RPC role receives scoped write privileges. The authenticated client only needs execute access to `mobile_manage_library(uuid,text)`. The private RLS-protected receipt table stores request IDs, fingerprints and result IDs for retries. No existing records are rewritten. To disable the new writes, revoke authenticated execute on that signature before reverting the client. Keep the receipt table for retry safety.
+
+Before release, verify on a disposable project that anonymous, unrelated authenticated and anonymous-sign-in accounts cannot mutate the library or access the tables directly. Check owner create, edit, stale edit, retry and deletion across both clients. Verify an invalid ingredient rolls back the complete edit and a deleted recipe leaves past diary snapshots intact.
+
 This specification is for Codex working in the separate MomentumGroves Mobile repository. Implement these endpoints through the existing Supabase session and configured schema `momentum_groves`. Keep the existing food and training integrations. Database installation is a separate manual step.
 
 ## Deploy through Supabase SQL Editor

@@ -38,7 +38,7 @@ internal sealed record NutritionFood(
     double Fat,
     double? Fiber);
 
-internal sealed record RecipeIngredient(
+public sealed record RecipeIngredient(
     long? FoodId,
     string Name,
     string Unit,
@@ -47,9 +47,13 @@ internal sealed record RecipeIngredient(
     double? Protein,
     double? Carbs,
     double? Fat,
-    double? Fiber);
+    double? Fiber)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? LocalFoodId { get; init; }
+}
 
-internal sealed record NutritionRecipe(
+public sealed record NutritionRecipe(
     long Id,
     string Name,
     double? FinishedWeight,
@@ -61,7 +65,7 @@ internal sealed record NutritionRecipe(
     double? Fiber,
     List<RecipeIngredient>? Ingredients);
 
-internal sealed record ServingBasis(
+public sealed record ServingBasis(
     string Name,
     double Weight,
     double? Kcal,
@@ -71,7 +75,7 @@ internal sealed record ServingBasis(
     double? Fiber,
     string Unit = "g");
 
-internal sealed record NutritionServing(
+public sealed record NutritionServing(
     long Id,
     string Name,
     double Weight,

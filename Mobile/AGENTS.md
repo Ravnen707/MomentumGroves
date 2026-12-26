@@ -2,13 +2,6 @@
 
 Apply [root AGENTS.md](../AGENTS.md) in full, including the repository-wide command shortcuts for every git text request. These rules apply to all work under Mobile/. Root authorization, coding, security, testing and reporting rules remain mandatory.
 
-## Mobile-first development
-
-- Mobile establishes intended shared functionality. Implement and refine Mobile first; stop for owner Android Studio testing/review and explicit acceptance before Web implementation.
-- Inspect Core, Browser and relevant Web consumers before changing shared rules. Reuse shared calculations, validation and contracts rather than duplicating them in MAUI pages or view models.
-- Preserve Web compatibility during Mobile development; ask before otherwise unauthorized Web edits. Necessary shared contracts and migration definitions must be explicitly within scope.
-- Keep Mobile independently operational when the PC is off; do not route cloud features through local Web endpoints. Preserve optional standalone PC sync.
-
 ## Architecture and file organization
 
 Follow existing .NET MAUI Android architecture and constructor injection through MauiProgram.cs.
@@ -58,8 +51,6 @@ Use existing local configuration and MAUI Secure Storage as appropriate. Never e
 
 ## Build and testing references
 
-All build/test execution and test-file changes require explicit owner permission under root rules. The following are references, not authorization.
-
 - App targets net10.0-android; use .NET 10 SDK, maui-android workload, Android SDK Platform 36 and compatible JDK. See [README.md](README.md) for setup.
 - Authorized build from Mobile/: `dotnet build MomentumGroves.Mobile.csproj -c Debug` (must not run tests without separate permission).
 - Portable NUnit project links production sources for desktop execution without Android. Authorized test command from Mobile/: `dotnet test .\tests\MomentumGroves.Mobile.Tests -c Debug`.
@@ -70,4 +61,4 @@ All build/test execution and test-file changes require explicit owner permission
 
 ## Completion
 
-Follow root static verification and concise reporting. In particular inspect MAUI responsibilities, bindings/navigation, platform boundaries, provider consistency and shared consumers. Identify affected tests and manual device checks without executing them unless authorized. Stop at the Mobile approval gate; do not begin Web implementation automatically.
+Follow root static verification and concise reporting. In particular inspect MAUI responsibilities, bindings/navigation, platform boundaries, provider consistency and shared consumers.
