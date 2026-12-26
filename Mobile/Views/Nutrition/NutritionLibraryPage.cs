@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.ViewModels;
+using MomentumGroves.Core.Nutrition;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
 namespace MomentumGroves.Mobile.Views.Nutrition;
@@ -58,6 +59,7 @@ internal sealed class NutritionLibraryPage : ContentPage
             }
         };
         _more = Action("Load more", LoadAsync);
+        _more.IsVisible = false;
         var layout = new Grid
         {
             Padding = 12, RowSpacing = 4,
@@ -93,11 +95,12 @@ internal sealed class NutritionLibraryPage : ContentPage
         if (!_model.CurrentAccount)
         {
             _matches.Clear();
+            _more.IsVisible = false;
             SetStatus(_status, "Reopen the library for the active account.", NutritionLayout.Warning);
             return;
         }
 
-        if (_reload || _model.LocalFoodsChanged || _model.Query != (_query.Text?.Trim() ?? ""))
+        if (_reload || _model.LocalFoodsChanged || _model.Query != FoodLibraryRules.NormalizeQuery(_query.Text))
         {
             await ReloadAsync();
         }
@@ -126,7 +129,7 @@ internal sealed class NutritionLibraryPage : ContentPage
     }
 
     /// <summary>Restarts the current search after a change or an explicit refresh.</summary>
-    /// <returns>The first page of the refreshed results.</returns>
+    /// <returns>The task that loads the first page of refreshed results.</returns>
     private async Task ReloadAsync()
     {
         if (!_visible || _deleting || !_model.CurrentAccount)
@@ -135,10 +138,19 @@ internal sealed class NutritionLibraryPage : ContentPage
         }
 
         _reload = false;
-        _request?.Cancel();
-        _model.Reset(_query.Text?.Trim() ?? "");
-        _matches.Clear();
+        _debounce?.Cancel();
+        ResetResults();
         await LoadAsync();
+    }
+
+    /// <summary>Invalidates previous requests and rows immediately, before any search delay.</summary>
+    private void ResetResults()
+    {
+        _request?.Cancel();
+        _model.Reset(_query.Text ?? "");
+        _matches.Clear();
+        _more.IsVisible = false;
+        SetStatus(_status, "");
     }
 
     /// <summary>
@@ -159,17 +171,19 @@ internal sealed class NutritionLibraryPage : ContentPage
         SetStatus(_status, "Loading…");
         try
         {
-            var items = await _model.ReadBrowserPageAsync(request.Token);
+            await _model.PrepareBrowserPageAsync(request.Token);
             if (request.IsCancellationRequested || !_visible || !_model.CurrentAccount)
             {
                 return;
             }
 
-            foreach (var item in items)
+            if (_model.LocalFoodsChanged)
             {
-                _matches.Add(item);
+                await ReloadAsync();
+                return;
             }
 
+            AppendPage();
             _more.Text = "Load more";
             _more.IsVisible = _model.HasMore;
             DescribeMatches();
@@ -180,8 +194,13 @@ internal sealed class NutritionLibraryPage : ContentPage
         }
         catch (Exception exception)
         {
-            if (_visible && !request.IsCancellationRequested)
+            if (_visible && !request.IsCancellationRequested && _model.CurrentAccount)
             {
+                if (_model.HasFullBrowserPage)
+                {
+                    AppendPage();
+                }
+
                 SetStatus(_status, Error(exception), "ErrorColor");
                 _more.Text = "Retry";
                 _more.IsVisible = true;
@@ -197,27 +216,37 @@ internal sealed class NutritionLibraryPage : ContentPage
         }
     }
 
+    /// <summary>Displays the next buffered rows once, including a full page available during a failed lookahead.</summary>
+    private void AppendPage()
+    {
+        foreach (var item in _model.TakeBrowserPage())
+        {
+            _matches.Add(item);
+        }
+    }
+
     /// <summary>
-    /// Debounces server-side search and starts at the first page of matching rows.
+    /// Resets changed queries immediately and debounces the first provider read.
     /// </summary>
     /// <returns>The search task.</returns>
     private async Task SearchAsync()
     {
-        var previous = _debounce;
+        if (!_visible || _deleting || !_model.CurrentAccount ||
+            FoodLibraryRules.NormalizeQuery(_query.Text) == _model.Query)
+        {
+            return;
+        }
+
+        _debounce?.Cancel();
+        ResetResults();
         using var request = new CancellationTokenSource();
         _debounce = request;
         try
         {
-            if (previous is not null)
-            {
-                await previous.CancelAsync();
-                request.Token.ThrowIfCancellationRequested();
-            }
-
             await Task.Delay(250, request.Token);
-            if (_visible && !request.IsCancellationRequested && (_query.Text?.Trim() ?? "") != _model.Query)
+            if (!request.IsCancellationRequested)
             {
-                await ReloadAsync();
+                await LoadAsync();
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)

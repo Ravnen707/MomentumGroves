@@ -8,12 +8,13 @@ using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
+using static MomentumGroves.Core.Nutrition.FoodLibraryRules;
 
 namespace MomentumGroves.Mobile.ViewModels;
 
 internal sealed class NutritionLibraryViewModel
 {
-    private const int PageSize = 10;
+    private const int FoodBatchSize = 100;
     private readonly Queue<NutritionChoice> _pending = new();
     private readonly SupabaseNutritionStore? _store;
     private readonly IFoodStore _foods;
@@ -27,6 +28,7 @@ internal sealed class NutritionLibraryViewModel
     public long? NextCursor { get; private set; }
     public bool Loaded { get; private set; }
     public bool HasMore => _pending.Count > 0 || NextCursor is not null;
+    public bool HasFullBrowserPage => _pending.Count >= PageSize;
     public bool Cached { get; private set; }
 
     /// <summary>
@@ -44,17 +46,32 @@ internal sealed class NutritionLibraryViewModel
         _provider = provider;
         _account = provider.AccountRevision;
         Kind = kind;
+        _localRevision = (foods as LocalFoodStore)?.SyncRevision ?? 0;
     }
 
-    /// <summary>Returns one display page, retaining unused provider rows for the next explicit request.</summary>
+    /// <summary>Buffers enough rows for the next display page and checks ambiguous full food batches.</summary>
     /// <param name="token">Cancels a superseded library request.</param>
-    /// <returns>Up to ten additional matches in provider order.</returns>
-    public async Task<NutritionChoice[]> ReadBrowserPageAsync(CancellationToken token)
+    /// <returns>The task that prepares the next page without consuming its rows.</returns>
+    /// <exception cref="DataStoreException">The provider returned a cursor that did not advance.</exception>
+    public async Task PrepareBrowserPageAsync(CancellationToken token)
     {
-        if (_pending.Count < PageSize && (!Loaded || NextCursor is not null))
+        // Only mobile_foods lacks an explicit continuation flag at its batch limit.
+        var checkBoundary = _provider.IsCloud && Kind == NutritionLibraryKind.Foods && Query.Length == 0;
+        var required = checkBoundary ? PageSize + 1 : PageSize;
+        while (_pending.Count < required && (!Loaded || NextCursor is not null))
         {
             var (items, cursor) = await ReadAsync(token);
             token.ThrowIfCancellationRequested();
+            if (!CurrentAccount || LocalFoodsChanged)
+            {
+                return;
+            }
+
+            if (cursor <= NextCursor)
+            {
+                throw new DataStoreException("The library cursor did not advance. Reopen the library.");
+            }
+
             foreach (var item in items)
             {
                 _pending.Enqueue(item);
@@ -62,7 +79,12 @@ internal sealed class NutritionLibraryViewModel
 
             Apply(cursor);
         }
+    }
 
+    /// <summary>Consumes at most one display page after the browser confirms the request is current.</summary>
+    /// <returns>The next buffered matches in provider order.</returns>
+    public NutritionChoice[] TakeBrowserPage()
+    {
         var page = new NutritionChoice[Math.Min(PageSize, _pending.Count)];
         for (var index = 0; index < page.Length; index++)
         {
@@ -86,22 +108,20 @@ internal sealed class NutritionLibraryViewModel
             var saved = await _foods.GetFoodsAsync(token).ConfigureAwait(false);
             if (Kind == NutritionLibraryKind.Servings)
             {
-                var rows = saved.SelectMany(food => food.Servings ?? [], (food, serving) => (food, serving))
-                    .Where(row => row.serving.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(row => row.serving.Name).Skip(offset).Take(PageSize + 1).ToArray();
-                return (rows.Take(PageSize).Select(row => LocalServing(row.food, row.serving)).ToArray(),
-                    rows.Length > PageSize ? offset + PageSize : null);
+                var servings = saved.SelectMany(food => food.Servings ?? [], (food, serving) => (food, serving));
+                var page = SearchPage(servings, row => row.serving.Name, query, offset);
+                return (page.Items.Select(row => LocalServing(row.food, row.serving)).ToArray(), page.NextOffset);
             }
 
-            var matches = saved.Where(food => food.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(food => food.Name).Skip(offset).Take(PageSize + 1).ToArray();
-            return (matches.Take(PageSize).Select(LocalChoice).ToArray(), matches.Length > PageSize ? offset + PageSize : null);
+            var matches = SearchPage(saved, food => food.Name, query, offset);
+            return (matches.Items.Select(LocalChoice).ToArray(), matches.NextOffset);
         }
 
         var store = _store ?? throw new DataStoreException("This library requires Supabase.");
         if (Query.Length > 0)
         {
-            var results = await store.SearchAsync(Kind, Query, NextCursor, token).ConfigureAwait(false);
+            var results = await store.SearchAsync(Kind, Query, NextCursor, token);
+            token.ThrowIfCancellationRequested();
             Cached = results.IsCached;
             return (results.Items.Select(SearchChoice).ToArray(), results.NextAfterId);
         }
@@ -116,7 +136,7 @@ internal sealed class NutritionLibraryViewModel
                 return (servings.Items.Select(ServingChoice).ToArray(), servings.NextAfterId);
             default:
                 var foods = await store.ReadFoodsAsync(NextCursor, token).ConfigureAwait(false);
-                return (foods.Select(FoodChoice).ToArray(), foods.Count == 100 ? foods[^1].Id : null);
+                return (foods.Select(FoodChoice).ToArray(), foods.Count == FoodBatchSize ? foods[^1].Id : null);
         }
     }
 
@@ -201,17 +221,12 @@ internal sealed class NutritionLibraryViewModel
     }
 
     /// <summary>
-    /// Advances the cursor and records the standalone sync revision after a confirmed page.
+    /// Advances the cursor after a confirmed page.
     /// </summary>
     /// <param name="cursor">The next cursor, if any.</param>
     public void Apply(long? cursor)
     {
         NextCursor = cursor;
-        if (_foods is LocalFoodStore local)
-        {
-            _localRevision = local.SyncRevision;
-        }
-
         Loaded = true;
     }
 
@@ -222,7 +237,9 @@ internal sealed class NutritionLibraryViewModel
     public void Reset(string query)
     {
         _pending.Clear();
-        Query = query;
+        _localRevision = (_foods as LocalFoodStore)?.SyncRevision ?? 0;
+        Query = NormalizeQuery(query);
+        Cached = false;
         NextCursor = null;
         Loaded = false;
     }
