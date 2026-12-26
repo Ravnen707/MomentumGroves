@@ -591,7 +591,7 @@ Manage custom foods and their nutritional values.
 
 Create reusable recipes for the Food Diary. Add ingredients from My Foods or select **+ Manual** to enter the recipe name, amount and total nutrition. For a burger with published nutrition, enter one piece and its nutrition. Select **Apply nutrition** to fill in the recipe name, then save the recipe.
 
-Saved recipes show the 10 most recently created first. Select **Load more** to see the next 10.
+Saved recipes appear newest first. In My Foods, My Recipes and My Servings, search checks all saved names in the selected library. Changing or clearing the search shows the first 10 matches. Select **Load more** for the next 10 until all matches are visible.
 
 Database initialization creates the `ManualRecipeIngredients` table in SQLite and PostgreSQL for recipe-specific nutrition. Existing recipe and ingredient rows require no data migration.
 
