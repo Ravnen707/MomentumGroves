@@ -1,5 +1,6 @@
 using System.Globalization;
 using MomentumGroves.Mobile.Data;
+using MomentumGroves.Core.Nutrition;
 
 namespace MomentumGroves.Mobile.Views.Nutrition;
 
@@ -7,6 +8,9 @@ internal static class NutritionControls
 {
     private static readonly BindableProperty PrimaryProperty =
         BindableProperty.CreateAttached("Primary", typeof(bool), typeof(NutritionControls), false);
+
+    private static readonly BindableProperty MeasurementProperty =
+        BindableProperty.CreateAttached("Measurement", typeof(double?), typeof(NutritionControls), null);
 
     /// <summary>
     /// Builds an action consistent with the app's palette.
@@ -135,7 +139,8 @@ internal static class NutritionControls
     /// </summary>
     /// <param name="entry">The numeric field.</param>
     /// <param name="optional">Whether an empty field represents an unknown value.</param>
-    /// <returns>The entered value or null for an optional empty field.</returns>
+    /// <returns>The original measurement, entered value or null for an optional empty field.</returns>
+    /// <exception cref="DataStoreException">The field is required but empty, or contains an invalid number.</exception>
     public static double? ReadNumber(Entry entry, bool optional = false)
     {
         if (optional && string.IsNullOrWhiteSpace(entry.Text))
@@ -143,10 +148,7 @@ internal static class NutritionControls
             return null;
         }
 
-        if ((double.TryParse(entry.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) ||
-             double.TryParse(entry.Text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture,
-                 out value)) &&
-            double.IsFinite(value))
+        if (TryReadNumber(entry, out var value))
         {
             return value;
         }
@@ -155,15 +157,69 @@ internal static class NutritionControls
             $"Enter a valid number for {SemanticProperties.GetDescription(entry) ?? entry.Placeholder}.");
     }
 
-    /// <summary>Applies the Web editor's two-place limit while preserving the typed separator.</summary>
-    /// <param name="input">The active nutrient or quantity field.</param>
-    public static void LimitDecimals(Entry input)
+    /// <summary>Reads unrounded input without accepting thousands separators or nonfinite numbers.</summary>
+    /// <param name="entry">The numeric field.</param>
+    /// <param name="value">The retained or parsed measurement when successful.</param>
+    /// <returns>True when the field contains a finite value.</returns>
+    public static bool TryReadNumber(Entry entry, out double value)
     {
-        var text = input.Text ?? "";
-        var separator = text.IndexOfAny(['.', ',']);
-        if (separator >= 0 && text.Length > separator + 3 && text[(separator + 1)..].All(char.IsDigit))
+        if (OriginalMeasurement(entry) is double original)
         {
-            input.Text = text[..(separator + 3)];
+            value = original;
+            return double.IsFinite(value);
+        }
+
+        return (double.TryParse(entry.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) ||
+                double.TryParse(entry.Text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture,
+                    out value)) && double.IsFinite(value);
+    }
+
+    /// <summary>Formats completed input while keeping invalid text visible for correction.</summary>
+    /// <param name="sender">The edited field losing focus.</param>
+    /// <param name="args">The focus change notification.</param>
+    public static void FormatMeasurement(object? sender, FocusEventArgs args)
+    {
+        if (sender is not Entry input || OriginalMeasurement(input).HasValue)
+        {
+            return;
+        }
+
+        if (TryReadNumber(input, out var amount) && NutrientValue.IsNonNegative(amount))
+        {
+            SetMeasurement(input, amount);
+        }
+    }
+
+    /// <summary>Shows up to two decimals while retaining the source measurement until the user edits it.</summary>
+    /// <param name="input">The nutrition field.</param>
+    /// <param name="value">The unrounded measurement or null for a blank field.</param>
+    public static void SetMeasurement(Entry input, double? value)
+    {
+        input.TextChanged -= ClearMeasurement;
+        input.SetValue(MeasurementProperty, value);
+        input.Text = NutritionPrecision.Field(value)?.ToString("0.##", CultureInfo.CurrentCulture) ?? "";
+        input.TextChanged += ClearMeasurement;
+    }
+
+    /// <summary>Returns the original amount only while its formatted text is unchanged.</summary>
+    /// <param name="input">The field being read, possibly during a text change.</param>
+    /// <returns>The unrounded source value or null when the field requires parsing.</returns>
+    private static double? OriginalMeasurement(Entry input)
+    {
+        var value = (double?)input.GetValue(MeasurementProperty);
+        return value.HasValue && input.Text == NutritionPrecision.Field(value)?.ToString("0.##", CultureInfo.CurrentCulture)
+            ? value : null;
+    }
+
+    /// <summary>Discards the retained measurement on the first edit, even if the user later restores the text.</summary>
+    /// <param name="sender">The edited field.</param>
+    /// <param name="args">The text change notification.</param>
+    private static void ClearMeasurement(object? sender, TextChangedEventArgs args)
+    {
+        if (sender is Entry input)
+        {
+            input.TextChanged -= ClearMeasurement;
+            input.ClearValue(MeasurementProperty);
         }
     }
 

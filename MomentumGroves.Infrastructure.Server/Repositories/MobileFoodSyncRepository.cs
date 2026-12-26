@@ -127,10 +127,11 @@ public sealed class MobileFoodSyncRepository
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT f.Id FROM CustomFoods f LEFT JOIN MobileFoodImports m ON m.MobileId = @mobile
-            WHERE (m.FoodId IS NULL OR m.FoodId = f.Id) AND lower(trim(f.Name)) = lower(@name)
-              AND f.Unit = @unit AND f.Kcal = @kcal AND f.Protein = @protein AND f.Carbs = @carbs AND f.Fat = @fat
-              AND (f.Fiber = @fiber OR (f.Fiber IS NULL AND @fiber IS NULL)) LIMIT 2
+            SELECT food.Id FROM CustomFoods food LEFT JOIN MobileFoodImports mobileImport ON mobileImport.MobileId = @mobile
+            WHERE (mobileImport.FoodId IS NULL OR mobileImport.FoodId = food.Id) AND lower(trim(food.Name)) = lower(@name)
+              AND food.Unit = @unit AND food.Kcal = @kcal AND food.Protein = @protein AND food.Carbs = @carbs
+              AND food.Fat = @fat
+              AND (food.Fiber = @fiber OR (food.Fiber IS NULL AND @fiber IS NULL)) LIMIT 2
             """;
         command.AddParameter("@mobile", food.Id.ToString("D"));
         command.AddParameter("@unit", food.Unit);

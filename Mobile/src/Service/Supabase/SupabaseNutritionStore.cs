@@ -75,8 +75,10 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="entry">The complete diary entry, including optional web fields.</param>
     /// <param name="version">The original version, or null for a new entry.</param>
     /// <returns>The confirmed entry and its new version.</returns>
+    /// <exception cref="DataStoreException">The entry has invalid nutrition or quantity data.</exception>
     public async Task<DiaryEntry> SaveEntryAsync(DateOnly date, JsonObject entry, string? version)
     {
+        DiaryPortions.ValidateTotals(entry);
         var result = await WriteAsync<DiaryMutation>("mobile_save_food_diary_entry", $"entry:{entry["id"]}", date,
             $"Save {entry["name"]}", new()
             {

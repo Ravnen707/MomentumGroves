@@ -26,15 +26,15 @@
                     </Picker>
                     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10"
                           RowSpacing="6">
-                        <Label Grid.Row="0" Grid.Column="0" Text="Calories (kcal) *"
+                        <Label Grid.Row="0" Grid.Column="0" Text="Calories (kcal)"
                                TextColor="{DynamicResource InkColor}" />
-                        <Label Grid.Row="0" Grid.Column="1" Text="Protein (g) *" TextColor="{DynamicResource InkColor}" />
+                        <Label Grid.Row="0" Grid.Column="1" Text="Protein (g)" TextColor="{DynamicResource InkColor}" />
                         <Entry x:Name="KcalInput" Grid.Row="1" Grid.Column="0" Keyboard="Numeric"
                                TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
                         <Entry x:Name="ProteinInput" Grid.Row="1" Grid.Column="1" Keyboard="Numeric"
                                TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
-                        <Label Grid.Row="2" Grid.Column="0" Text="Carbs (g) *" TextColor="{DynamicResource InkColor}" />
-                        <Label Grid.Row="2" Grid.Column="1" Text="Fat (g) *" TextColor="{DynamicResource InkColor}" />
+                        <Label Grid.Row="2" Grid.Column="0" Text="Carbs (g)" TextColor="{DynamicResource InkColor}" />
+                        <Label Grid.Row="2" Grid.Column="1" Text="Fat (g)" TextColor="{DynamicResource InkColor}" />
                         <Entry x:Name="CarbsInput" Grid.Row="3" Grid.Column="0" Keyboard="Numeric"
                                TextColor="{DynamicResource InkColor}" BackgroundColor="{DynamicResource CanvasColor}" />
                         <Entry x:Name="FatInput" Grid.Row="3" Grid.Column="1" Keyboard="Numeric"

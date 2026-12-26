@@ -1,4 +1,3 @@
-using System.Globalization;
 using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Models;
 using MomentumGroves.Mobile.Data;
@@ -36,11 +35,8 @@ public class ServingCreationPage : ContentPage
         Title = "Create Serving";
         SetDynamicResource(BackgroundColorProperty, "CanvasColor");
         _name.MaxLength = 200;
-        _weight.TextChanged += (_, _) =>
-        {
-            LimitDecimals(_weight);
-            UpdatePreview();
-        };
+        _weight.TextChanged += (_, _) => UpdatePreview();
+        _weight.Unfocused += FormatMeasurement;
         _foods.SelectedIndexChanged += (_, _) => SelectFood();
         _save = Action("Save serving", SaveAsync, true);
         _reload = Action("Reload foods", LoadAsync);
@@ -66,7 +62,7 @@ public class ServingCreationPage : ContentPage
         _model.Selected = food;
         _name.Text = food.Name;
         _model.ScanUnit = food.Unit;
-        _weight.Text = quantity?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+        SetMeasurement(_weight, quantity);
     }
 
     /// <summary>Requires an explicit food choice for an independently scanned serving.</summary>
@@ -76,7 +72,7 @@ public class ServingCreationPage : ContentPage
         _quantityUnit = portion.Unit;
         _quantity.Text = portion.Unit == null ? "Quantity *" : $"Quantity ({portion.Unit}) *";
         _name.Text = portion.ProductName ?? "";
-        _weight.Text = ServingRules.Field(portion.Quantity)?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+        SetMeasurement(_weight, portion.Quantity);
     }
 
     /// <summary>Revalidates the food list on return while retaining name and weight.</summary>
@@ -191,13 +187,7 @@ public class ServingCreationPage : ContentPage
     /// <returns>The quantity in the selected food unit.</returns>
     private double Quantity()
     {
-        var amount = ReadNumber(_weight)!.Value;
-        if (ServingRules.Field(amount) != amount)
-        {
-            throw new DataStoreException("Enter a quantity with up to two decimal places.");
-        }
-
-        return amount;
+        return ReadNumber(_weight)!.Value;
     }
 
     /// <summary>Displays derived nutrition only for a complete quantity and source.</summary>
@@ -219,7 +209,7 @@ public class ServingCreationPage : ContentPage
                 return;
             }
 
-            var values = _model.Preview(quantity);
+            var values = NutritionPrecision.DisplayValues(_model.Preview(quantity));
             var fibre = values.Fiber is double amount ? $"{amount:0.##} g" : "Unknown";
             _preview.Text =
                 $"{values.Kcal:0.##} kcal · Protein {values.Protein:0.##} g · Carbs {values.Carbs:0.##} g · Fat {values.Fat:0.##} g · Fibre {fibre}";

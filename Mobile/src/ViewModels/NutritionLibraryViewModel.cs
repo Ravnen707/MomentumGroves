@@ -8,11 +8,14 @@ using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
+using static MomentumGroves.Core.Nutrition.FoodLibraryRules;
 
 namespace MomentumGroves.Mobile.ViewModels;
 
 internal sealed class NutritionLibraryViewModel
 {
+    private const int FoodBatchSize = 100;
+    private readonly Queue<NutritionChoice> _pending = new();
     private readonly SupabaseNutritionStore? _store;
     private readonly IFoodStore _foods;
     private readonly DataProvider _provider;
@@ -24,6 +27,8 @@ internal sealed class NutritionLibraryViewModel
     public string Query { get; private set; } = "";
     public long? NextCursor { get; private set; }
     public bool Loaded { get; private set; }
+    public bool HasMore => _pending.Count > 0 || NextCursor is not null;
+    public bool HasFullBrowserPage => _pending.Count >= PageSize;
     public bool Cached { get; private set; }
 
     /// <summary>
@@ -41,6 +46,52 @@ internal sealed class NutritionLibraryViewModel
         _provider = provider;
         _account = provider.AccountRevision;
         Kind = kind;
+        _localRevision = (foods as LocalFoodStore)?.SyncRevision ?? 0;
+    }
+
+    /// <summary>Buffers enough rows for the next display page and checks ambiguous full food batches.</summary>
+    /// <param name="token">Cancels a superseded library request.</param>
+    /// <returns>The task that prepares the next page without consuming its rows.</returns>
+    /// <exception cref="DataStoreException">The provider returned a cursor that did not advance.</exception>
+    public async Task PrepareBrowserPageAsync(CancellationToken token)
+    {
+        // Only mobile_foods lacks an explicit continuation flag at its batch limit.
+        var checkBoundary = _provider.IsCloud && Kind == NutritionLibraryKind.Foods && Query.Length == 0;
+        var required = checkBoundary ? PageSize + 1 : PageSize;
+        while (_pending.Count < required && (!Loaded || NextCursor is not null))
+        {
+            var (items, cursor) = await ReadAsync(token);
+            token.ThrowIfCancellationRequested();
+            if (!CurrentAccount || LocalFoodsChanged)
+            {
+                return;
+            }
+
+            if (cursor <= NextCursor)
+            {
+                throw new DataStoreException("The library cursor did not advance. Reopen the library.");
+            }
+
+            foreach (var item in items)
+            {
+                _pending.Enqueue(item);
+            }
+
+            Apply(cursor);
+        }
+    }
+
+    /// <summary>Consumes at most one display page after the browser confirms the request is current.</summary>
+    /// <returns>The next buffered matches in provider order.</returns>
+    public NutritionChoice[] TakeBrowserPage()
+    {
+        var page = new NutritionChoice[Math.Min(PageSize, _pending.Count)];
+        for (var index = 0; index < page.Length; index++)
+        {
+            page[index] = _pending.Dequeue();
+        }
+
+        return page;
     }
 
     /// <summary>
@@ -53,23 +104,24 @@ internal sealed class NutritionLibraryViewModel
         if (!_provider.IsCloud && Kind is NutritionLibraryKind.Foods or NutritionLibraryKind.Servings)
         {
             var query = Query;
+            var offset = checked((int)(NextCursor ?? 0));
             var saved = await _foods.GetFoodsAsync(token).ConfigureAwait(false);
             if (Kind == NutritionLibraryKind.Servings)
             {
-                var rows = saved.SelectMany(food => (food.Servings ?? []).Select(item => LocalServing(food, item)));
-                return (
-                    rows.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(row => row.Name).ToArray(), null);
+                var servings = saved.SelectMany(food => food.Servings ?? [], (food, serving) => (food, serving));
+                var page = SearchPage(servings, row => row.serving.Name, query, offset);
+                return (page.Items.Select(row => LocalServing(row.food, row.serving)).ToArray(), page.NextOffset);
             }
 
-            return (saved.Where(food => food.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(food => food.Name).Select(LocalChoice).ToArray(), null);
+            var matches = SearchPage(saved, food => food.Name, query, offset);
+            return (matches.Items.Select(LocalChoice).ToArray(), matches.NextOffset);
         }
 
         var store = _store ?? throw new DataStoreException("This library requires Supabase.");
         if (Query.Length > 0)
         {
-            var results = await store.SearchAsync(Kind, Query, NextCursor, token).ConfigureAwait(false);
+            var results = await store.SearchAsync(Kind, Query, NextCursor, token);
+            token.ThrowIfCancellationRequested();
             Cached = results.IsCached;
             return (results.Items.Select(SearchChoice).ToArray(), results.NextAfterId);
         }
@@ -84,7 +136,7 @@ internal sealed class NutritionLibraryViewModel
                 return (servings.Items.Select(ServingChoice).ToArray(), servings.NextAfterId);
             default:
                 var foods = await store.ReadFoodsAsync(NextCursor, token).ConfigureAwait(false);
-                return (foods.Select(FoodChoice).ToArray(), foods.Count == 100 ? foods[^1].Id : null);
+                return (foods.Select(FoodChoice).ToArray(), foods.Count == FoodBatchSize ? foods[^1].Id : null);
         }
     }
 
@@ -94,7 +146,7 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>A local serving row for the existing browser.</returns>
     private static NutritionChoice LocalServing(FoodDto food, ServingRequest serving)
     {
-        var nutrients = ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100,
+        var nutrients = ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100,
             serving.Weight);
         var line = NutritionLine(nutrients, $"{serving.Weight:0.##} {food.Unit} · {food.Name} · Pending sync");
         return new NutritionChoice(0, serving.Name, line, serving);
@@ -169,17 +221,12 @@ internal sealed class NutritionLibraryViewModel
     }
 
     /// <summary>
-    /// Advances the cursor and records the standalone sync revision after a confirmed page.
+    /// Advances the cursor after a confirmed page.
     /// </summary>
     /// <param name="cursor">The next cursor, if any.</param>
     public void Apply(long? cursor)
     {
         NextCursor = cursor;
-        if (_foods is LocalFoodStore local)
-        {
-            _localRevision = local.SyncRevision;
-        }
-
         Loaded = true;
     }
 
@@ -189,7 +236,10 @@ internal sealed class NutritionLibraryViewModel
     /// <param name="query">The new search term, or empty for browsing.</param>
     public void Reset(string query)
     {
-        Query = query;
+        _pending.Clear();
+        _localRevision = (_foods as LocalFoodStore)?.SyncRevision ?? 0;
+        Query = NormalizeQuery(query);
+        Cached = false;
         NextCursor = null;
         Loaded = false;
     }
@@ -258,13 +308,14 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>A compact calorie and macro description.</returns>
     private static string NutritionLine(Nutrients nutrients, string basis)
     {
-        var main = nutrients.Kcal is double kcal ? $"{kcal:0.#} kcal \u00b7 {basis}" : basis;
+        nutrients = NutritionPrecision.DisplayValues(nutrients);
+        var main = nutrients.Kcal is double kcal ? $"{kcal:0.##} kcal \u00b7 {basis}" : basis;
         var macros = new[]
         {
-            nutrients.Protein is double protein ? $"P {protein:0.#} g" : null,
-            nutrients.Carbs is double carbs ? $"C {carbs:0.#} g" : null,
-            nutrients.Fat is double fat ? $"F {fat:0.#} g" : null,
-            nutrients.Fiber is double fibre ? $"Fibre {fibre:0.#} g" : null
+            nutrients.Protein is double protein ? $"P {protein:0.##} g" : null,
+            nutrients.Carbs is double carbs ? $"C {carbs:0.##} g" : null,
+            nutrients.Fat is double fat ? $"F {fat:0.##} g" : null,
+            nutrients.Fiber is double fibre ? $"Fibre {fibre:0.##} g" : null
         }.OfType<string>();
         var details = string.Join(" \u00b7 ", macros);
         return details.Length == 0 ? main : $"{main}\n{details}";
@@ -313,7 +364,7 @@ internal sealed class NutritionLibraryViewModel
             case NutritionLibraryKind.Servings:
                 var servings = await store.ReadServingsAsync(choice.Id, null, token);
                 Cached = servings.IsCached;
-                var serving = ReviewServing(servings.Items.SingleOrDefault());
+                var serving = servings.Items.SingleOrDefault();
                 if (serving?.Nutrition == null || serving.RecipeId == null || Cached)
                 {
                     return serving;
@@ -336,6 +387,7 @@ internal sealed class NutritionLibraryViewModel
     /// <param name="id">The selected recipe identifier.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <returns>The recipe including its unrounded nutrition and measured weight.</returns>
+    /// <exception cref="DataStoreException">An ingredient, recipe size or calculated total is invalid.</exception>
     private async Task<NutritionRecipe?> ReadRecipeAsync(SupabaseNutritionStore store, long id, CancellationToken token)
     {
         var page = await store.ReadRecipesAsync(id, null, token);
@@ -346,56 +398,54 @@ internal sealed class NutritionLibraryViewModel
             return recipe;
         }
 
-        var totals = RecipeNutrition.Calculate(ingredients.Select(item => (item.Amount,
-            new Nutrients(item.Kcal, item.Protein, item.Carbs, item.Fat, item.Fiber))));
-        var weight = recipe.FinishedWeight is > 0 ? recipe.FinishedWeight :
-            ingredients.All(item => item.Unit == "g") ? ingredients.Sum(item => item.Amount) : (double?)null;
+        var measurement = RecipeNutrition.Measurement(ingredients.Select(item => (item.Amount, item.Unit)),
+            recipe.FinishedWeight);
+        if (measurement is null)
+        {
+            throw new DataStoreException("This recipe has no usable measurement.");
+        }
+
+        var totals = RecipeNutrition.Calculate(ingredients.Select(ingredient =>
+        {
+            var basis = NutrientValue.ResolveInput(new(ingredient.Kcal, ingredient.Protein, ingredient.Carbs,
+                ingredient.Fat, ingredient.Fiber));
+            if (!NutrientValue.IsValid(basis))
+            {
+                throw new DataStoreException("This recipe contains invalid nutrition.");
+            }
+
+            return (ingredient.Amount, basis with { Fiber = ingredient.Fiber });
+        }));
+        if (!NutrientValue.IsValid(totals))
+        {
+            throw new DataStoreException("The recipe totals are outside the supported range.");
+        }
+
         return recipe with
         {
-            MealWeightInGrams = weight, Kcal = totals.Kcal, Protein = totals.Protein,
+            MealWeightInGrams = measurement.Value.Unit == "g" ? measurement.Value.Size : null,
+            Kcal = totals.Kcal, Protein = totals.Protein,
             Carbs = totals.Carbs, Fat = totals.Fat, Fiber = totals.Fiber
         };
     }
 
-    /// <summary>Applies the shared serving precision to the raw scaled RPC result.</summary>
-    /// <param name="serving">An authorized source, including cached responses.</param>
-    /// <returns>The same definition with field precision for a new diary snapshot.</returns>
-    private static NutritionServing? ReviewServing(NutritionServing? serving)
-    {
-        if (serving?.Nutrition is not { } basis)
-        {
-            return serving;
-        }
-
-        var fields = ServingRules.Fields(new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
-        return serving with
-        {
-            Nutrition = basis with
-            {
-                Kcal = fields.Kcal, Protein = fields.Protein, Carbs = fields.Carbs, Fat = fields.Fat,
-                Fiber = fields.Fiber
-            }
-        };
-    }
-
-    /// <summary>Scales the selected recipe in the same precision as a Web serving.</summary>
+    /// <summary>Scales a gram-based recipe without rounding its contribution to a serving.</summary>
     /// <param name="serving">The authorized serving definition.</param>
     /// <param name="recipe">The current associated recipe.</param>
     /// <returns>The reviewed basis or an unavailable serving when its source disappeared.</returns>
     private static NutritionServing RecipeServing(NutritionServing serving, NutritionRecipe? recipe)
     {
-        if (recipe?.MealWeightInGrams is not > 0 || recipe.Ingredients is not { Count: > 0 } ||
-            recipe.Kcal == null || recipe.Protein == null || recipe.Carbs == null || recipe.Fat == null)
+        if (serving.Unit != "g" || recipe?.MealWeightInGrams is not > 0 || recipe.Ingredients is not { Count: > 0 })
         {
             return serving with { Nutrition = null };
         }
 
         var basis = new Nutrients(recipe.Kcal, recipe.Protein, recipe.Carbs, recipe.Fat, recipe.Fiber);
-        var scaled = ServingRules.Scale(basis, recipe.MealWeightInGrams.Value, serving.Weight);
+        var scaled = ServingRules.Calculate(basis, recipe.MealWeightInGrams.Value, serving.Weight);
         return serving with
         {
             Nutrition = new ServingBasis(serving.Name.Trim(), serving.Weight, scaled.Kcal, scaled.Protein,
-                scaled.Carbs, scaled.Fat, scaled.Fiber)
+                scaled.Carbs, scaled.Fat, scaled.Fiber, serving.Unit)
         };
     }
 }

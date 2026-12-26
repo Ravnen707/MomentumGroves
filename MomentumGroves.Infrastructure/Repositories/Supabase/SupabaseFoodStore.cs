@@ -28,8 +28,10 @@ public sealed class SupabaseFoodStore(SupabaseSessionService session) : IFoodSto
     /// <summary>Saves a food and retains its acknowledged identity even if reloading the row fails.</summary>
     /// <param name="food">The validated food with a stable request ID.</param>
     /// <returns>The refreshed row, or null when only the write was acknowledged.</returns>
+    /// <exception cref="DataStoreException">The food unit or nutrition is invalid, or the provider rejects the write.</exception>
     public async Task<FoodDto?> SaveAsync(FoodDto food)
     {
+        LibraryFoodMapping.PrepareNutritionForSave(food);
         var result = await session.RpcAsync<Mutation>("mobile_save_food", new
         {
             food_id = food.CloudId, expected_version = food.CloudVersion, request_id = food.Id,

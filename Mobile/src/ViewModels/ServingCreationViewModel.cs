@@ -70,7 +70,8 @@ public class ServingCreationViewModel
 
     /// <summary>Computes a preview from the current source without storing a nutritional snapshot.</summary>
     /// <param name="weight">Serving quantity in the source unit.</param>
-    /// <returns>Nutrition calculated by the Web serving rules.</returns>
+    /// <returns>The unrounded nutrition for the requested serving.</returns>
+    /// <exception cref="ArgumentException">The source measurements or requested quantity are invalid.</exception>
     /// <exception cref="DataStoreException">The selected source is unavailable.</exception>
     public Nutrients Preview(double weight)
     {
@@ -79,7 +80,7 @@ public class ServingCreationViewModel
             throw new DataStoreException("Choose a food measured in g or ml.");
         }
 
-        return ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, weight);
+        return ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, weight);
     }
 
     /// <summary>Validates and saves the definition once to the active provider.</summary>

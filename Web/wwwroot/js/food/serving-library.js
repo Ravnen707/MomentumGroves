@@ -1,10 +1,11 @@
+import {setupLibraryPages} from './library-pages.js';
 import {saveDialog} from '../modals/save-dialog.js';
 import {parseDecimal} from '../core/utils.js';
 import {initializeNutritionRuntime} from '../tracking/nutrition-runtime.js';
 import {formatNutritionInput} from './nutrition-inputs.js?v=manual-ingredients';
 import {nutritionSummary} from './ingredient-row.js?v=diary-units';
 import {
-    debounceSearch, deleteServing, libraryRequest, resultButton, saveServing, scaleNutrition, searchServings, servingNutrition
+    debounceSearch, deleteServing, libraryRequest, resultButton, saveServing, scaleNutrition, servingNutrition
 } from './serving-data.js?v=my-servings';
 
 const list = document.querySelector('#library-serving-list');
@@ -28,11 +29,9 @@ let editingId;
 let selected;
 let editorGeneration = 0;
 
-const loadServings = debounceSearch(async current => {
-    list.replaceChildren();
-    try {
-        const servings = await searchServings(search.value);
-        if (!current()) return;
+const loadServings = setupLibraryPages({
+    library: 'servings', search, list, more: document.querySelector('#library-serving-more'), status,
+    append(servings) {
         status.textContent = servings.length ? '' : 'No saved servings found.';
         for (const serving of servings) {
             const row = document.createElement('div');
@@ -52,7 +51,7 @@ const loadServings = debounceSearch(async current => {
                 remove.disabled = true;
                 try {
                     await deleteServing(serving.id);
-                    loadServings(0);
+                    loadServings();
                 } catch (error) {
                     status.textContent = error.message;
                     remove.disabled = false;
@@ -63,8 +62,6 @@ const loadServings = debounceSearch(async current => {
             row.append(details, actions);
             list.append(row);
         }
-    } catch (error) {
-        if (current()) status.textContent = error.message;
     }
 });
 
@@ -141,7 +138,6 @@ async function openEditor(serving = null) {
     }
 }
 
-search.addEventListener('input', () => loadServings());
 input('search').addEventListener('input', () => {
     sourceResults.replaceChildren();
     loadSources();
@@ -182,6 +178,6 @@ form.addEventListener('submit', async event => {
             return false;
         }
     }, () => current === editorGeneration);
-    if (saved) loadServings(0);
+    if (saved) loadServings();
 });
-loadServings(0);
+loadServings();

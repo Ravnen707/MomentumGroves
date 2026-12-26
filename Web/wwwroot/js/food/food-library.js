@@ -1,3 +1,4 @@
+import {setupLibraryPages} from "./library-pages.js";
 import {parseDecimal as number} from "../core/utils.js";
 import {nutritionSummary} from "./ingredient-row.js";
 import {
@@ -48,11 +49,6 @@ import {
         let editVersion = null;
         const foodUrl = (id, version) => `/api/library/foods/${id}` +
             (version ? `?version=${encodeURIComponent(version)}` : '');
-        let saved = [];
-        let currentPage = 0;
-        let total = 0;
-        let hasMore = false;
-        let savedSequence = 0;
         let searchSequence = 0;
         const fill = food => {
             editId = food.id || null;
@@ -71,27 +67,7 @@ import {
             form.reset();
             $('#library-food-heading').textContent = 'Create food manually';
         };
-        const reload = async (append = false) => {
-            const sequence = ++savedSequence;
-            const nextPage = append ? currentPage + 1 : 1;
-            const query = savedSearch.value.trim();
-            moreButton.disabled = true;
-            try {
-                const page =
-                    await request(`/api/library/foods/paged?page=${nextPage}&pageSize=10&q=${encodeURIComponent(
-                    query)}`);
-                if (sequence !== savedSequence) return;
-                saved = append ? [...saved, ...page.items] : page.items;
-                currentPage = nextPage;
-                total = page.total;
-                hasMore = page.hasMore;
-                render();
-            } finally {
-                if (sequence === savedSequence) moreButton.disabled = false;
-            }
-        };
-        const render = () => {
-            list.replaceChildren();
+        const appendFoods = saved => {
             for (const food of saved) {
                 const row = el('div', undefined, 'library-item');
                 const details = el('div');
@@ -116,8 +92,6 @@ import {
                 list.append(row);
             }
             if (!list.childElementCount) list.append(el('p', 'No saved foods found.', 'muted'));
-            counter.textContent = `Showing ${saved.length} of ${total} saved foods`;
-            moreButton.hidden = !hasMore;
         };
         let timeout;
         search.addEventListener('input', () => {
@@ -150,12 +124,9 @@ import {
                 }
             }, 350);
         });
-        let savedSearchTimeout;
-        savedSearch.addEventListener('input', () => {
-            clearTimeout(savedSearchTimeout);
-            savedSearchTimeout = setTimeout(() => reload().catch(error => message.textContent = error.message), 250);
+        const reload = setupLibraryPages({
+            library: 'foods', search: savedSearch, list, more: moreButton, status: message, counter, append: appendFoods
         });
-        moreButton.addEventListener('click', () => reload(true).catch(error => message.textContent = error.message));
         $('#library-food-reset').onclick = reset;
         form.addEventListener('submit', async event => {
             event.preventDefault();
@@ -167,13 +138,12 @@ import {
                 await send(editId ? foodUrl(editId, editVersion) : '/api/library/foods', editId ? 'PUT' : 'POST',
                     value);
                 reset();
-                await reload();
-                message.textContent = 'Food saved.';
+                if (await reload()) message.textContent = 'Food saved.';
             } catch (error) {
                 message.textContent = error.message;
             }
         });
-        reload().catch(error => message.textContent = error.message);
+        reload();
     }
 
     if (recipePage) {
@@ -188,6 +158,7 @@ import {
         const search = $('#library-recipe-search');
         const results = $('#library-recipe-food-results');
         const list = $('#library-recipe-list');
+        const savedSearch = $('#library-saved-recipe-search');
         const message = $('#library-recipe-message');
         const moreButton = $('#library-recipe-more');
         const manualDialog = $('#food-dialog');
@@ -195,10 +166,7 @@ import {
         const manualWarning = $('#recipe-manual-warning');
         const manualInput = key => manualForm.elements.namedItem(key);
         limitNutritionInputPrecision(manualForm);
-        let foods = [], recipes = [], ingredients = [], editId = null;
-        let recipesPage = 0;
-        let hasMore = false;
-        let recipeLoad = 0;
+        let foods = [], ingredients = [], editId = null;
         let manualItem = null;
         let enterWholeRecipe = false;
         const ingredientFood = item => item.manualFood ?? item.savedFood;
@@ -394,22 +362,6 @@ import {
                 results.append(button);
             }
         };
-        const reload = async (append = false) => {
-            const sequence = ++recipeLoad;
-            const page = append ? recipesPage + 1 : 1;
-            moreButton.disabled = true;
-            try {
-                const result = await request(`/api/library/recipes/paged?page=${page}`);
-                if (sequence !== recipeLoad) return;
-                recipes = append ? [...recipes, ...result.items.filter(item => !recipes.some(recipe => recipe.id === item.id))]
-                    : result.items;
-                recipesPage = page;
-                hasMore = result.hasMore;
-                renderList();
-            } finally {
-                if (sequence === recipeLoad) moreButton.disabled = false;
-            }
-        };
         const edit = recipe => {
             editId = recipe.id;
             form.elements.namedItem('name').value = recipe.name;
@@ -425,8 +377,7 @@ import {
             renderSearch();
             form.scrollIntoView({behavior: 'smooth', block: 'start'});
         };
-        const renderList = () => {
-            list.replaceChildren();
+        const appendRecipes = recipes => {
             for (const recipe of recipes) {
                 const row = el('div', undefined, 'library-item');
                 const info = el('div');
@@ -463,10 +414,14 @@ import {
                 row.append(info, editButton, cloneButton, deleteButton);
                 list.append(row);
             }
-            if (!recipes.length) list.append(el('p', 'No recipes saved yet.', 'muted'));
-            moreButton.hidden = !hasMore;
+            if (!list.childElementCount) {
+                const empty = savedSearch.value.trim() ? 'No matching recipes found.' : 'No recipes saved yet.';
+                list.append(el('p', empty, 'muted'));
+            }
         };
-        moreButton.addEventListener('click', () => reload(true).catch(error => message.textContent = error.message));
+        const reload = setupLibraryPages({
+            library: 'recipes', search: savedSearch, list, more: moreButton, status: message, append: appendRecipes
+        });
         search.addEventListener('input', renderSearch);
         form.elements.namedItem('finishedWeight').addEventListener('input', preview);
         $('#library-recipe-reset').onclick = reset;
@@ -502,8 +457,7 @@ import {
                 await send(editId ? `/api/library/recipes/${editId}` : '/api/library/recipes', editId ? 'PUT' : 'POST',
                     value);
                 reset();
-                await reload();
-                message.textContent = 'Recipe saved.';
+                if (await reload()) message.textContent = 'Recipe saved.';
             } catch (error) {
                 message.textContent = error.message;
             }
@@ -513,7 +467,7 @@ import {
             renderIngredients();
             renderSearch();
         }).catch(error => message.textContent = error.message);
-        reload().catch(error => message.textContent = error.message);
+        reload();
         renderIngredients();
     }
 })();

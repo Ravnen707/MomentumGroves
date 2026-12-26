@@ -22,11 +22,17 @@ public record LabelColumn(
     /// <summary>Converts one confirmed portion to the food form's basis without changing units.</summary>
     /// <param name="amount">Confirmed grams or millilitres in the portion.</param>
     /// <param name="unit">The corresponding food unit.</param>
-    /// <returns>Values per hundred of the same unit.</returns>
+    /// <returns>Unrounded values per hundred of the same unit.</returns>
+    /// <exception cref="ArgumentException">The quantity is invalid or the confirmed unit conflicts with the label.</exception>
     public LabelColumn PerHundred(double amount, string unit)
     {
+        if (!NutritionPortions.IsPositive(amount) || unit is not ("g" or "ml") || Unit != null && Unit != unit)
+        {
+            throw new ArgumentException("Confirm the quantity in the unit printed on the label.");
+        }
+
         var source = new Nutrients(Kcal, Protein, Carbs, Fat, Fibre);
-        var food = ServingRules.Fields(source.Scale(100d / amount));
+        var food = NutritionPortions.FromBasis(source, 100, amount);
         return this with
         {
             Serving = false, Quantity = 100, Unit = unit, Kcal = food.Kcal, Protein = food.Protein,

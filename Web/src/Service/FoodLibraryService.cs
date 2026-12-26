@@ -108,13 +108,26 @@ public sealed class FoodLibraryService
     /// Loads a page of recipes starting with the most recently created.
     /// </summary>
     /// <param name="page">The requested one-based page number.</param>
-    /// <returns>Up to ten recipes and whether another page exists.</returns>
-    public object PagedRecipes(int page)
+    /// <param name="query">The optional recipe name fragment.</param>
+    /// <returns>Matching recipes and whether another page exists.</returns>
+    public object PagedRecipes(int page, string? query = null)
     {
-        const int pageSize = 10;
-        var offset = (Math.Max(1L, page) - 1) * pageSize;
-        var recipes = Recipes(null, offset, pageSize + 1);
-        return new { items = recipes.Take(pageSize), hasMore = recipes.Count > pageSize };
+        return ReadPage(page, (offset, limit) => Recipes(null, offset, limit, query), recipe => recipe.Id);
+    }
+
+    /// <summary>Reads one extra matching row to determine whether the list can expand.</summary>
+    /// <typeparam name="TEntry">The type of library entry.</typeparam>
+    /// <param name="page">The requested one-based page number.</param>
+    /// <param name="read">Loads ordered matches at the specified offset and limit.</param>
+    /// <param name="id">Identifies the expected first row of the next page to detect shifted results.</param>
+    /// <returns>The display rows, continuation flag and next matching identifier when available.</returns>
+    private static object ReadPage<TEntry>(int page, Func<long, int, List<TEntry>> read, Func<TEntry, long> id)
+    {
+        const int size = FoodLibraryRules.PageSize;
+        var offset = (Math.Max(1L, page) - 1) * size;
+        var rows = read(offset, size + 1);
+        long? nextId = rows.Count > size ? id(rows[size]) : null;
+        return new { items = rows.Take(size), hasMore = nextId.HasValue, nextId };
     }
 
     /// <summary>
@@ -123,10 +136,11 @@ public sealed class FoodLibraryService
     /// <param name="recipeId">The optional exact recipe identifier.</param>
     /// <param name="offset">The number of newest recipes to skip, or null to retain name order.</param>
     /// <param name="limit">The maximum number of recipes to load.</param>
+    /// <param name="query">The optional recipe name fragment.</param>
     /// <returns>The matching recipes and nutrition totals.</returns>
-    private List<LibraryRecipe> Recipes(long? recipeId, long? offset = null, int limit = int.MaxValue)
+    private List<LibraryRecipe> Recipes(long? recipeId, long? offset = null, int limit = int.MaxValue, string? query = null)
     {
-        var recipes = _repository.Recipes(recipeId, offset, limit);
+        var recipes = _repository.Recipes(recipeId, offset, limit, query);
         return recipes.Select(recipe =>
         {
             var (id, name, weight, createdUtc, items) = recipe;
@@ -213,6 +227,16 @@ public sealed class FoodLibraryService
     public List<LibraryServing> Servings(string? query)
     {
         return _repository.Servings(query);
+    }
+
+    /// <summary>Loads matching saved servings in name and identifier order.</summary>
+    /// <param name="page">The requested one-based page number.</param>
+    /// <param name="query">The optional serving name fragment.</param>
+    /// <returns>Matching definitions and whether another page exists.</returns>
+    public object PagedServings(int page, string? query = null)
+    {
+        return ReadPage(page, (offset, limit) => _repository.Servings(query, offset: offset, limit: limit),
+            serving => serving.Id);
     }
 
     /// <summary>
