@@ -146,7 +146,7 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>A local serving row for the existing browser.</returns>
     private static NutritionChoice LocalServing(FoodDto food, ServingRequest serving)
     {
-        var nutrients = ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100,
+        var nutrients = ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100,
             serving.Weight);
         var line = NutritionLine(nutrients, $"{serving.Weight:0.##} {food.Unit} · {food.Name} · Pending sync");
         return new NutritionChoice(0, serving.Name, line, serving);
@@ -308,13 +308,14 @@ internal sealed class NutritionLibraryViewModel
     /// <returns>A compact calorie and macro description.</returns>
     private static string NutritionLine(Nutrients nutrients, string basis)
     {
-        var main = nutrients.Kcal is double kcal ? $"{kcal:0.#} kcal \u00b7 {basis}" : basis;
+        nutrients = NutritionPrecision.DisplayValues(nutrients);
+        var main = nutrients.Kcal is double kcal ? $"{kcal:0.##} kcal \u00b7 {basis}" : basis;
         var macros = new[]
         {
-            nutrients.Protein is double protein ? $"P {protein:0.#} g" : null,
-            nutrients.Carbs is double carbs ? $"C {carbs:0.#} g" : null,
-            nutrients.Fat is double fat ? $"F {fat:0.#} g" : null,
-            nutrients.Fiber is double fibre ? $"Fibre {fibre:0.#} g" : null
+            nutrients.Protein is double protein ? $"P {protein:0.##} g" : null,
+            nutrients.Carbs is double carbs ? $"C {carbs:0.##} g" : null,
+            nutrients.Fat is double fat ? $"F {fat:0.##} g" : null,
+            nutrients.Fiber is double fibre ? $"Fibre {fibre:0.##} g" : null
         }.OfType<string>();
         var details = string.Join(" \u00b7 ", macros);
         return details.Length == 0 ? main : $"{main}\n{details}";
@@ -363,7 +364,7 @@ internal sealed class NutritionLibraryViewModel
             case NutritionLibraryKind.Servings:
                 var servings = await store.ReadServingsAsync(choice.Id, null, token);
                 Cached = servings.IsCached;
-                var serving = ReviewServing(servings.Items.SingleOrDefault());
+                var serving = servings.Items.SingleOrDefault();
                 if (serving?.Nutrition == null || serving.RecipeId == null || Cached)
                 {
                     return serving;
@@ -386,6 +387,7 @@ internal sealed class NutritionLibraryViewModel
     /// <param name="id">The selected recipe identifier.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <returns>The recipe including its unrounded nutrition and measured weight.</returns>
+    /// <exception cref="DataStoreException">An ingredient, recipe size or calculated total is invalid.</exception>
     private async Task<NutritionRecipe?> ReadRecipeAsync(SupabaseNutritionStore store, long id, CancellationToken token)
     {
         var page = await store.ReadRecipesAsync(id, null, token);
@@ -396,56 +398,54 @@ internal sealed class NutritionLibraryViewModel
             return recipe;
         }
 
-        var totals = RecipeNutrition.Calculate(ingredients.Select(item => (item.Amount,
-            new Nutrients(item.Kcal, item.Protein, item.Carbs, item.Fat, item.Fiber))));
-        var weight = recipe.FinishedWeight is > 0 ? recipe.FinishedWeight :
-            ingredients.All(item => item.Unit == "g") ? ingredients.Sum(item => item.Amount) : (double?)null;
+        var measurement = RecipeNutrition.Measurement(ingredients.Select(item => (item.Amount, item.Unit)),
+            recipe.FinishedWeight);
+        if (measurement is null)
+        {
+            throw new DataStoreException("This recipe has no usable measurement.");
+        }
+
+        var totals = RecipeNutrition.Calculate(ingredients.Select(ingredient =>
+        {
+            var basis = NutrientValue.ResolveInput(new(ingredient.Kcal, ingredient.Protein, ingredient.Carbs,
+                ingredient.Fat, ingredient.Fiber));
+            if (!NutrientValue.IsValid(basis))
+            {
+                throw new DataStoreException("This recipe contains invalid nutrition.");
+            }
+
+            return (ingredient.Amount, basis with { Fiber = ingredient.Fiber });
+        }));
+        if (!NutrientValue.IsValid(totals))
+        {
+            throw new DataStoreException("The recipe totals are outside the supported range.");
+        }
+
         return recipe with
         {
-            MealWeightInGrams = weight, Kcal = totals.Kcal, Protein = totals.Protein,
+            MealWeightInGrams = measurement.Value.Unit == "g" ? measurement.Value.Size : null,
+            Kcal = totals.Kcal, Protein = totals.Protein,
             Carbs = totals.Carbs, Fat = totals.Fat, Fiber = totals.Fiber
         };
     }
 
-    /// <summary>Applies the shared serving precision to the raw scaled RPC result.</summary>
-    /// <param name="serving">An authorized source, including cached responses.</param>
-    /// <returns>The same definition with field precision for a new diary snapshot.</returns>
-    private static NutritionServing? ReviewServing(NutritionServing? serving)
-    {
-        if (serving?.Nutrition is not { } basis)
-        {
-            return serving;
-        }
-
-        var fields = ServingRules.Fields(new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
-        return serving with
-        {
-            Nutrition = basis with
-            {
-                Kcal = fields.Kcal, Protein = fields.Protein, Carbs = fields.Carbs, Fat = fields.Fat,
-                Fiber = fields.Fiber
-            }
-        };
-    }
-
-    /// <summary>Scales the selected recipe in the same precision as a Web serving.</summary>
+    /// <summary>Scales a gram-based recipe without rounding its contribution to a serving.</summary>
     /// <param name="serving">The authorized serving definition.</param>
     /// <param name="recipe">The current associated recipe.</param>
     /// <returns>The reviewed basis or an unavailable serving when its source disappeared.</returns>
     private static NutritionServing RecipeServing(NutritionServing serving, NutritionRecipe? recipe)
     {
-        if (recipe?.MealWeightInGrams is not > 0 || recipe.Ingredients is not { Count: > 0 } ||
-            recipe.Kcal == null || recipe.Protein == null || recipe.Carbs == null || recipe.Fat == null)
+        if (serving.Unit != "g" || recipe?.MealWeightInGrams is not > 0 || recipe.Ingredients is not { Count: > 0 })
         {
             return serving with { Nutrition = null };
         }
 
         var basis = new Nutrients(recipe.Kcal, recipe.Protein, recipe.Carbs, recipe.Fat, recipe.Fiber);
-        var scaled = ServingRules.Scale(basis, recipe.MealWeightInGrams.Value, serving.Weight);
+        var scaled = ServingRules.Calculate(basis, recipe.MealWeightInGrams.Value, serving.Weight);
         return serving with
         {
             Nutrition = new ServingBasis(serving.Name.Trim(), serving.Weight, scaled.Kcal, scaled.Protein,
-                scaled.Carbs, scaled.Fat, scaled.Fiber)
+                scaled.Carbs, scaled.Fat, scaled.Fiber, serving.Unit)
         };
     }
 }

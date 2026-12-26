@@ -1,4 +1,5 @@
 ﻿using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
@@ -82,10 +83,13 @@ internal sealed class NutritionSourcePage : ContentPage
     /// <param name="nutrition">The source's total nutrition.</param>
     private static void ShowNutrition(VerticalStackLayout layout, Nutrients nutrition)
     {
-        layout.Children.Add(Text($"{nutrition.Kcal?.ToString("0.#") ?? "Unknown"} kcal"));
+        nutrition = NutritionPrecision.DisplayValues(nutrition);
+        layout.Children.Add(Text($"{nutrition.Kcal?.ToString("0.##") ?? "Unknown"} kcal"));
         layout.Children.Add(Text(
-            $"Protein {nutrition.Protein?.ToString("0.#") ?? UnknownValue} g · Carbs {nutrition.Carbs?.ToString("0.#") ?? UnknownValue} g\n" +
-            $"Fat {nutrition.Fat?.ToString("0.#") ?? UnknownValue} g · Fibre {nutrition.Fiber?.ToString("0.#") ?? UnknownValue} g"));
+            $"Protein {nutrition.Protein?.ToString("0.##") ?? UnknownValue} g · " +
+            $"Carbs {nutrition.Carbs?.ToString("0.##") ?? UnknownValue} g\n" +
+            $"Fat {nutrition.Fat?.ToString("0.##") ?? UnknownValue} g · " +
+            $"Fibre {nutrition.Fiber?.ToString("0.##") ?? UnknownValue} g"));
     }
 
     /// <summary>

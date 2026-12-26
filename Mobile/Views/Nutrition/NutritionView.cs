@@ -569,8 +569,9 @@ internal sealed class NutritionView : ContentView
             {
                 title.Text = entry.Entry["name"]?.ToString();
                 var quantity = EntryQuantity(entry);
+                var calories = NutritionPrecision.Field(DiaryPortions.Number(entry.Entry["kcal"]));
                 details.Text =
-                    $"{quantity} · {DiaryPortions.Number(entry.Entry["kcal"]):0.#} kcal\n{entry.Entry["notes"]}"
+                    $"{quantity} · {calories?.ToString("0.##") ?? "Unknown"} kcal\n{entry.Entry["notes"]}"
                         .TrimEnd();
             }
         };

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Service;
@@ -113,7 +114,6 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 AddNutritionFields(entry, item, drink, amount);
             }
 
-            _initialBasis = _basis.Select(field => field.Text).ToArray();
             _form.Children.Add(NutritionLayout.Input("Notes", _notes));
 
             _save = Action("Save entry", SaveAsync, true);
@@ -128,13 +128,18 @@ internal sealed partial class DiaryEditorPage : ContentPage
             _name.TextChanged += (_, _) => UpdatePreview();
             foreach (var field in _basis)
             {
-                field.TextChanged += (_, _) => UpdatePreview();
+                field.Unfocused += FormatMeasurement;
+                field.TextChanged += (_, _) =>
+                {
+                    _basisEdited = true;
+                    UpdatePreview();
+                };
             }
 
             UpdatePreview();
         }
 
-        private readonly string?[] _initialBasis;
+        private bool _basisEdited;
 
         /// <summary>
         /// Selects the quantity prompt for the current entry.
@@ -212,7 +217,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
 
             var originalUnit = entry["unit"]?.ToString() ?? (_manualFood ? item?["unit"]?.ToString() : null) ?? "g";
             _unit.SelectedIndex = Math.Max(0, _unit.ItemsSource.IndexOf(originalUnit));
-            _unit.IsEnabled = (_editableBasis || convertibleRecipe || measuredFood) && !drink;
+            _unit.IsEnabled = (_manualFood || convertibleRecipe || measuredFood || entry["unit"] is null) && !drink;
             if (convertibleRecipe)
             {
                 _previousRecipeUnit = originalUnit;
@@ -248,7 +253,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 }
                 else if (storedBasis is null && amount > 0)
                 {
-                    value = DiaryPortions.Number(entry[key]) * 100 / amount;
+                    value = NutritionPortions.Scale(DiaryPortions.Number(entry[key]), 100, amount);
                 }
                 else
                 {
@@ -256,7 +261,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 }
 
                 var newManual = _model.Version == null && string.IsNullOrEmpty(entry["name"]?.ToString());
-                _basis[index].Text = newManual ? null : value?.ToString(CultureInfo.CurrentCulture);
+                SetMeasurement(_basis[index], newManual ? null : value);
             }
 
             var heading = drink ? "Nutrition per 100 ml" : "Nutrition per 100 units";
@@ -302,7 +307,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 if (!pieces && _pieceSize is double size)
                 {
                     _pieceSize = null;
-                    _amount.Text = (amount * size).ToString("G12", CultureInfo.CurrentCulture);
+                    _amount.Text = (amount * size).ToString("R", CultureInfo.CurrentCulture);
                     return;
                 }
             }
@@ -336,9 +341,11 @@ internal sealed partial class DiaryEditorPage : ContentPage
             try
             {
                 var amount = ReadNumber(_amount)!.Value;
-                _amount.Text =
-                    (unit == "pc" ? amount / wholeRecipeSize : amount * wholeRecipeSize).ToString("G15",
-                        CultureInfo.CurrentCulture);
+                var converted = NutritionPortions.ConvertRecipeAmount(amount, wholeRecipeSize, unit == "pc");
+                if (converted.HasValue)
+                {
+                    _amount.Text = converted.Value.ToString("R", CultureInfo.CurrentCulture);
+                }
             }
             catch (MomentumGroves.Mobile.Data.DataStoreException)
             {
@@ -365,20 +372,16 @@ internal sealed partial class DiaryEditorPage : ContentPage
             var original = _model.Original;
             var unit = _unit.IsVisible ? _unit.SelectedItem?.ToString() : original["unit"]?.ToString();
             Nutrients? nutrition = null;
-            if (_editableBasis && (_model.Version is null ||
-                                   !_basis.Select(field => field.Text).SequenceEqual(_initialBasis) ||
-                                   _useDraftBasis))
+            if (_editableBasis && (_model.Version is null || _basisEdited))
             {
-                nutrition = new(ReadNumber(_basis[0]), ReadNumber(_basis[1]), ReadNumber(_basis[2]),
-                    ReadNumber(_basis[3]), ReadNumber(_basis[4], true));
+                nutrition = new(ReadNumber(_basis[0], true), ReadNumber(_basis[1], true), ReadNumber(_basis[2], true),
+                    ReadNumber(_basis[3], true), ReadNumber(_basis[4], true));
             }
 
             return DiaryPortions.Edit(original, _name.Text ?? "", _notes.Text ?? "", ReadNumber(_amount)!.Value, unit,
                 nutrition,
                 _model.Version == null, _pieceSize);
         }
-
-        private bool _useDraftBasis;
 
         /// <summary>
         /// Renders the nutrition and ingredient breakdown for the proposed amount.
@@ -408,11 +411,11 @@ internal sealed partial class DiaryEditorPage : ContentPage
             var parts = entry["ingredientItems"] is JsonArray items
                 ? DiaryPortions.DescribeIngredients(items)
                 : entry["ingredients"]?.ToString();
-            var kcal = DiaryPortions.DisplayAmount(DiaryPortions.Number(entry["kcal"]));
-            var protein = DiaryPortions.DisplayAmount(DiaryPortions.Number(entry["protein"]));
-            var carbs = DiaryPortions.DisplayAmount(DiaryPortions.Number(entry["carbs"]));
-            var fat = DiaryPortions.DisplayAmount(DiaryPortions.Number(entry["fat"]));
-            var fibre = DiaryPortions.DisplayAmount(DiaryPortions.Number(entry["fiber"]));
+            var kcal = NutritionPrecision.Field(DiaryPortions.Number(entry["kcal"]));
+            var protein = NutritionPrecision.Field(DiaryPortions.Number(entry["protein"]));
+            var carbs = NutritionPrecision.Field(DiaryPortions.Number(entry["carbs"]));
+            var fat = NutritionPrecision.Field(DiaryPortions.Number(entry["fat"]));
+            var fibre = NutritionPrecision.Field(DiaryPortions.Number(entry["fiber"]));
             string amount;
             if (entry["type"]?.ToString() == "drink")
             {
@@ -425,9 +428,9 @@ internal sealed partial class DiaryEditorPage : ContentPage
                     : "Mixed portion";
             }
 
-            _portionDescription =
-                $"{kcal:0.#} kcal \u00b7 Protein {protein:0.#} g\nCarbs {carbs:0.#} g \u00b7 Fat {fat:0.#} g \u00b7 Fibre {fibre?.ToString("0.#") ?? "unknown"}\n{parts}"
-                    .TrimEnd();
+            _portionDescription = ($"{kcal:0.##} kcal \u00b7 Protein {protein:0.##} g\nCarbs {carbs:0.##} g " +
+                                   $"\u00b7 Fat {fat:0.##} g \u00b7 Fibre {fibre?.ToString("0.##") ?? "unknown"}\n{parts}")
+                .TrimEnd();
             var summary = new VerticalStackLayout
             {
                 Spacing = 7,
@@ -435,10 +438,10 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 {
                     NutritionLayout.Heading("Portion preview"),
                     NutritionLayout.Row(Text(amount, true),
-                        NutritionLayout.IconHeading($"{kcal:0.#} kcal", NutritionSymbol.Calories)),
-                    NutritionLayout.Row(Text($"Protein {protein:0.#} g"), Text($"Carbs {carbs:0.#} g")),
-                    NutritionLayout.Row(Text($"Fat {fat:0.#} g"),
-                        Text(fibre is double grams ? $"Fibre {grams:0.#} g" : "Fibre unknown"))
+                        NutritionLayout.IconHeading($"{kcal:0.##} kcal", NutritionSymbol.Calories)),
+                    NutritionLayout.Row(Text($"Protein {protein:0.##} g"), Text($"Carbs {carbs:0.##} g")),
+                    NutritionLayout.Row(Text($"Fat {fat:0.##} g"),
+                        Text(fibre is double grams ? $"Fibre {grams:0.##} g" : "Fibre unknown"))
                 }
             };
             if (_pieceSize is double size)
@@ -584,7 +587,6 @@ internal sealed partial class DiaryEditorPage : ContentPage
                     $"{_portionDescription}\nNotes: {entry.Entry["notes"]}\nUse this version with your draft?",
                     "Use version", "Keep draft"))
             {
-                _useDraftBasis = _editableBasis && !_basis.Select(field => field.Text).SequenceEqual(_initialBasis);
                 _model.ReapplyAgainst(entry);
                 UpdatePreview();
                 SetStatus(_status, "Your inputs were kept. Review the portion preview, then save again.");

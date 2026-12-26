@@ -1,4 +1,5 @@
 using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.DTO.Nutrition;
 
 namespace MomentumGroves.Mobile.Views.Nutrition;
@@ -417,13 +418,12 @@ internal static class NutritionLayout
     /// <returns>The grouped value without an unnecessary decimal zero.</returns>
     private static string FormatAmount(double value)
     {
-        // Exact binary midpoints between tenths are odd quarters. Web rounds those away from zero.
-        if (Math.Abs(value % .5) == .25)
+        if (NutritionPrecision.DisplayAmount(value) is not double displayed)
         {
-            value = Math.Round(value, 1, MidpointRounding.AwayFromZero);
+            return "Unknown";
         }
 
-        var text = value.ToString("N1", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
+        var text = displayed.ToString("N1", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
         return text.EndsWith(".0", StringComparison.Ordinal) ? text[..^2] : text;
     }
 

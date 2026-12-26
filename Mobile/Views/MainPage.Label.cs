@@ -1,5 +1,7 @@
-using System.Globalization;
+using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 using MomentumGroves.Core.Nutrition;
+using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Models;
 
 namespace MomentumGroves.Mobile.Views;
@@ -8,14 +10,13 @@ public partial class MainPage
 {
     private bool _createServing;
     private bool _portionValues;
-    private LabelColumn? _printedPortion;
 
     /// <summary>Ends a scan continuation without clearing the food draft.</summary>
     private void ResetServingIntent()
     {
         _createServing = false;
         _portionValues = false;
-        _printedPortion = null;
+
         ExistingFoodButton.IsVisible = false;
         ServingInput.IsVisible = ServingLabel.IsVisible = NormalizedPreview.IsVisible = false;
         ServingInput.Text = "";
@@ -83,7 +84,6 @@ public partial class MainPage
         _portionValues = column.Serving;
         if (_portionValues)
         {
-            _printedPortion = column;
             BasisLabel.Text = "Nutrition per serving · unit";
             UnitInput.Items[0] = "g";
             UnitInput.Items[1] = "ml";
@@ -92,7 +92,7 @@ public partial class MainPage
 
         ExistingFoodButton.IsVisible = _portionValues;
         ServingInput.IsVisible = ServingLabel.IsVisible = true;
-        ServingInput.Text = portion.Unit == column.Unit ? FormatField(portion.Quantity) : "";
+        SetMeasurement(ServingInput, portion.Unit == column.Unit ? portion.Quantity : null);
         FormStatus.Text = _portionValues
             ? "Check the printed serving values. Save the food per 100 first, then review and save its serving."
             : "Check the per-100 values. Save the food first, then review and save its serving.";
@@ -110,7 +110,7 @@ public partial class MainPage
         }
 
         var unit = UnitInput.SelectedIndex == 1 ? "ml" : "g";
-        var amount = TryNumber(ServingInput.Text, out var value) ? value : (double?)null;
+        var amount = TryReadNumber(ServingInput, out var value) && value > 0 ? value : (double?)null;
         var portion = new LabelColumn(true, amount, unit, null, null, null, null, null)
             { ProductName = NameInput.Text };
         try
@@ -134,40 +134,32 @@ public partial class MainPage
         var unit = UnitInput.SelectedIndex == 1 ? "ml" : "g";
         ServingLabel.Text = $"Serving quantity ({unit}) *";
         NormalizedPreview.IsVisible = _portionValues;
-        if (!_portionValues || !TryNumber(ServingInput.Text, out var quantity) || quantity <= 0)
+        if (!_portionValues || !TryReadNumber(ServingInput, out var quantity) || quantity <= 0)
         {
             NormalizedPreview.Text = "";
             return;
         }
 
-        var food = NormalizedFood(quantity, unit);
-        NormalizedPreview.Text = $"Per 100 {unit} · {Describe(food)}";
+        try
+        {
+            var food = NormalizedFood(quantity, unit, ReadFoodInput());
+            NormalizedPreview.Text = $"Per 100 {unit} · {Describe(food)}";
+        }
+        catch (Exception exception) when (exception is DataStoreException or ArgumentException)
+        {
+            NormalizedPreview.Text = exception.Message;
+        }
     }
 
-    /// <summary>Scales the reviewed fields once, leaving incomplete measurements unknown.</summary>
+    /// <summary>Scales the reviewed fields once in the confirmed unit.</summary>
     /// <param name="quantity">Positive quantity in the selected unit.</param>
     /// <param name="unit">The selected physical unit.</param>
+    /// <param name="input">The validated portion measurements.</param>
     /// <returns>The exact food fields used for preview and saving.</returns>
-    private LabelColumn NormalizedFood(double quantity, string unit)
+    private static LabelColumn NormalizedFood(double quantity, string unit, Nutrients input)
     {
-        var original = _printedPortion;
-        return new LabelColumn(true, quantity, unit, Reviewed(KcalInput, original?.Kcal),
-            Reviewed(ProteinInput, original?.Protein), Reviewed(CarbsInput, original?.Carbs),
-            Reviewed(FatInput, original?.Fat), Reviewed(FiberInput, original?.Fibre)).PerHundred(quantity, unit);
-    }
-
-    /// <summary>Avoids rounding a kJ conversion or milligram amount twice before normalization.</summary>
-    /// <param name="input">The user's reviewed field.</param>
-    /// <param name="original">The original reading before display rounding.</param>
-    /// <returns>The edited value or the original measurement when unchanged.</returns>
-    private static double? Reviewed(Entry input, double? original)
-    {
-        if (original != null && input.Text == FormatField(original))
-        {
-            return original;
-        }
-
-        return TryNumber(input.Text, out var amount) ? amount : null;
+        var portion = new LabelColumn(true, quantity, unit, input.Kcal, input.Protein, input.Carbs, input.Fat, input.Fiber);
+        return portion.PerHundred(quantity, unit);
     }
 
     /// <summary>Summarizes scanned or normalized amounts without replacing missing fields with zero.</summary>
@@ -175,9 +167,11 @@ public partial class MainPage
     /// <returns>Human-readable amounts for review.</returns>
     private static string Describe(LabelColumn column)
     {
-        return $"{column.Kcal?.ToString("0.##") ?? "?"} kcal · Protein {column.Protein?.ToString("0.##") ?? "?"} g · " +
-               $"Carbs {column.Carbs?.ToString("0.##") ?? "?"} g · Fat {column.Fat?.ToString("0.##") ?? "?"} g · " +
-               $"Fibre {column.Fibre?.ToString("0.##") ?? "?"} g";
+        var values = NutritionPrecision.DisplayValues(new(column.Kcal, column.Protein, column.Carbs, column.Fat,
+            column.Fibre));
+        return $"{values.Kcal?.ToString("0.##") ?? "?"} kcal · Protein {values.Protein?.ToString("0.##") ?? "?"} g · " +
+               $"Carbs {values.Carbs?.ToString("0.##") ?? "?"} g · Fat {values.Fat?.ToString("0.##") ?? "?"} g · " +
+               $"Fibre {values.Fiber?.ToString("0.##") ?? "?"} g";
     }
 
     /// <summary>Selects a single source of nutrient values without merging manufacturer rounding differences.</summary>
@@ -229,14 +223,6 @@ public partial class MainPage
         };
     }
 
-    /// <summary>Formats nutrition and quantities at the shared input precision.</summary>
-    /// <param name="value">Recognized value, if available.</param>
-    /// <returns>Editable text or an empty field.</returns>
-    private static string FormatField(double? value)
-    {
-        return ServingRules.Field(value)?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
-    }
-
     /// <summary>Protects retained manual input before a successful scan replaces the nutrition fields.</summary>
     /// <param name="replaceName">Whether the barcode lookup also replaces the product name.</param>
     /// <returns>Whether the new data may replace the draft.</returns>
@@ -265,13 +251,13 @@ public partial class MainPage
         }
 
         UnitInput.SelectedIndex = column.Unit == "ml" ? 1 : 0;
-        KcalInput.Text = FormatField(column.Kcal);
-        ProteinInput.Text = FormatField(column.Protein);
-        CarbsInput.Text = FormatField(column.Carbs);
-        FatInput.Text = FormatField(column.Fat);
-        FiberInput.Text = FormatField(column.Fibre);
+        SetMeasurement(KcalInput, column.Kcal);
+        SetMeasurement(ProteinInput, column.Protein);
+        SetMeasurement(CarbsInput, column.Carbs);
+        SetMeasurement(FatInput, column.Fat);
+        SetMeasurement(FiberInput, column.Fibre);
         FormStatus.Text =
-            "Check the unit and every value before saving. Complete missing fields and leave unknown fibre blank.";
+            "Check the unit and values before saving. Blank nutrition fields are saved as zero.";
         FormStatus.IsVisible = true;
     }
 }

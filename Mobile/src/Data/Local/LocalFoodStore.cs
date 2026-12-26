@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MomentumGroves.Core.Nutrition;
+using MomentumGroves.Infrastructure.Mapping;
 using MomentumGroves.Models;
 using MomentumGroves.Mobile.DTO;
 
@@ -45,8 +46,10 @@ public sealed class LocalFoodStore : IFoodStore
     /// </summary>
     /// <param name="food">The new or edited food.</param>
     /// <returns>The saved pending food including any attached servings.</returns>
+    /// <exception cref="DataStoreException">The nutrition or unit is invalid for the pending food.</exception>
     public async Task<FoodDto?> SaveAsync(FoodDto food)
     {
+        LibraryFoodMapping.PrepareNutritionForSave(food);
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -137,7 +140,7 @@ public sealed class LocalFoodStore : IFoodStore
         }
 
         ServingRules.Validate(serving.Name, serving.Weight, true);
-        ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, serving.Weight);
+        ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, serving.Weight);
     }
 
     /// <summary>Compares the persisted source fields independently of attached serving requests.</summary>

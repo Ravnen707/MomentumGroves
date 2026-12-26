@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Models;
 
 namespace MomentumGroves.Mobile.Service;
@@ -414,7 +415,8 @@ public static class NutritionLabel
 
         var quantity = Parse(basis?.Groups["amount"].Value);
         var unit = basis?.Groups["unit"].Value;
-        var kcal = fields.TryGetValue("kcal", out var printed) ? printed : fields.GetValueOrDefault("kj") / 4.184;
+        var kcal = fields.TryGetValue("kcal", out var printed)
+            ? printed : NutrientValue.Kilocalories(fields.GetValueOrDefault("kj"));
         return new LabelColumn(basis?.Groups["portion"].Success == true, quantity,
             string.IsNullOrEmpty(unit) ? null : unit,
             kcal, fields.GetValueOrDefault("protein"), fields.GetValueOrDefault("carbs"),

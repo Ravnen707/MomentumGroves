@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Models;
 
 namespace MomentumGroves.Mobile.Service;
@@ -16,6 +17,10 @@ public sealed class OpenFoodFactsService
     /// <summary>
     /// Looks up a barcode and returns nutrition per 100 grams or millilitres.
     /// </summary>
+    /// <param name="barcode">The scanned EAN or UPC digits.</param>
+    /// <param name="cancellationToken">Cancels an obsolete lookup.</param>
+    /// <returns>The identified product or null if no product was found.</returns>
+    /// <exception cref="InvalidOperationException">The barcode or returned product details are incomplete.</exception>
     public async Task<ScannedFood?> LookupAsync(string barcode, CancellationToken cancellationToken = default)
     {
         if (!Regex.IsMatch(barcode, @"^\d{8,14}$"))
@@ -45,24 +50,20 @@ public sealed class OpenFoodFactsService
         }
 
         var kcal = ReadNumber(nutrients, "energy-kcal_100g");
-        if (kcal is null && ReadNumber(nutrients, "energy_100g") is { } kj)
+        if (kcal is null && ReadNumber(nutrients, "energy_100g") is { } kilojoules)
         {
-            kcal = kj / 4.184;
+            kcal = NutrientValue.Kilocalories(kilojoules);
         }
 
         var protein = ReadNumber(nutrients, "proteins_100g");
         var carbs = ReadNumber(nutrients, "carbohydrates_100g");
         var fat = ReadNumber(nutrients, "fat_100g");
-        if (kcal is null || protein is null || carbs is null || fat is null)
-        {
-            throw new InvalidOperationException(
-                "Some required nutrition values are missing. Enter them manually.");
-        }
+        var values = NutrientValue.ResolveInput(new(kcal, protein, carbs, fat, ReadNumber(nutrients, "fiber_100g")));
 
         var quantity = ReadString(product, "quantity") ?? string.Empty;
         var liquid = Regex.IsMatch(quantity, @"\b(?:\d+[.,]?\d*\s*)?(?:ml|cl|dl|l)\b", RegexOptions.IgnoreCase);
-        return new ScannedFood(name, liquid ? "ml" : "g", kcal.Value, protein.Value, carbs.Value, fat.Value,
-            ReadNumber(nutrients, "fiber_100g"));
+        return new ScannedFood(name, liquid ? "ml" : "g", values.Kcal!.Value, values.Protein!.Value,
+            values.Carbs!.Value, values.Fat!.Value, values.Fiber);
     }
 
     private static string? ReadString(JsonElement parent, string key)
@@ -72,9 +73,15 @@ public sealed class OpenFoodFactsService
             : null;
     }
 
+    /// <summary>Reads a nonnegative product measurement supplied as a number or a numeric string.</summary>
+    /// <param name="parent">The product's nutrient object.</param>
+    /// <param name="key">The requested nutrient property.</param>
+    /// <returns>The original measurement, or null if omitted.</returns>
+    /// <exception cref="InvalidOperationException">The supplied value is invalid or negative.</exception>
     private static double? ReadNumber(JsonElement parent, string key)
     {
-        if (!parent.TryGetProperty(key, out var value))
+        if (!parent.TryGetProperty(key, out var value) || value.ValueKind == JsonValueKind.Null ||
+            value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.GetString()))
         {
             return null;
         }
@@ -87,6 +94,11 @@ public sealed class OpenFoodFactsService
                 CultureInfo.InvariantCulture, out number);
         }
 
-        return valid && double.IsFinite(number) && number >= 0 ? number : null;
+        if (!valid || !NutrientValue.IsNonNegative(number))
+        {
+            throw new InvalidOperationException("The product has invalid nutrition values. Check the printed label.");
+        }
+
+        return number;
     }
 }
