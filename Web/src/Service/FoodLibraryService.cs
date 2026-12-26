@@ -69,15 +69,17 @@ public sealed class FoodLibraryService
     }
 
     /// <summary>
-    /// Validates and saves a library food.
+    /// Validates and saves a library food with omitted nutrition resolved to zero.
     /// </summary>
     /// <param name="id">The existing food ID or null to create a food.</param>
     /// <param name="food">The food details and nutrition values.</param>
     /// <param name="version">The version of the food originally loaded by the editor.</param>
     /// <returns>The ID of the saved food.</returns>
+    /// <exception cref="ArgumentException">The name, unit or nutrition values are invalid.</exception>
     public long SaveFood(long? id, SaveLibraryFood food, string? version = null)
     {
-        if (food.Unit is not ("g" or "ml") || !HasValidFoodNutrition(food))
+        food = ResolveFoodInput(food);
+        if (!HasValidFoodNutrition(food))
         {
             throw new ArgumentException("Invalid food details.");
         }
@@ -158,10 +160,11 @@ public sealed class FoodLibraryService
     /// <param name="id">The existing recipe ID or null to create a recipe.</param>
     /// <param name="recipe">The recipe details and ingredients.</param>
     /// <returns>The ID of the saved recipe.</returns>
+    /// <exception cref="ArgumentException">The recipe or an ingredient is invalid.</exception>
     public long SaveRecipe(long? id, SaveRecipe recipe)
     {
         if (string.IsNullOrWhiteSpace(recipe.Name) || recipe.Name.Length > 200 ||
-            recipe.FinishedWeight is double w && (!double.IsFinite(w) || w <= 0) ||
+            recipe.FinishedWeight is double finishedWeight && !NutritionPortions.IsPositive(finishedWeight) ||
             recipe.Ingredients is null || recipe.Ingredients.Count == 0 ||
             recipe.Ingredients.Any(ingredient => !IsValidRecipeIngredient(ingredient)))
         {
@@ -175,7 +178,10 @@ public sealed class FoodLibraryService
             throw new ArgumentException("The recipe does not contain valid details.");
         }
 
-        return _repository.SaveRecipe(id, recipe);
+        var ingredients = recipe.Ingredients.Select(ingredient => ingredient.ManualFood is { } manual
+            ? ingredient with { ManualFood = ResolveFoodInput(manual) }
+            : ingredient).ToList();
+        return _repository.SaveRecipe(id, recipe with { Ingredients = ingredients });
     }
 
     /// <summary>
@@ -185,7 +191,7 @@ public sealed class FoodLibraryService
     /// <returns>True when the ingredient can be saved.</returns>
     private static bool IsValidRecipeIngredient(RecipeIngredientInput? ingredient)
     {
-        if (ingredient is null || !double.IsFinite(ingredient.Amount) || ingredient.Amount <= 0)
+        if (ingredient is null || !NutritionPortions.IsPositive(ingredient.Amount))
         {
             return false;
         }
@@ -195,19 +201,29 @@ public sealed class FoodLibraryService
             return ingredient.FoodId is > 0;
         }
 
-        return ingredient.FoodId is null && food.Unit is ("g" or "ml" or "pc") && HasValidFoodNutrition(food);
+        return ingredient.FoodId is null && HasValidFoodNutrition(food, allowPieces: true);
     }
 
-    /// <summary>
-    /// Validates a food name and its numeric nutrition values.
-    /// </summary>
-    /// <param name="food">The food details to validate.</param>
-    /// <returns>True when the name and nutrition values are valid.</returns>
-    private static bool HasValidFoodNutrition(SaveLibraryFood food)
+    /// <summary>Applies input defaults only to explicit library writes.</summary>
+    /// <param name="food">The submitted food or manual ingredient.</param>
+    /// <returns>The draft with its missing fibre resolved. Other fields already default to zero on binding.</returns>
+    private static SaveLibraryFood ResolveFoodInput(SaveLibraryFood food)
     {
+        var values = NutrientValue.ResolveInput(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber));
+        return food with { Fiber = values.Fiber };
+    }
+
+    /// <summary>Checks the food name and its measured nutrition basis.</summary>
+    /// <param name="food">The food details to validate.</param>
+    /// <param name="allowPieces">Whether the input represents a manual recipe ingredient.</param>
+    /// <returns>True when the name, unit and nutrition are valid.</returns>
+    private static bool HasValidFoodNutrition(SaveLibraryFood food, bool allowPieces = false)
+    {
+        var values = new Nutrients(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber);
         return !string.IsNullOrWhiteSpace(food.Name) && food.Name.Length <= 200 &&
-               new[] { food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber ?? 0 }
-                   .All(NutrientValue.IsNonNegative);
+               (allowPieces && food.Unit == "pc"
+                   ? NutrientValue.IsValid(values)
+                   : NutrientValue.IsValidFood(food.Unit, values));
     }
 
     /// <summary>
@@ -288,11 +304,12 @@ public sealed class FoodLibraryService
     /// <param name="carbs">The source carbohydrates.</param>
     /// <param name="fat">The source fat.</param>
     /// <param name="fiber">The source fibre, if known.</param>
-    /// <returns>The scaled nutrition.</returns>
+    /// <returns>Unrounded serving nutrition.</returns>
+    /// <exception cref="ArgumentException">The serving cannot be scaled from its source.</exception>
     private static ServingNutrition Scale(SaveServing serving, double referenceWeight, double kcal, double protein,
         double carbs, double fat, double? fiber)
     {
-        var nutrients = ServingRules.Scale(new Nutrients(kcal, protein, carbs, fat, fiber), referenceWeight,
+        var nutrients = ServingRules.Calculate(new Nutrients(kcal, protein, carbs, fat, fiber), referenceWeight,
             serving.Weight);
         return new ServingNutrition(serving.Name.Trim(), serving.Weight, nutrients.Kcal!.Value,
             nutrients.Protein!.Value, nutrients.Carbs!.Value, nutrients.Fat!.Value, nutrients.Fiber);

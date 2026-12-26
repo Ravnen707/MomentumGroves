@@ -1,9 +1,17 @@
+import {displayNutrition, initializeNutritionRuntime, nutritionTotals, portion, portionNutrition} from "../tracking/nutrition-runtime.js";
 import {setupLibraryPages} from "./library-pages.js";
 import {parseDecimal as number} from "../core/utils.js";
 import {nutritionSummary} from "./ingredient-row.js";
 import {
-    formatNutritionInput, limitNutritionInputPrecision, nutritionFields, readManualIngredient
+    bindNutritionInputs, readNutrition, showMeasurement, nutritionFields, readManualIngredient
 } from "./nutrition-inputs.js?v=manual-ingredients";
+
+try {
+    await initializeNutritionRuntime();
+} catch (error) {
+    document.querySelector('#library-food-message, #library-recipe-message').textContent = 'Could not load nutrition calculations.';
+    throw error;
+}
 
 (() => {
     const $ = (selector, root = document) => root.querySelector(selector);
@@ -14,7 +22,7 @@ import {
         return node;
     };
 
-    const fmt = value => Number(value).toLocaleString('en-GB', {maximumFractionDigits: 2});
+    const fmt = value => displayNutrition(Number(value)).toLocaleString('en-GB', {maximumFractionDigits: 2});
     const request = async (url, options) => {
         const response = await fetch(url, options);
         if (!response.ok) {
@@ -37,7 +45,7 @@ import {
 
     if (foodPage) {
         const form = $('#library-food-form');
-        limitNutritionInputPrecision(form);
+        bindNutritionInputs(form);
         const search = $('#library-food-search');
         const savedSearch = $('#library-saved-search');
         const moreButton = $('#library-food-more');
@@ -56,7 +64,7 @@ import {
             form.elements.namedItem('name').value = food.name ?? '';
             form.elements.namedItem('unit').value = food.unit ?? '';
             for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {
-                form.elements.namedItem(key).value = formatNutritionInput(food[key]);
+                showMeasurement(form.elements.namedItem(key), food[key]);
             }
             $('#library-food-heading').textContent = editId ? 'Edit food' : 'Create food manually';
             form.scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -130,10 +138,12 @@ import {
         $('#library-food-reset').onclick = reset;
         form.addEventListener('submit', async event => {
             event.preventDefault();
-            const value = Object.fromEntries(['name', 'unit', 'kcal', 'protein', 'carbs', 'fat',
-                'fiber'].map(key => [key, form.elements.namedItem(key).value]));
-            for (const key of ['kcal', 'protein', 'carbs', 'fat']) value[key] = number(value[key]);
-            value.fiber = value.fiber === '' ? null : number(value.fiber);
+            const nutrition = readNutrition(form);
+            if (!nutrition) {
+                message.textContent = 'Enter nonnegative nutrition values or leave fields blank.';
+                return;
+            }
+            const value = {name: form.elements.namedItem('name').value, unit: form.elements.namedItem('unit').value, ...nutrition};
             try {
                 await send(editId ? foodUrl(editId, editVersion) : '/api/library/foods', editId ? 'PUT' : 'POST',
                     value);
@@ -165,7 +175,7 @@ import {
         const manualForm = $('#food-form', manualDialog);
         const manualWarning = $('#recipe-manual-warning');
         const manualInput = key => manualForm.elements.namedItem(key);
-        limitNutritionInputPrecision(manualForm);
+        bindNutritionInputs(manualForm);
         let foods = [], ingredients = [], editId = null;
         let manualItem = null;
         let enterWholeRecipe = false;
@@ -182,7 +192,7 @@ import {
             manualInput('grams').value = item?.amount ?? 100;
             manualInput('unit').value = food?.unit ?? 'g';
             for (const key of nutritionFields) {
-                manualInput(key).value = formatNutritionInput(food?.[key] == null ? null : food[key] * item.amount / 100);
+                showMeasurement(manualInput(key), portion(food?.[key], item?.amount));
             }
             $('#food-editor-heading', manualDialog).textContent = wholeRecipe ? 'Enter recipe nutrition' : 'Edit manual ingredient';
             $('#food-add-ingredient', manualDialog).textContent = wholeRecipe ? 'Apply nutrition' : 'Update ingredient';
@@ -193,14 +203,9 @@ import {
             const manualFood = {name, unit};
             for (const key of nutritionFields) {
                 const previous = manualItem?.manualFood[key];
-                const unchanged = manualItem && amount === manualItem.amount && unit === manualItem.manualFood.unit
-                    && manualInput(key).value === formatNutritionInput(
-                        previous == null ? null : previous * amount / 100);
-                if (unchanged) {
-                    manualFood[key] = previous;
-                } else {
-                    manualFood[key] = entered[key] == null ? null : entered[key] / amount * 100;
-                }
+                const unchanged = previous != null && amount === manualItem.amount && unit === manualItem.manualFood.unit
+                    && entered[key] === portion(previous, amount);
+                manualFood[key] = unchanged ? previous : portion(entered[key], 100, amount);
             }
             return manualFood;
         }
@@ -209,7 +214,7 @@ import {
             if (!manualForm.reportValidity()) return;
             const entered = readManualIngredient(manualForm);
             if (!entered) {
-                manualWarning.textContent = 'Check the name, amount and all four nutritional values.';
+                manualWarning.textContent = 'Check the name, amount and any entered nutrition values.';
                 return;
             }
 
@@ -263,8 +268,7 @@ import {
                 details.append(el('strong', food.name), nutrition);
                 const showNutrition = () => {
                     nutrition.textContent = item.amount > 0
-                        ? nutritionSummary(Object.fromEntries(['kcal', 'protein', 'carbs', 'fat', 'fiber'].map(key =>
-                            [key, food[key] == null ? null : food[key] * item.amount / 100])), fmt)
+                        ? nutritionSummary(portionNutrition(food, item.amount), fmt)
                         : '';
                 };
                 showNutrition();
@@ -304,11 +308,9 @@ import {
         };
         const preview = () => {
             const weight = number(form.elements.namedItem('finishedWeight').value);
-            const totals = key => ingredients.reduce((sum, item) => {
-                const food = ingredientFood(item);
-                const value = Number(food?.[key]);
-                return sum + (Number.isFinite(value) && item.amount > 0 ? value * item.amount / 100 : 0);
-            }, 0);
+            const measured = ingredients.filter(item => Number.isFinite(item.amount) && item.amount > 0);
+            const amounts = nutritionTotals(measured.map(ingredientFood), measured.map(item => item.amount));
+            const totals = key => amounts[key];
             const nutrients = {kcal: ' kcal', protein: ' g', carbs: ' g', fat: ' g'};
             for (const [key, suffix] of Object.entries(nutrients)) {
                 const field = $(`#recipe-live-${key}`);
@@ -442,11 +444,16 @@ import {
                 message.textContent = 'Choose ingredients and valid amounts.';
                 return;
             }
-            const weight = form.elements.namedItem('finishedWeight').value;
+            const weight = form.elements.namedItem('finishedWeight').value.trim();
+            const finishedWeight = weight ? number(weight) : null;
+            if (finishedWeight !== null && (!Number.isFinite(finishedWeight) || finishedWeight <= 0)) {
+                message.textContent = 'Enter a positive meal weight or leave it blank.';
+                return;
+            }
             const manualRecipe = wholeRecipeNutrition();
             const value = {
                 name: recipeName.value,
-                finishedWeight: weight ? number(weight) : null,
+                finishedWeight,
                 ingredients: ingredients.map(item => ({
                     foodId: item.foodId,
                     amount: item.amount,

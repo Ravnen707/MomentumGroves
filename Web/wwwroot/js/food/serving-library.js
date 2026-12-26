@@ -1,11 +1,11 @@
 import {setupLibraryPages} from './library-pages.js';
 import {saveDialog} from '../modals/save-dialog.js';
 import {parseDecimal} from '../core/utils.js';
-import {initializeNutritionRuntime} from '../tracking/nutrition-runtime.js';
+import {initializeNutritionRuntime, servingPreview} from '../tracking/nutrition-runtime.js';
 import {formatNutritionInput} from './nutrition-inputs.js?v=manual-ingredients';
 import {nutritionSummary} from './ingredient-row.js?v=diary-units';
 import {
-    debounceSearch, deleteServing, libraryRequest, resultButton, saveServing, scaleNutrition, servingNutrition
+    debounceSearch, deleteServing, libraryRequest, resultButton, saveServing, servingNutrition
 } from './serving-data.js?v=my-servings';
 
 const list = document.querySelector('#library-serving-list');
@@ -98,7 +98,7 @@ function updatePreview() {
     sourceSelection.textContent = selected ? `Selected: ${selected.name}` : 'Choose an ingredient or recipe.';
     const weight = parseDecimal(input('weight').value);
     const nutrition = selected && Number.isFinite(weight) && weight > 0
-        ? scaleNutrition(selected.nutrition, weight / selected.weight) : null;
+        ? servingPreview(selected.nutrition, weight, selected.weight) : null;
     const valid = nutrition && Object.values(nutrition).every(value => value === null || Number.isFinite(value));
     const weightError = selected && !valid && input('weight').value ? 'Enter a valid serving quantity greater than zero.' : '';
     preview.textContent = valid ? nutritionSummary(nutrition, formatNutritionInput) : weightError;
@@ -150,10 +150,7 @@ input('source').addEventListener('change', () => {
     updatePreview();
     loadSources(0);
 });
-input('weight').addEventListener('input', event => {
-    event.target.value = event.target.value.replace(/^(\d*[.,]\d{2})\d+$/, '$1');
-    updatePreview();
-});
+input('weight').addEventListener('input', updatePreview);
 document.querySelector('#create-serving').addEventListener('click', () => openEditor());
 document.querySelector('#cancel-serving-editor').addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => loadSources(null));

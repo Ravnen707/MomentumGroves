@@ -1,16 +1,17 @@
+import {wholeServings, portionNutrition, resolveNutrition} from '../tracking/nutrition-runtime.js';
 import {formatNutritionInput} from './nutrition-inputs.js?v=manual-ingredients';
 import {nutritionSummary} from './ingredient-row.js?v=diary-units';
-import {debounceSearch, resultButton, scaleNutrition, searchServings, servingNutrition} from './serving-data.js?v=my-servings';
+import {debounceSearch, resultButton, searchServings, servingNutrition} from './serving-data.js?v=my-servings';
 
-export function servingMealItem(basis, count) {
-    if (!basis || !Number.isSafeInteger(count) || count < 1) return null;
-    const values = {grams: basis.weight * count, ...scaleNutrition(basis, count)};
-    if (values.grams <= 0 || !Object.values(values).every(value => value === null || Number.isFinite(value))) return null;
-    if (basis.unit) {
-        for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) {
-            if (values[key] != null) values[key] = Number(formatNutritionInput(values[key]));
-        }
+export function servingMealItem(basis, count, historical = false) {
+    if (!basis || !wholeServings(count)) return null;
+    if (!historical) {
+        const nutrition = resolveNutrition(['kcal', 'protein', 'carbs', 'fat', 'fiber'].map(key => String(basis[key] ?? '')));
+        if (!nutrition) return null;
+        basis = {...basis, ...nutrition};
     }
+    const values = {grams: basis.weight * count, ...portionNutrition(basis, count, 1)};
+    if (values.grams <= 0 || !Object.values(values).every(value => value === null || Number.isFinite(value))) return null;
     return {name: basis.name, unit: basis.unit ?? 'g', servingBasis: basis, servingQuantity: count, ...values};
 }
 

@@ -1,7 +1,8 @@
+import {portionNutrition} from "../tracking/nutrition-runtime.js";
 import {saveDialog} from "../modals/save-dialog.js";
 import {FOOD_KEY, read, write} from "../core/storage.js";
 import {parseDecimal, fmt} from "../core/utils.js";
-import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
+import {formatNutritionInput, showMeasurement, readNutrition, bindNutritionInputs} from "./nutrition-inputs.js";
 
 function setupDrinks(picker, refresh) {
     const dialog = document.querySelector('#drink-dialog');
@@ -10,7 +11,7 @@ function setupDrinks(picker, refresh) {
         status = document.querySelector('#drink-status'), form = document.querySelector('#drink-form'),
         warning = document.querySelector('#drink-warning');
     const fields = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
-    limitNutritionInputPrecision(form);
+    bindNutritionInputs(form);
     let timer = null, request = null, searchId = 0;
     const defaults = [{
         name: 'Water',
@@ -35,23 +36,23 @@ function setupDrinks(picker, refresh) {
             results.textContent = 'No products found. You can still create a drink manually.';
             return;
         }
-        for (const p of products) {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'drink-result';
-            b.textContent = p.name + ' · ' + p.source;
-            b.addEventListener('click', () => choose(p));
-            results.append(b);
+        for (const product of products) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'drink-result';
+            button.textContent = product.name + ' · ' + product.source;
+            button.addEventListener('click', () => choose(product));
+            results.append(button);
         }
     };
 
-    function choose(p) {
+    function choose(product) {
         form.hidden = false;
-        form.elements.name.value = p.name;
+        form.elements.name.value = product.name;
         form.elements.ml.value = 500;
-        for (const k of fields) form.elements[k].value = formatNutritionInput(p[k]);
+        for (const key of fields) showMeasurement(form.elements[key], product[key]);
         document.querySelector('#drink-source').textContent =
-            'Source: ' + p.source + '. Always check the values against the packaging.';
+            'Source: ' + product.source + '. Always check the values against the packaging.';
         warning.textContent = '';
         results.replaceChildren();
         status.textContent = 'Product selected. Check the values and press Save.';
@@ -61,12 +62,12 @@ function setupDrinks(picker, refresh) {
     function recalc() {
         const ml = parseDecimal(form.elements.ml.value);
         document.querySelector('#drink-amount-heading').textContent = `For ${fmt(ml)} ml`;
-        for (const k of fields) {
-            const raw = form.elements[k].value;
-            const value = parseDecimal(raw);
-            const unit = k === 'kcal' ? ' kcal' : ' g';
-            document.querySelector('#drink-total-' + k).textContent = raw === '' || !Number.isFinite(value)
-                || !Number.isFinite(ml) ? 'Not specified' : fmt(value * ml / 100) + unit;
+        const values = readNutrition(form);
+        const totals = values && portionNutrition(values, ml);
+        for (const key of fields) {
+            const unit = key === 'kcal' ? ' kcal' : ' g';
+            document.querySelector('#drink-total-' + key).textContent = Number.isFinite(totals?.[key])
+                ? formatNutritionInput(totals[key]) + unit : 'Not specified';
         }
     }
 
@@ -144,18 +145,11 @@ function setupDrinks(picker, refresh) {
             warning.textContent = !name ? 'Enter a drink name.' : 'Enter an amount greater than 0 ml.';
             return;
         }
-        const values = {};
-        for (const k of fields) {
-            const raw = form.elements[k].value;
-            if (k === 'fiber' && raw === '') {
-                values[k] = null;
-                continue;
-            }
-            if (raw === '' || !Number.isFinite(parseDecimal(raw)) || parseDecimal(raw) < 0) {
-                warning.textContent = 'Enter non-negative numbers for calories, protein, carbohydrates and fat. Fibre is optional.';
-                return;
-            }
-            values[k] = parseDecimal(raw);
+        const values = readNutrition(form);
+        const totals = values && portionNutrition(values, ml);
+        if (!totals || !Object.values(totals).every(Number.isFinite)) {
+            warning.textContent = 'Enter valid nonnegative values or leave nutrition fields blank.';
+            return;
         }
         const item = {
             id: crypto.randomUUID(),
@@ -164,9 +158,7 @@ function setupDrinks(picker, refresh) {
             type: 'drink',
             grams: ml,
             ml,
-            notes: 'Drink', ...Object.fromEntries(fields.map(k => [k,
-                values[k] === null ? null : Number((values[k] * ml / 100).toFixed(3))])),
-            per100ml: values
+            notes: 'Drink', ...totals, per100ml: values
         };
         const entries = read(FOOD_KEY, []);
         const submit = form.querySelector('[type="submit"]');

@@ -1,43 +1,53 @@
 import {parseDecimal} from "../core/utils.js";
+import {displayNutrition, resolveNutrition} from "../tracking/nutrition-runtime.js";
 
-const nutritionFields = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
-const nutritionFormat = new Intl.NumberFormat('en-GB', {useGrouping: false, maximumFractionDigits: 2});
+export const nutritionFields = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
+const measurements = new WeakMap();
 
-function formatNutritionInput(value) {
-    return value == null || value === '' || !Number.isFinite(Number(value))
-        ? '' : nutritionFormat.format(Number(value));
+export function formatNutritionInput(value) {
+    return value == null || value === '' ? '' : String(displayNutrition(Number(value)));
 }
 
-function limitNutritionInputPrecision(form) {
-    for (const key of nutritionFields) {
-        const input = form.elements.namedItem(key);
-        input.addEventListener('input', () => {
-            const match = input.value.match(/^(\s*[+-]?\d*[.,]\d{2})\d+\s*$/);
-            if (match) {
-                input.value = match[1];
-            }
+export function showMeasurement(input, value) {
+    input.value = formatNutritionInput(value);
+    measurements.set(input, {value, text: input.value});
+}
+
+function originalMeasurement(input) {
+    const saved = measurements.get(input);
+    return saved && saved.text === input.value ? saved.value : undefined;
+}
+
+export function bindNutritionInputs(form) {
+    const inputs = nutritionFields.map(key => form.elements.namedItem(key));
+    form.addEventListener('reset', () => inputs.forEach(input => measurements.delete(input)));
+    for (const [index, input] of inputs.entries()) {
+        input.addEventListener('input', () => measurements.delete(input));
+        input.addEventListener('blur', () => {
+            if (originalMeasurement(input) !== undefined || !input.value.trim()) return;
+            const values = readNutrition(form);
+            if (values) showMeasurement(input, values[nutritionFields[index]]);
         });
     }
 }
 
-function readManualIngredient(form) {
+export function readNutrition(form, preserveUnknownFiber = false) {
+    const fields = nutritionFields.map(key => {
+        const input = form.elements.namedItem(key);
+        return String(originalMeasurement(input) ?? input.value);
+    });
+    const values = resolveNutrition(fields);
+    if (values && preserveUnknownFiber && originalMeasurement(form.elements.namedItem('fiber')) === null) {
+        values.fiber = null;
+    }
+    return values;
+}
+
+export function readManualIngredient(form) {
     const name = form.elements.namedItem('name').value.trim();
     const grams = parseDecimal(form.elements.namedItem('grams').value);
     const unit = form.elements.namedItem('unit').value;
-    if (!name || !Number.isFinite(grams) || grams <= 0 || !['g', 'ml', 'pc'].includes(unit)) {
-        return null;
-    }
-
-    const ingredient = {name, grams, unit};
-    for (const key of nutritionFields) {
-        const raw = form.elements.namedItem(key).value;
-        const value = key === 'fiber' && raw === '' ? null : parseDecimal(raw);
-        if (value !== null && (!Number.isFinite(value) || value < 0)) {
-            return null;
-        }
-        ingredient[key] = value;
-    }
-    return ingredient;
+    const values = readNutrition(form);
+    if (!name || !Number.isFinite(grams) || grams <= 0 || !['g', 'ml', 'pc'].includes(unit) || !values) return null;
+    return {name, grams, unit, ...values};
 }
-
-export {formatNutritionInput, limitNutritionInputPrecision, nutritionFields, readManualIngredient};

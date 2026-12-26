@@ -80,3 +80,36 @@ export function scaleNutrition(source, ratio) {
 export function bodyMassIndex(weight, height) {
     return exports.BodyMassIndex(weight, height);
 }
+
+const nutritionObject = values => values.length
+    ? Object.fromEntries(nutrientKeys.map((key, index) => [key, values[index]])) : null;
+
+export const resolveNutrition = fields => nutritionObject(exports.NutritionInput(fields));
+export const displayNutrition = (value, overview = false) => exports.DisplayNutrition(value, overview);
+export const wholeServings = count => exports.WholeServings(count);
+export const recipeAmount = (amount, size, toPieces) => exports.RecipeAmount(amount, size, toPieces);
+export const recipeFactor = (recipe, originalUnit, quantity, unit) => exports.RecipeFactor(
+    Number(recipe.grams), originalUnit, quantity, unit, Number(recipe.recipeFinishedWeight ?? NaN), recipe.recipeMeasurementUnit ?? originalUnit);
+
+export function servingPreview(source, quantity, referenceQuantity) {
+    const values = exports.Serving(nutrientKeys.map(key => source[key] ?? 0), quantity, referenceQuantity);
+    const result = nutritionObject(values);
+    if (result && source.fiber == null) result.fiber = null;
+    return result;
+}
+
+export function portion(value, quantity, referenceQuantity = 100) {
+    return value == null ? null : exports.Portion(Number(value), Number(quantity), Number(referenceQuantity));
+}
+
+export function portionNutrition(source, quantity, referenceQuantity = 100) {
+    return nutritionObject(nutrientKeys.map(key => portion(source[key], quantity, referenceQuantity)));
+}
+
+export function nutritionTotals(items, ingredientAmounts = []) {
+    const measurements = items.flatMap(item => nutrientKeys.map(key => Number(item[key] ?? (key === 'fiber' ? NaN : 0))));
+    const totals = nutritionObject(exports.NutritionTotals(measurements, ingredientAmounts));
+    if (!totals) throw new Error("Check the ingredient quantities.");
+    if (Number.isNaN(totals.fiber)) totals.fiber = null;
+    return totals;
+}

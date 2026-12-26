@@ -1,9 +1,9 @@
-import {fmt} from "../core/utils.js";
+import {formatNutritionInput} from "./nutrition-inputs.js";
 import {foodUnit, unitLabel} from "./food-amount.js";
 
-export const roundFoodAmount = value => Number(Number(value).toFixed(2));
+export const roundFoodAmount = value => Number(formatNutritionInput(value));
 
-export function nutritionSummary({kcal, protein, carbs, fat, fiber}, format = fmt) {
+export function nutritionSummary({kcal, protein, carbs, fat, fiber}, format = formatNutritionInput) {
     return `${format(kcal)} kcal · P ${format(protein)} g · C ${format(carbs)} g · F ${format(fat)} g`
         + (fiber == null ? '' : ` · Fibre ${format(fiber)} g`);
 }
