@@ -59,15 +59,28 @@ public sealed class SupabaseSessionService(
             ? Task.FromResult((account, accessToken))
             : throw new DataStoreException("Sign in to Supabase in Settings."), token);
 
-    public Task<T> RpcAsync<T>(string name, object parameters, CancellationToken token = default) where T : class =>
-        UseAsync(async client =>
+    /// <summary>Calls a Supabase function using the current authenticated session.</summary>
+    /// <typeparam name="TResponse">The expected response type.</typeparam>
+    /// <param name="name">The exposed function name.</param>
+    /// <param name="parameters">The named function arguments.</param>
+    /// <param name="token">Cancels queued requests and rejects obsolete responses.</param>
+    /// <returns>The decoded function response.</returns>
+    /// <exception cref="DataStoreException">The session is missing or the function returned no data.</exception>
+    public Task<TResponse> RpcAsync<TResponse>(string name, object parameters, CancellationToken token = default)
+        where TResponse : class
+    {
+        return UseAsync(async client =>
         {
             if (client.Auth.CurrentSession is null)
+            {
                 throw new DataStoreException("Sign in to Supabase in Settings.");
-            var result = await client.Rpc<T>(name, parameters).ConfigureAwait(false);
+            }
+
+            var result = await client.Rpc<TResponse>(name, parameters).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             return result ?? throw new DataStoreException("Supabase returned an empty response.");
         }, token);
+    }
 
     /// <summary>
     /// Calls an authenticated RPC and returns its JSON without discarding unknown document properties.
@@ -100,14 +113,17 @@ public sealed class SupabaseSessionService(
     /// <summary>
     /// Checks the application status independently from the HTTP status.
     /// </summary>
-    /// <typeparam name="T">The successful response shape.</typeparam>
+    /// <typeparam name="TResponse">The successful response shape.</typeparam>
     /// <param name="name">The exposed RPC name.</param>
     /// <param name="arguments">The named RPC arguments.</param>
     /// <param name="expected">The required success status.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <param name="account">The original account for queued or cached operations.</param>
     /// <returns>The validated response.</returns>
-    public async Task<T> CallNutritionAsync<T>(string name, object arguments, string expected, CancellationToken token, string? account = null) where T : class
+    /// <exception cref="NutritionConflictException">The server reported a conflicting change.</exception>
+    /// <exception cref="DataStoreException">The response status or data was unexpected.</exception>
+    public async Task<TResponse> CallNutritionAsync<TResponse>(string name, object arguments, string expected,
+        CancellationToken token, string? account = null) where TResponse : class
     {
         var json = await RpcJsonAsync(name, arguments, token, account).ConfigureAwait(false);
         using var document = JsonDocument.Parse(json);
@@ -121,7 +137,8 @@ public sealed class SupabaseSessionService(
             throw new DataStoreException(status == "invalid" ? "Supabase rejected these values. Review the form." :
                 "Supabase returned an unexpected nutrition response.");
         }
-        return document.RootElement.Deserialize<T>(SupabaseJson.Options) ?? throw new DataStoreException("Supabase returned no nutrition data.");
+        return document.RootElement.Deserialize<TResponse>(SupabaseJson.Options)
+            ?? throw new DataStoreException("Supabase returned no nutrition data.");
     }
 
     /// <summary>
@@ -131,8 +148,8 @@ public sealed class SupabaseSessionService(
     /// <param name="token">Cancels waiting or prevents dispatch.</param>
     /// <param name="classifyNutritionTransport">Whether transport failures should defer nutrition replay.</param>
     /// <returns>The operation result.</returns>
-    /// <typeparam name="T">The operation result type.</typeparam>
-    private async Task<T> UseAsync<T>(Func<global::Supabase.Client, Task<T>> action,
+    /// <typeparam name="TResult">The operation result type.</typeparam>
+    private async Task<TResult> UseAsync<TResult>(Func<global::Supabase.Client, Task<TResult>> action,
         CancellationToken token = default, bool classifyNutritionTransport = false)
     {
         // The SDK exposes one mutable authenticated client and no per-RPC cancellation.

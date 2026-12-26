@@ -10,12 +10,13 @@ public static class SupabaseJson
     /// <summary>
     /// Decodes a JSON response using the web contract's property names.
     /// </summary>
-    /// <typeparam name="T">The response shape.</typeparam>
+    /// <typeparam name="TResponse">The response shape.</typeparam>
     /// <param name="json">The returned JSON.</param>
     /// <returns>The decoded document.</returns>
-    public static T ReadNutrition<T>(string json) where T : class
+    public static TResponse ReadNutrition<TResponse>(string json) where TResponse : class
     {
-        return JsonSerializer.Deserialize<T>(json, Options) ?? throw new DataStoreException("Supabase returned no nutrition data.");
+        return JsonSerializer.Deserialize<TResponse>(json, Options)
+            ?? throw new DataStoreException("Supabase returned no nutrition data.");
     }
 
     /// <summary>

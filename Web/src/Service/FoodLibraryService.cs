@@ -116,12 +116,12 @@ public sealed class FoodLibraryService
     }
 
     /// <summary>Reads one extra matching row to determine whether the list can expand.</summary>
-    /// <typeparam name="T">The type of library entry.</typeparam>
+    /// <typeparam name="TEntry">The type of library entry.</typeparam>
     /// <param name="page">The requested one-based page number.</param>
     /// <param name="read">Loads ordered matches at the specified offset and limit.</param>
     /// <param name="id">Identifies the expected first row of the next page to detect shifted results.</param>
     /// <returns>The display rows, continuation flag and next matching identifier when available.</returns>
-    private static object ReadPage<T>(int page, Func<long, int, List<T>> read, Func<T, long> id)
+    private static object ReadPage<TEntry>(int page, Func<long, int, List<TEntry>> read, Func<TEntry, long> id)
     {
         const int size = FoodLibraryRules.PageSize;
         var offset = (Math.Max(1L, page) - 1) * size;

@@ -13,14 +13,14 @@ public static class FoodLibraryRules
     }
 
     /// <summary>Filters the entire in-memory library before paging in stable name order.</summary>
-    /// <typeparam name="T">The type of library entry.</typeparam>
+    /// <typeparam name="TEntry">The type of library entry.</typeparam>
     /// <param name="entries">All available entries in source order.</param>
     /// <param name="name">Selects the searchable name.</param>
     /// <param name="query">The normalized name fragment.</param>
     /// <param name="offset">The number of matches already returned.</param>
     /// <returns>One page and the next offset only when another match exists.</returns>
-    public static (T[] Items, int? NextOffset) SearchPage<T>(IEnumerable<T> entries, Func<T, string> name,
-        string query, int offset)
+    public static (TEntry[] Items, int? NextOffset) SearchPage<TEntry>(IEnumerable<TEntry> entries,
+        Func<TEntry, string> name, string query, int offset)
     {
         var matches = entries.Where(item => name(item).Contains(query, StringComparison.OrdinalIgnoreCase))
             .OrderBy(name).Skip(offset).Take(PageSize + 1).ToArray();

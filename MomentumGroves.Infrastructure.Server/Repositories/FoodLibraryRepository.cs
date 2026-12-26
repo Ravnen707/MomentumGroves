@@ -29,7 +29,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         return database.Open("food_and_recipes.db");
     }
 
-    private string FoodVersionExpression => database.MobileDataApiEnabled ? "md5(to_jsonb(f)::text)" : "NULL";
+    private string FoodVersionExpression => database.MobileDataApiEnabled ? "md5(to_jsonb(food)::text)" : "NULL";
 
     /// <summary>
     /// Finds saved foods by name.
@@ -46,7 +46,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
             using var command = connection.CreateCommand();
             command.CommandText =
                 $"SELECT Id, Name, Unit, Kcal, Protein, Carbs, Fat, Fiber, {FoodVersionExpression} " +
-                $"FROM CustomFoods AS f WHERE (@id IS NULL OR Id = @id) AND (@query = '' OR {database.FoodNameMatch}) " +
+                $"FROM CustomFoods AS food WHERE (@id IS NULL OR Id = @id) AND (@query = '' OR {database.FoodNameMatch}) " +
                 "AND (NOT @gramsOnly OR Unit = 'g') ORDER BY Name LIMIT 250";
             command.AddParameter("@id", id, DbType.Int64);
             command.AddParameter("@gramsOnly", gramsOnly);
@@ -88,7 +88,7 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
             using var command = connection.CreateCommand();
             command.CommandText =
                 $"SELECT Id, Name, Unit, Kcal, Protein, Carbs, Fat, Fiber, {FoodVersionExpression} " +
-                $"FROM CustomFoods AS f WHERE @query = '' OR {database.FoodNameMatch} " +
+                $"FROM CustomFoods AS food WHERE @query = '' OR {database.FoodNameMatch} " +
                 "ORDER BY Id DESC LIMIT @limit OFFSET @offset";
             command.AddParameter(QueryParameter, search);
             command.AddParameter("@limit", pageSize);
@@ -257,11 +257,12 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
     /// <param name="updating">Whether a missing row must produce the update endpoint's not-found response.</param>
     /// <exception cref="KeyNotFoundException">The requested update targets a missing food.</exception>
     /// <exception cref="InvalidOperationException">The revision is stale or a deletion targets a missing food.</exception>
-    private static void VerifyFoodVersion(DbConnection connection, DbTransaction transaction, long id, string? version, bool updating = false)
+    private static void VerifyFoodVersion(DbConnection connection, DbTransaction transaction, long id,
+        string? version, bool updating = false)
     {
         using var current = connection.CreateCommand();
         current.Transaction = transaction;
-        current.CommandText = "SELECT md5(to_jsonb(f)::text) FROM CustomFoods AS f WHERE Id=@id";
+        current.CommandText = "SELECT md5(to_jsonb(food)::text) FROM CustomFoods AS food WHERE Id=@id";
         current.AddParameter("@id", id);
         var revision = current.ExecuteScalar();
         if (updating && revision is null)
@@ -298,20 +299,29 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
                                                CASE WHEN NOT @newest THEN Name END, Id DESC
                                       LIMIT @limit OFFSET @offset
                                   ), Ingredients AS (
-                                      SELECT i.RecipeId, i.FoodId, f.Name, f.Unit, i.Amount,
-                                             f.Kcal, f.Protein, f.Carbs, f.Fat, f.Fiber, 0 AS Position
-                                      FROM SelectedRecipes r JOIN RecipeIngredients i ON i.RecipeId = r.Id
-                                      JOIN CustomFoods f ON f.Id = i.FoodId
+                                      SELECT ingredient.RecipeId, ingredient.FoodId, food.Name, food.Unit,
+                                             ingredient.Amount,
+                                             food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber, 0 AS Position
+                                      FROM SelectedRecipes recipe
+                                      JOIN RecipeIngredients ingredient ON ingredient.RecipeId = recipe.Id
+                                      JOIN CustomFoods food ON food.Id = ingredient.FoodId
                                       UNION ALL
-                                      SELECT i.RecipeId, NULL, i.Name, i.Unit, i.Amount,
-                                             i.Kcal, i.Protein, i.Carbs, i.Fat, i.Fiber, i.Position
-                                      FROM SelectedRecipes r JOIN ManualRecipeIngredients i ON i.RecipeId = r.Id
+                                      SELECT ingredient.RecipeId, NULL, ingredient.Name, ingredient.Unit,
+                                             ingredient.Amount,
+                                             ingredient.Kcal, ingredient.Protein, ingredient.Carbs, ingredient.Fat,
+                                             ingredient.Fiber, ingredient.Position
+                                      FROM SelectedRecipes recipe
+                                      JOIN ManualRecipeIngredients ingredient ON ingredient.RecipeId = recipe.Id
                                   )
-                                  SELECT r.Id, r.Name, r.FinishedWeight, i.FoodId, i.Name, i.Unit, i.Amount,
-                                         i.Kcal, i.Protein, i.Carbs, i.Fat, i.Fiber, r.CreatedUtc
-                                  FROM SelectedRecipes r LEFT JOIN Ingredients i ON i.RecipeId = r.Id
-                                  ORDER BY CASE WHEN @newest THEN r.CreatedUtc END DESC,
-                                           CASE WHEN NOT @newest THEN r.Name END, r.Id DESC, i.Name, i.Position
+                                  SELECT recipe.Id, recipe.Name, recipe.FinishedWeight, ingredient.FoodId,
+                                         ingredient.Name, ingredient.Unit, ingredient.Amount,
+                                         ingredient.Kcal, ingredient.Protein, ingredient.Carbs, ingredient.Fat,
+                                         ingredient.Fiber, recipe.CreatedUtc
+                                  FROM SelectedRecipes recipe
+                                  LEFT JOIN Ingredients ingredient ON ingredient.RecipeId = recipe.Id
+                                  ORDER BY CASE WHEN @newest THEN recipe.CreatedUtc END DESC,
+                                           CASE WHEN NOT @newest THEN recipe.Name END, recipe.Id DESC,
+                                           ingredient.Name, ingredient.Position
                                   """;
             command.AddParameter("@id", id, DbType.Int64);
             command.AddParameter("@newest", offset.HasValue);
@@ -485,11 +495,13 @@ public sealed class FoodLibraryRepository(PersonalDatabase database, ILogger log
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-                              SELECT s.Id, s.Name, s.Weight, s.FoodId, s.RecipeId, COALESCE(f.Name, r.Name), COALESCE(f.Unit, 'g')
-                              FROM Servings s LEFT JOIN CustomFoods f ON s.FoodId = f.Id AND f.Unit IN ('g','ml')
-                              LEFT JOIN Recipes r ON s.RecipeId = r.Id
-                              WHERE (@id IS NULL OR s.Id = @id) AND strpos(lower(s.Name), lower(@query)) > 0
-                              ORDER BY s.Name, s.Id
+                              SELECT serving.Id, serving.Name, serving.Weight, serving.FoodId, serving.RecipeId,
+                                     COALESCE(food.Name, recipe.Name), COALESCE(food.Unit, 'g')
+                              FROM Servings serving
+                              LEFT JOIN CustomFoods food ON serving.FoodId = food.Id AND food.Unit IN ('g','ml')
+                              LEFT JOIN Recipes recipe ON serving.RecipeId = recipe.Id
+                              WHERE (@id IS NULL OR serving.Id = @id) AND strpos(lower(serving.Name), lower(@query)) > 0
+                              ORDER BY serving.Name, serving.Id
                               LIMIT @limit OFFSET @offset
                               """;
         if (!database.UsesPostgres)
