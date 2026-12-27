@@ -244,16 +244,6 @@ public sealed class DrinkService
         var fiber = GetNumber(nutrients, "fiber_100ml");
         var energy = GetNumber(nutrients, "energy-kj_100ml") ?? GetNumber(nutrients, "energy_100ml");
         // Generic provider keys can represent volume only when the product declares that basis.
-        if (string.Equals(GetString(product, "nutrition_data_per"), "100ml", StringComparison.OrdinalIgnoreCase))
-        {
-            kcal ??= GetNumber(nutrients, "energy-kcal_100g");
-            energy ??= GetNumber(nutrients, "energy-kj_100g") ?? GetNumber(nutrients, "energy_100g");
-            protein ??= GetNumber(nutrients, "proteins_100g");
-            carbs ??= GetNumber(nutrients, "carbohydrates_100g");
-            fat ??= GetNumber(nutrients, "fat_100g");
-            fiber ??= GetNumber(nutrients, "fiber_100g");
-        }
-
         kcal ??= NutrientValue.Kilocalories(energy);
         if (kcal is null && protein is null && carbs is null && fat is null && fiber is null)
         {

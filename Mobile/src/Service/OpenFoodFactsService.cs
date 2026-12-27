@@ -66,43 +66,41 @@ public sealed class OpenFoodFactsService
         }
 
         var declaredVolume = string.Equals(ReadString(product, "nutrition_data_per"), "100ml", StringComparison.OrdinalIgnoreCase);
-        var volume = declaredVolume || nutrients.EnumerateObject().Any(field =>
-            field.Name is ("energy-kcal_100ml" or "energy-kj_100ml" or "energy_100ml" or "proteins_100ml"
-                or "carbohydrates_100ml" or "fat_100ml" or "fiber_100ml") &&
-            field.Value.ValueKind != JsonValueKind.Null &&
-            (field.Value.ValueKind != JsonValueKind.String || !string.IsNullOrWhiteSpace(field.Value.GetString())));
-        var kcal = Measurement(nutrients, "energy-kcal", volume, declaredVolume);
+        var hasVolumeMeasurements = HasMeasurements(nutrients, "_100ml");
+        if (declaredVolume && !hasVolumeMeasurements && HasMeasurements(nutrients, "_100g"))
+        {
+            throw new InvalidOperationException("The product declares 100 ml but only supplies measurements per 100 g. Check the printed label.");
+        }
+
+        var volume = declaredVolume || hasVolumeMeasurements;
+        var suffix = volume ? "_100ml" : "_100g";
+        var kcal = ReadNumber(nutrients, "energy-kcal" + suffix);
         if (kcal is null)
         {
-            var energy = volume ? ReadNumber(nutrients, "energy-kj_100ml") ?? ReadNumber(nutrients, "energy_100ml") : null;
-            if (energy is null && (!volume || declaredVolume))
-            {
-                energy = ReadNumber(nutrients, "energy-kj_100g") ?? ReadNumber(nutrients, "energy_100g");
-            }
-
+            var energy = ReadNumber(nutrients, "energy-kj" + suffix) ?? ReadNumber(nutrients, "energy" + suffix);
             kcal = NutrientValue.Kilocalories(energy);
         }
 
-        var protein = Measurement(nutrients, "proteins", volume, declaredVolume);
-        var carbs = Measurement(nutrients, "carbohydrates", volume, declaredVolume);
-        var fat = Measurement(nutrients, "fat", volume, declaredVolume);
-        var fiber = Measurement(nutrients, "fiber", volume, declaredVolume);
+        var protein = ReadNumber(nutrients, "proteins" + suffix);
+        var carbs = ReadNumber(nutrients, "carbohydrates" + suffix);
+        var fat = ReadNumber(nutrients, "fat" + suffix);
+        var fiber = ReadNumber(nutrients, "fiber" + suffix);
         var values = NutrientValue.ResolveInput(new(kcal, protein, carbs, fat, fiber));
         return new ScannedFood(name, volume ? "ml" : "g", values.Kcal!.Value, values.Protein!.Value,
             values.Carbs!.Value, values.Fat!.Value, values.Fiber);
     }
 
-    /// <summary>Uses generic provider fields for volume only when the product declares that basis.</summary>
-    /// <param name="nutrients">Product measurements.</param>
-    /// <param name="key">Nutrient identifier without a measurement suffix.</param>
-    /// <param name="volume">Whether this lookup uses the volume column.</param>
-    /// <param name="declaredVolume">Whether generic fields explicitly represent 100 ml.</param>
-    /// <returns>The measurement in the selected column, or null when absent.</returns>
-    /// <exception cref="InvalidOperationException">The selected measurement is invalid.</exception>
-    private static double? Measurement(JsonElement nutrients, string key, bool volume, bool declaredVolume)
+    /// <summary>Checks for a populated nutrition field in one measurement column.</summary>
+    /// <param name="nutrients">Catalogue nutrition fields.</param>
+    /// <param name="suffix">The exact mass or volume suffix.</param>
+    /// <returns>Whether a supported field has a value, including explicit zero.</returns>
+    private static bool HasMeasurements(JsonElement nutrients, string suffix)
     {
-        var direct = volume ? ReadNumber(nutrients, key + "_100ml") : null;
-        return direct ?? (!volume || declaredVolume ? ReadNumber(nutrients, key + "_100g") : null);
+        return nutrients.EnumerateObject().Any(field =>
+            field.Name.EndsWith(suffix, StringComparison.Ordinal) &&
+            field.Name[..^suffix.Length] is ("energy-kcal" or "energy-kj" or "energy" or "proteins" or "carbohydrates" or "fat" or "fiber") &&
+            field.Value.ValueKind != JsonValueKind.Null &&
+            (field.Value.ValueKind != JsonValueKind.String || !string.IsNullOrWhiteSpace(field.Value.GetString())));
     }
 
     private static string? ReadString(JsonElement parent, string key)

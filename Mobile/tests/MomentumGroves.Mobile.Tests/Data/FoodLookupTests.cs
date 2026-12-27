@@ -16,9 +16,10 @@ public class FoodLookupTests
     [TestCase("100g", """{"energy-kcal_100g":1.234,"proteins_100g":"3,5"}""", "g", 1.234, 3.5)]
     [TestCase("100g", """{"energy-kcal_100g":7,"energy-kcal_100ml":null}""", "g", 7, 0)]
     [TestCase("", """{"energy-kcal_100ml":2.5,"proteins_100g":9}""", "ml", 2.5, 0)]
-    [TestCase("100ml", """{"energy-kcal_100ml":0,"energy-kcal_100g":7,"proteins_100g":2}""", "ml", 0, 2)]
+    [TestCase("100ml", """{"energy-kcal_100ml":0,"energy-kcal_100g":7,"proteins_100g":2,"fiber_100g":8}""", "ml", 0, 0)]
+    [TestCase("100ml", """{"energy-kcal_100g":200,"energy_100ml":209.2}""", "ml", 50, 0)]
     [TestCase("100ml", """{"energy-kj_100g":418.4,"energy_100ml":209.2}""", "ml", 50, 0)]
-    [TestCase("100ML", """{"energy_100g":418.4,"proteins_100ml":1.234}""", "ml", 100, 1.234)]
+    [TestCase("100ML", """{"energy_100g":418.4,"proteins_100ml":1.234}""", "ml", 0, 1.234)]
     [TestCase("100ml", """{"energy-kj_100ml":209.2,"proteins_100ml":"  "}""", "ml", 50, 0)]
     public async Task PackageVolumeCannotRelabelMassNutrition(string basis, string fields, string unit, double calories, double protein)
     {
@@ -130,5 +131,19 @@ public class FoodLookupTests
         Assert.ThrowsAsync<InvalidOperationException>(() => catalogue.LookupAsync("12345678"));
         Assert.That(await catalogue.LookupAsync("12345678"), Is.EqualTo(new ScannedFood("Milk", "g", 0, 0, 0, 0, 0)));
         Assert.That(handler.Remaining, Is.Zero);
+    }
+
+    /// <summary>Rejects conflicting catalogue measurements before filling the scanner form.</summary>
+    [Test]
+    public void VolumeDeclarationCannotRelabelGramOnlyMeasurements()
+    {
+        const string payload = """
+            {"status":1,"product":{"product_name":"Milk","nutrition_data_per":"100ml",
+             "nutriments":{"energy-kcal_100g":55,"fiber_100ml":null,"proteins_100ml":" "}}}
+            """;
+        using var http = new HttpClient(new ScriptedHttpHandler(request => ScriptedHttpHandler.Json(payload)));
+        var service = new OpenFoodFactsService(http);
+        var failure = Assert.ThrowsAsync<InvalidOperationException>(() => service.LookupAsync("12345678"));
+        Assert.That(failure!.Message, Does.Contain("100 ml").And.Contain("100 g"));
     }
 }
