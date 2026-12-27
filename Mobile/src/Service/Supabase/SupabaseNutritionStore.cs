@@ -68,7 +68,7 @@ internal sealed partial class SupabaseNutritionStore
             {
                 [SelectedDateKey] = CalendarDate.ToKey(date),
                 ["profile"] = JsonSerializer.SerializeToNode(profile, Json), [ExpectedVersionKey] = version
-            }, "saved");
+            });
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ internal sealed partial class SupabaseNutritionStore
             {
                 [SelectedDateKey] = CalendarDate.ToKey(date), ["entry"] = entry.DeepClone(),
                 [ExpectedVersionKey] = version
-            }, "saved").ConfigureAwait(false);
+            }).ConfigureAwait(false);
         return new(result.Entry ?? throw new DataStoreException("Supabase did not return the saved entry."),
             result.Version ?? throw new DataStoreException("Supabase did not return the entry version."));
     }
@@ -105,7 +105,7 @@ internal sealed partial class SupabaseNutritionStore
             {
                 [SelectedDateKey] = CalendarDate.ToKey(date), ["entry_id"] = entry.Entry["id"]?.ToString(),
                 [ExpectedVersionKey] = entry.Version
-            }, "deleted").ConfigureAwait(false);
+            }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -127,7 +127,7 @@ internal sealed partial class SupabaseNutritionStore
             {
                 ["source_date"] = CalendarDate.ToKey(date), ["destination_date"] = CalendarDate.ToKey(destination),
                 ["entry_id"] = entry.Entry["id"]?.ToString(), [ExpectedVersionKey] = entry.Version
-            }, "moved").ConfigureAwait(false);
+            }).ConfigureAwait(false);
         return new(result.Entry ?? throw new DataStoreException("Supabase did not return the moved entry."),
             result.Version ?? throw new DataStoreException("Supabase did not return the moved version."));
     }
@@ -148,7 +148,7 @@ internal sealed partial class SupabaseNutritionStore
             {
                 [SelectedDateKey] = CalendarDate.ToKey(date), ["sick_day"] = sick, ["cheat_day"] = cheat,
                 ["expected_sick_day"] = day.SickDay, ["expected_cheat_day"] = day.CheatDay
-            }, "saved");
+            });
     }
 
     /// <summary>

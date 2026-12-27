@@ -154,4 +154,34 @@ public partial class SupabaseProviderTests
         Assert.That(await persistence.LoadSessionAsync(), Is.Null);
         Assert.That(await session.AccountAsync(), Is.Null);
     }
+
+    /// <summary>Rejects missing typed responses and stale account access without invalidating the active session.</summary>
+    /// <param name="emptyResponse">An HTTP success body without a usable result.</param>
+    /// <returns>The subsequent authenticated round trip with exact numeric identifiers.</returns>
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("null")]
+    public async Task RejectedAccountAndMissingResultDoNotCorruptTheNextTypedRequest(string emptyResponse)
+    {
+        const string response = """{"id":9007199254740993,"amount":0.000000000000123456789}""";
+        var handler = new ScriptedHttpHandler(
+            request => ScriptedHttpHandler.Json(SignedIn),
+            request => ScriptedHttpHandler.Json(emptyResponse),
+            request => ScriptedHttpHandler.Json(response));
+        using var http = new HttpClient(handler);
+        var session = await SignInAsync(http);
+        var mismatch = Assert.ThrowsAsync<DataStoreException>(() =>
+            session.RpcJsonAsync("mobile_foods", new { }, expectedAccount: "22222222-2222-2222-2222-222222222222"));
+        Assert.That(mismatch!.Message, Does.Contain("account changed"));
+        Assert.That(handler.Remaining, Is.EqualTo(2));
+        Assert.ThrowsAsync<DataStoreException>(() => session.RpcAsync<Dictionary<string, decimal>>("mobile_foods", new { }));
+        var result = await session.RpcAsync<Dictionary<string, decimal>>("mobile_foods",
+            new { cursor = 9007199254740993L, amount = 0.000000000000123456789m });
+        Assert.That(result["id"], Is.EqualTo(9007199254740993m));
+        Assert.That(result["amount"], Is.EqualTo(0.000000000000123456789m));
+        using var sent = System.Text.Json.JsonDocument.Parse(handler.RpcBodies.Last());
+        Assert.That(sent.RootElement.GetProperty("cursor").GetInt64(), Is.EqualTo(9007199254740993L));
+        Assert.That(sent.RootElement.GetProperty("amount").GetDecimal(), Is.EqualTo(0.000000000000123456789m));
+        Assert.That(handler.Remaining, Is.Zero);
+    }
 }

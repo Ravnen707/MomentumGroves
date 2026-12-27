@@ -10,8 +10,9 @@ internal sealed class ScriptedHttpHandler(params Func<HttpRequestMessage, HttpRe
     public int Remaining => _steps.Count;
 
     public List<string> RpcBodies { get; } = [];
+    public List<string> FoodImports { get; } = [];
 
-    /// <summary>Captures only synthetic RPC payloads and delivers the next scripted response.</summary>
+    /// <summary>Captures synthetic RPC and PC food import payloads and delivers the next scripted response.</summary>
     /// <param name="request">Outgoing SDK request.</param>
     /// <param name="cancellationToken">Signals a cancelled request.</param>
     /// <returns>The next synthetic response.</returns>
@@ -27,6 +28,11 @@ internal sealed class ScriptedHttpHandler(params Func<HttpRequestMessage, HttpRe
         if (request.RequestUri!.AbsolutePath.StartsWith("/rest/v1/rpc/", StringComparison.Ordinal) && request.Content != null)
         {
             RpcBodies.Add(await request.Content.ReadAsStringAsync(cancellationToken));
+        }
+
+        if (request.RequestUri.AbsolutePath == "/api/mobile/foods/import" && request.Content is not null)
+        {
+            FoodImports.Add(await request.Content.ReadAsStringAsync(cancellationToken));
         }
 
         return reply(request);

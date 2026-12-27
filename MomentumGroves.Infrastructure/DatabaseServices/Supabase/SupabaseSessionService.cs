@@ -67,20 +67,17 @@ public sealed class SupabaseSessionService(
     /// <param name="token">Cancels queued requests and rejects obsolete responses.</param>
     /// <returns>The decoded function response.</returns>
     /// <exception cref="DataStoreException">The session is missing or the function returned no data.</exception>
-    public Task<TResponse> RpcAsync<TResponse>(string name, object parameters, CancellationToken token = default)
+    public async Task<TResponse> RpcAsync<TResponse>(string name, object parameters, CancellationToken token = default)
         where TResponse : class
     {
-        return UseAsync(async client =>
+        var json = await RequestAsync(name, parameters, token, null, false).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(json))
         {
-            if (client.Auth.CurrentSession is not { } session)
-            {
-                throw new DataStoreException("Sign in to Supabase in Settings.");
-            }
+            throw new DataStoreException("Supabase returned an empty response.");
+        }
 
-            var json = await SendRpcAsync(session, name, parameters, token).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<TResponse>(json, SupabaseJson.Options)
-                ?? throw new DataStoreException("Supabase returned an empty response.");
-        }, token);
+        return JsonSerializer.Deserialize<TResponse>(json, SupabaseJson.Options)
+            ?? throw new DataStoreException("Supabase returned an empty response.");
     }
 
     /// <summary>
@@ -91,7 +88,21 @@ public sealed class SupabaseSessionService(
     /// <param name="token">Cancels queued reads and rejects obsolete responses.</param>
     /// <param name="expectedAccount">The account that owns durable queued data, when replaying.</param>
     /// <returns>The response JSON.</returns>
-    public Task<string> RpcJsonAsync(string name, object parameters, CancellationToken token = default, string? expectedAccount = null)
+    public async Task<string> RpcJsonAsync(string name, object parameters, CancellationToken token = default, string? expectedAccount = null)
+    {
+        var json = await RequestAsync(name, parameters, token, expectedAccount, true).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(json) ? throw new DataStoreException("Supabase returned an empty response.") : json;
+    }
+
+    /// <summary>Checks session ownership inside the gate before dispatching a typed or raw RPC.</summary>
+    /// <param name="name">Exposed function name.</param>
+    /// <param name="parameters">Named function arguments.</param>
+    /// <param name="token">Cancels obsolete requests.</param>
+    /// <param name="expectedAccount">Owner of queued work, if applicable.</param>
+    /// <param name="nutrition">Whether connectivity failures can defer synchronization.</param>
+    /// <returns>The response body for validation by the caller.</returns>
+    /// <exception cref="DataStoreException">The session is missing or belongs to a different account.</exception>
+    private Task<string> RequestAsync(string name, object parameters, CancellationToken token, string? expectedAccount, bool nutrition)
     {
         return UseAsync(async client =>
         {
@@ -106,7 +117,7 @@ public sealed class SupabaseSessionService(
             }
 
             return await SendRpcAsync(session, name, parameters, token).ConfigureAwait(false);
-        }, token, classifyNutritionTransport: true);
+        }, token, classifyNutritionTransport: nutrition);
     }
 
     /// <summary>
@@ -118,7 +129,7 @@ public sealed class SupabaseSessionService(
     /// <param name="parameters">Named function arguments.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <returns>The confirmed JSON response.</returns>
-    /// <exception cref="DataStoreException">The session, function name or response is missing or invalid.</exception>
+    /// <exception cref="DataStoreException">The session or function name is missing or invalid.</exception>
     /// <exception cref="HttpRequestException">The server or transport rejected the request.</exception>
     private async Task<string> SendRpcAsync(Session session, string name, object parameters, CancellationToken token)
     {
@@ -141,7 +152,7 @@ public sealed class SupabaseSessionService(
         response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        return string.IsNullOrWhiteSpace(json) ? throw new DataStoreException("Supabase returned an empty response.") : json;
+        return json;
     }
 
     /// <summary>
@@ -154,14 +165,26 @@ public sealed class SupabaseSessionService(
     /// <param name="token">Cancels obsolete reads.</param>
     /// <param name="account">The original account for queued or cached operations.</param>
     /// <returns>The validated response.</returns>
+    /// <exception cref="NutritionConnectionException">No confirmation was received.</exception>
     /// <exception cref="NutritionConflictException">The server reported a conflicting change.</exception>
     /// <exception cref="DataStoreException">The response status or data was unexpected.</exception>
     public async Task<TResponse> CallNutritionAsync<TResponse>(string name, object arguments, string expected,
         CancellationToken token, string? account = null) where TResponse : class
     {
-        var json = await RpcJsonAsync(name, arguments, token, account).ConfigureAwait(false);
+        var json = await RequestAsync(name, arguments, token, account, true).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            throw new NutritionConnectionException();
+        }
+
         using var document = JsonDocument.Parse(json);
-        var status = document.RootElement.GetProperty("status").GetString();
+        if (document.RootElement.ValueKind != JsonValueKind.Object ||
+            !document.RootElement.TryGetProperty("status", out var outcome) || outcome.ValueKind != JsonValueKind.String)
+        {
+            throw new NutritionConnectionException();
+        }
+
+        var status = outcome.GetString();
         if (status == "conflict")
         {
             throw new NutritionConflictException();

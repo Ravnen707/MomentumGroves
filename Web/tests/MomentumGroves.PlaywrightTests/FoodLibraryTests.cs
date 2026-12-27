@@ -269,4 +269,51 @@ public class FoodLibraryTests : NutritionPageTest
         await Expect(rows).ToHaveTextAsync(ordered.Append("Ekstra Jomfru Olivenolie").ToArray());
         await Expect(more).ToBeHiddenAsync();
     }
+
+    /// <summary>Checks full-library lookup, query reset and the distinct ordering of saved recipes and servings.</summary>
+    /// <param name="recipes">Whether to browse newest recipes or alphabetically ordered servings.</param>
+    /// <returns>The completed search and pagination workflow.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SearchFindsHiddenDefinitionsAndRestoresTheFirstPage(bool recipes)
+    {
+        var food = await Context.APIRequest.PostAsync(BaseUrl + "/api/library/foods", new()
+        {
+            DataObject = new { name = "Oats", unit = "g", kcal = 120, protein = 4, carbs = 20, fat = 2, fiber = 3 }
+        });
+        await Expect(food).ToBeOKAsync();
+        using var created = System.Text.Json.JsonDocument.Parse(await food.TextAsync());
+        var foodId = created.RootElement.GetProperty("id").GetInt64();
+        var library = recipes ? "recipes" : "servings";
+        var names = Enumerable.Range(1, 11).Select(index => $"Breakfast {index:00}").ToArray();
+        foreach (var name in names)
+        {
+            object definition = recipes
+                ? new { name, finishedWeight = 100, ingredients = new[] { new { foodId, amount = 100 } } }
+                : new { name, weight = 25, foodId, unit = "g" };
+            var saved = await Context.APIRequest.PostAsync(BaseUrl + "/api/library/" + library, new() { DataObject = definition });
+            await Expect(saved).ToBeOKAsync();
+        }
+
+        await Page.GotoAsync(BaseUrl + (recipes ? "/FoodLibrary/Recipes" : "/FoodLibrary/Servings"));
+        var rows = Page.Locator(recipes ? "#library-recipe-list .library-item strong" : "#library-serving-list .library-item strong");
+        var search = Page.Locator(recipes ? "#library-saved-recipe-search" : "#library-serving-search");
+        var more = Page.Locator(recipes ? "#library-recipe-more" : "#library-serving-more");
+        var ordered = recipes ? names.Reverse().ToArray() : names;
+        await Expect(rows).ToHaveTextAsync(ordered.Take(10).ToArray());
+        await search.FillAsync(ordered.Last().ToLowerInvariant());
+        await Expect(rows).ToHaveTextAsync(ordered.Last());
+        await Expect(more).ToBeHiddenAsync();
+        await search.FillAsync("Breakfast");
+        await Expect(rows).ToHaveTextAsync(ordered.Take(10).ToArray());
+        await more.ClickAsync();
+        await Expect(rows).ToHaveTextAsync(ordered);
+        await Expect(more).ToBeHiddenAsync();
+        await search.FillAsync("Breakfast 0");
+        await Expect(rows).ToHaveTextAsync(ordered.Where(name => name.StartsWith("Breakfast 0", StringComparison.Ordinal)).ToArray());
+        await Expect(more).ToBeHiddenAsync();
+        await search.FillAsync("");
+        await Expect(rows).ToHaveTextAsync(ordered.Take(10).ToArray());
+        await Expect(more).ToBeVisibleAsync();
+    }
 }

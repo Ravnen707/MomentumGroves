@@ -14,6 +14,66 @@ namespace MomentumGroves.Tests;
 [TestFixture, NonParallelizable]
 public sealed class ProgramTests : DatabaseServiceTests
 {
+    /// <summary>Checks that the private sync listener exposes only the intended HTTPS routes and methods.</summary>
+    /// <param name="localAddress">Local address receiving the request.</param>
+    /// <param name="scheme">Incoming transport scheme.</param>
+    /// <param name="method">HTTP verb.</param>
+    /// <param name="path">Requested resource.</param>
+    /// <param name="expected">Expected status before local database initialization.</param>
+    /// <returns>The completed in-memory listener boundary check.</returns>
+    [TestCase("192.168.10.5", "https", "GET", "/Admin", 404)]
+    [TestCase("::ffff:192.168.10.5", "https", "GET", "/api/momentum-data", 404)]
+    [TestCase("192.168.10.5", "http", "POST", "/api/mobile/foods/import", 404)]
+    [TestCase("192.168.10.5", "https", "GET", "/api/mobile/foods/import", 404)]
+    [TestCase("192.168.10.5", "https", "DELETE", "/api/mobile/training/sync", 404)]
+    [TestCase("192.168.10.5", "https", "POST", "/api/mobile/foods/catalogue", 503)]
+    [TestCase("192.168.10.5", "https", "POST", "/api/mobile/foods/import", 503)]
+    [TestCase("192.168.10.5", "https", "GET", "/api/mobile/training/sync", 503)]
+    [TestCase("192.168.10.5", "https", "POST", "/api/mobile/training/sync", 503)]
+    [TestCase("::ffff:127.0.0.1", "https", "GET", "/api/momentum-data", 503)]
+    public async Task PrivateListenerFiltersBeforeSetup(string localAddress, string scheme, string method, string path, int expected)
+    {
+        await using var application = new StartupFactory(Environment.ContentRootPath, mobileSyncPort: "5123");
+        var result = await application.Server.SendAsync(context =>
+        {
+            context.Connection.LocalIpAddress = IPAddress.Parse(localAddress);
+            context.Connection.LocalPort = 5123;
+            context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.10.6");
+            context.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 5123);
+            context.Request.Method = method;
+            context.Request.Scheme = scheme;
+            context.Request.Path = path;
+        });
+        Assert.That(result.Response.StatusCode, Is.EqualTo(expected));
+        Assert.That(Directory.EnumerateFiles(DataPath("")), Is.Empty);
+    }
+
+    /// <summary>Checks that a first visit redirects to local setup without a redirect loop.</summary>
+    /// <returns>The completed first-run routing check.</returns>
+    [Test]
+    public async Task MissingDatabasesRedirectPageRequestsToSetupOnlyOnce()
+    {
+        await using var application = new StartupFactory(Environment.ContentRootPath);
+        using var client = application.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+        using var redirect = await client.GetAsync("/Food");
+        Assert.That(redirect.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(redirect.Headers.Location?.OriginalString, Is.EqualTo("/database-setup"));
+        var setup = await application.Server.SendAsync(context =>
+        {
+            context.Request.Method = "GET";
+            context.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost");
+            context.Request.Scheme = "https";
+            context.Request.Path = "/database-setup";
+            context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        });
+        Assert.That(setup.Response.StatusCode, Is.EqualTo(200));
+        Assert.That(Directory.EnumerateFiles(DataPath("")), Is.Empty);
+    }
+
     private string _originalDirectory = null!;
     private int _originalExitCode;
     private const string Module = "export const testValue = 42;";
@@ -143,7 +203,8 @@ public sealed class ProgramTests : DatabaseServiceTests
     /// </summary>
     /// <param name="contentRoot">The temporary directory that contains all startup test data.</param>
     /// <param name="connectionString">A test-only connection string used to check the startup guard.</param>
-    private sealed class StartupFactory(string contentRoot, string? connectionString = null)
+    /// <param name="mobileSyncPort">Optional port used by the in-memory sync listener.</param>
+    private sealed class StartupFactory(string contentRoot, string? connectionString = null, string? mobileSyncPort = null)
         : WebApplicationFactory<HomeController>
     {
         /// <summary>
@@ -167,7 +228,7 @@ public sealed class ProgramTests : DatabaseServiceTests
             builder.UseWebRoot(Path.Combine(contentRoot, "wwwroot"));
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
                 new Dictionary<string, string?>
-                    { ["ConnectionStrings:Supabase"] = connectionString, ["MobileSync:Port"] = null }));
+                    { ["ConnectionStrings:Supabase"] = connectionString, ["MobileSync:Port"] = mobileSyncPort }));
         }
     }
 }

@@ -401,4 +401,34 @@ public class DrinkServiceTests
         Assert.That((await Create().SearchAsync("drink")).Success, Is.False);
         Assert.That(_logger.Entries.Single().Level, Is.EqualTo(LogLevel.Error));
     }
+
+    /// <summary>Checks that explicit volume values take priority over generic keys on volume-labelled products.</summary>
+    /// <returns>The completed provider mapping check.</returns>
+    [Test]
+    public async Task DeclaredVolumeUsesDirectValuesBeforeGenericFallbacks()
+    {
+        const string payload = """
+            [{"product_name":"Juice","nutrition_data_per":"100ml",
+              "nutriments":{"energy-kj_100ml":418.4,"energy-kj_100g":836.8,"proteins_100ml":0,"proteins_100g":9,
+                "carbohydrates_100ml":3.456,"carbohydrates_100g":6,"fat_100ml":0.001,"fat_100g":2,"fiber_100ml":1.25,"fiber_100g":5}},
+             {"product_name":"Soda","nutrition_data_per":"100ml","nutriments":{"energy_100g":209.2,"fiber_100g":1}},
+             {"product_name":"Tea","nutriments":{"energy_100ml":41.84,"fiber_100g":7}}]
+            """;
+        using var provider = new TestHttp(request => TestHttp.Response(payload));
+        var result = await new DrinkService(provider, _cache, _logger).SearchAsync("drinks");
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.Drinks, Has.Count.EqualTo(3));
+        var juice = result.Drinks.Single(drink => drink.Name == "Juice");
+        Assert.That(juice.Kcal, Is.EqualTo(100).Within(1e-12));
+        Assert.That(juice.Protein, Is.Zero);
+        Assert.That(juice.Carbs, Is.EqualTo(3.456));
+        Assert.That(juice.Fat, Is.EqualTo(.001));
+        Assert.That(juice.Fiber, Is.EqualTo(1.25));
+        var soda = result.Drinks.Single(drink => drink.Name == "Soda");
+        Assert.That(soda.Kcal, Is.EqualTo(50).Within(1e-12));
+        Assert.That(soda.Fiber, Is.EqualTo(1));
+        var tea = result.Drinks.Single(drink => drink.Name == "Tea");
+        Assert.That(tea.Kcal, Is.EqualTo(10).Within(1e-12));
+        Assert.That(tea.Fiber, Is.Null);
+    }
 }

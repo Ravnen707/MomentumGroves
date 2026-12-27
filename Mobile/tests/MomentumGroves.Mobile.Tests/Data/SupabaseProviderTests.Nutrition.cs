@@ -318,4 +318,150 @@ public partial class SupabaseProviderTests
         Assert.ThrowsAsync<DataStoreException>(() => store.ReadSettingsAsync(DiaryDate, default));
         Assert.That(handler.Remaining, Is.Zero);
     }
+
+    /// <summary>Retains uncertain registrations until a read confirms the original snapshot.</summary>
+    /// <param name="response">Incomplete, malformed or unrelated reply to an accepted request.</param>
+    /// <returns>The completed journal recovery check.</returns>
+    [TestCase("")]
+    [TestCase("{")]
+    [TestCase("[]")]
+    [TestCase("{}")]
+    [TestCase("""{"status":false}""")]
+    [TestCase("""{"status":"saved"}""")]
+    [TestCase("""{"status":"saved","entry":{"id":"other","date":"2026-06-15"},"version":"v2"}""")]
+    [TestCase("""{"status":"saved","entry":{"id":"meal-1","date":"2026-06-16"},"version":"v2"}""")]
+    [TestCase("""{"status":"saved","entry":{"id":"meal-1","date":"2026-06-15"},"version":""}""")]
+    public async Task UnconfirmedRegistrationReconcilesWithoutAnotherCreate(string response)
+    {
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var network = new TestConnectivity { NetworkAccess = NetworkAccess.Internet };
+        var confirmed = EmptyDay.Replace("[]", """[{"version":"confirmed","entry":""" + HistoricalEntry + "}]");
+        var handler = new ScriptedHttpHandler(request => ScriptedHttpHandler.Json(SignedIn),
+            request => ScriptedHttpHandler.Json(response),
+            request => ScriptedHttpHandler.Json(confirmed));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var entry = System.Text.Json.Nodes.JsonNode.Parse(HistoricalEntry)!.AsObject();
+        Assert.ThrowsAsync<NutritionQueuedException>(() => store.SaveEntryAsync(DiaryDate, entry, null));
+        Assert.That((await store.PendingAsync()).Single().State, Is.EqualTo("Sending"));
+        Assert.That(store.SyncRevision, Is.Zero);
+        await store.RunScheduledSyncAsync(default);
+        Assert.That(await store.PendingAsync(), Is.Empty);
+        Assert.That(store.SyncRevision, Is.EqualTo(1));
+        Assert.That(handler.RpcBodies, Has.Count.EqualTo(2));
+        using var reconciliation = System.Text.Json.JsonDocument.Parse(handler.RpcBodies.Last());
+        Assert.That(reconciliation.RootElement.TryGetProperty("entry", out _), Is.False);
+        network.NetworkAccess = NetworkAccess.None;
+        var cached = (await store.ReadDayAsync(DiaryDate, default)).Entries.Single();
+        Assert.That(System.Text.Json.Nodes.JsonNode.DeepEquals(cached.Entry, entry), Is.True);
+    }
+
+    /// <summary>Checks that replay retains an unconfirmed flag change and resends its original concurrency data.</summary>
+    /// <returns>The completed rejected acknowledgement and successful retry.</returns>
+    [Test]
+    public async Task WrongFlagConfirmationCannotReplaceCachedDay()
+    {
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var network = new TestConnectivity { NetworkAccess = NetworkAccess.Internet };
+        var handler = new ScriptedHttpHandler(request => ScriptedHttpHandler.Json(SignedIn),
+            request => ScriptedHttpHandler.Json(EmptyDay),
+            request => ScriptedHttpHandler.Json("""{"status":"saved","sickDay":true,"cheatDay":true}"""),
+            request => ScriptedHttpHandler.Json(FlagsSaved));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var original = await store.ReadDayAsync(DiaryDate, default);
+        network.NetworkAccess = NetworkAccess.None;
+        Assert.ThrowsAsync<NutritionQueuedException>(() => store.SaveFlagsAsync(DiaryDate, original, true, false));
+        var pending = (await store.PendingAsync()).Single();
+        network.NetworkAccess = NetworkAccess.Internet;
+        await store.RunScheduledSyncAsync(default);
+        Assert.That((await store.PendingAsync()).Single().Id, Is.EqualTo(pending.Id));
+        Assert.That(store.SyncRevision, Is.Zero);
+        network.NetworkAccess = NetworkAccess.None;
+        var unchanged = await store.ReadDayAsync(DiaryDate, default);
+        Assert.That(unchanged.SickDay, Is.False);
+        Assert.That(unchanged.CheatDay, Is.False);
+        network.NetworkAccess = NetworkAccess.Internet;
+        await store.RunScheduledSyncAsync(default);
+        Assert.That(await store.PendingAsync(), Is.Empty);
+        Assert.That(store.SyncRevision, Is.EqualTo(1));
+        Assert.That(handler.RpcBodies[2], Is.EqualTo(handler.RpcBodies[1]));
+        network.NetworkAccess = NetworkAccess.None;
+        var saved = await store.ReadDayAsync(DiaryDate, default);
+        Assert.That(saved.SickDay, Is.True);
+        Assert.That(saved.CheatDay, Is.False);
+    }
+
+    /// <summary>Checks that only confirmed calendar writes update existing cached dates, including an explicit empty calendar.</summary>
+    /// <returns>The completed read, stale update and removal workflow.</returns>
+    [Test]
+    public async Task CalendarEditsRefreshExistingDiaryCopiesOnlyAfterConfirmation()
+    {
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var network = new TestConnectivity { NetworkAccess = NetworkAccess.Internet };
+        var handler = new ScriptedHttpHandler(request => ScriptedHttpHandler.Json(SignedIn),
+            request => ScriptedHttpHandler.Json(EmptyDay),
+            request => ScriptedHttpHandler.Json("""{"status":"ok","version":"initial","dates":["06-15"]}"""),
+            request => ScriptedHttpHandler.Json("""{"status":"conflict"}"""),
+            request => ScriptedHttpHandler.Json("""{"status":"ok","version":"removed","dates":[]}"""));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        Assert.ThrowsAsync<DataStoreException>(() => store.BreaksAsync("", []));
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        await store.ReadDayAsync(DiaryDate, default);
+        var original = await store.BreaksAsync("", []);
+        Assert.That(original.Dates, Is.EqualTo(new[] { "06-15" }));
+        Assert.ThrowsAsync<NutritionConflictException>(() => store.BreaksAsync("stale", []));
+        Assert.That(store.SyncRevision, Is.Zero);
+        network.NetworkAccess = NetworkAccess.None;
+        Assert.That((await store.ReadDayAsync(DiaryDate, default)).BreakDates, Is.EqualTo(new[] { "06-15" }));
+        network.NetworkAccess = NetworkAccess.Internet;
+        var updated = await store.BreaksAsync(original.Version, []);
+        Assert.That(updated.Version, Is.EqualTo("removed"));
+        Assert.That(store.SyncRevision, Is.EqualTo(1));
+        network.NetworkAccess = NetworkAccess.None;
+        Assert.That((await store.ReadDayAsync(DiaryDate, default)).BreakDates, Is.Empty);
+        using var requestBody = System.Text.Json.JsonDocument.Parse(handler.RpcBodies.Last());
+        Assert.That(requestBody.RootElement.GetProperty("expected_version").GetString(), Is.EqualTo("initial"));
+        Assert.That(requestBody.RootElement.GetProperty("replacement").GetArrayLength(), Is.Zero);
+    }
+
+    /// <summary>Prevents an online diary response from reaching a signed-out view.</summary>
+    /// <returns>The completed read with credentials removed during transport.</returns>
+    [Test]
+    public async Task SignOutDuringOnlineDiaryReadRejectsThePreviousAccountsResponse()
+    {
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var handler = new ScriptedHttpHandler(
+            request => ScriptedHttpHandler.Json(SignedIn),
+            request =>
+            {
+                storage.RemoveAll();
+                return ScriptedHttpHandler.Json(EmptyDay);
+            });
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        var offline = new NutritionOfflineStorage(persistence, storage, Config, files);
+        var network = new TestConnectivity { NetworkAccess = NetworkAccess.Internet };
+        var store = new SupabaseNutritionStore(session, offline, network);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+
+        var failure = Assert.ThrowsAsync<DataStoreException>(() => store.ReadDayAsync(DiaryDate, default));
+        Assert.That(failure!.Message, Does.Contain("Account changed"));
+        Assert.That(handler.Remaining, Is.Zero);
+        Assert.That(await offline.AccountAsync(), Is.Null);
+    }
 }

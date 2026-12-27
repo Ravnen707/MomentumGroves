@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MomentumGroves.Core.Nutrition;
@@ -12,7 +11,19 @@ namespace MomentumGroves.Mobile.Service;
 /// </summary>
 public sealed class OpenFoodFactsService
 {
-    private readonly HttpClient _http = new();
+    private readonly HttpClient _http;
+
+    /// <summary>Creates a dedicated anonymous client for public catalogue lookups.</summary>
+    public OpenFoodFactsService() : this(new HttpClient())
+    {
+    }
+
+    /// <summary>Uses the supplied anonymous public catalogue client.</summary>
+    /// <param name="http">Client isolated from private application credentials.</param>
+    public OpenFoodFactsService(HttpClient http)
+    {
+        _http = http;
+    }
 
     /// <summary>
     /// Looks up a barcode and returns nutrition per 100 grams or millilitres.
@@ -23,13 +34,13 @@ public sealed class OpenFoodFactsService
     /// <exception cref="InvalidOperationException">The barcode or returned product details are incomplete.</exception>
     public async Task<ScannedFood?> LookupAsync(string barcode, CancellationToken cancellationToken = default)
     {
-        if (!Regex.IsMatch(barcode, @"^\d{8,14}$"))
+        if (string.IsNullOrEmpty(barcode) || !Regex.IsMatch(barcode, @"\A[0-9]{8,14}\z"))
         {
             throw new InvalidOperationException("This barcode is not a supported EAN or UPC number.");
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            $"https://world.openfoodfacts.org/api/v2/product/{barcode}.json?fields=status,product_name,product_name_da,quantity,nutriments");
+            $"https://world.openfoodfacts.org/api/v2/product/{barcode}.json?fields=status,product_name,product_name_da,nutrition_data_per,nutriments");
         request.Headers.UserAgent.ParseAdd("MomentumGrovesMobile/1.0 (private food diary)");
         using var response = await _http.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -42,28 +53,56 @@ public sealed class OpenFoodFactsService
             return null;
         }
 
-        var name = ReadString(product, "product_name_da") ?? ReadString(product, "product_name");
-        if (string.IsNullOrWhiteSpace(name) || !product.TryGetProperty("nutriments", out var nutrients))
+        var name = ReadString(product, "product_name_da");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            name = ReadString(product, "product_name");
+        }
+
+        if (string.IsNullOrWhiteSpace(name) || !product.TryGetProperty("nutriments", out var nutrients) || nutrients.ValueKind != JsonValueKind.Object)
         {
             throw new InvalidOperationException(
                 "Open Food Facts is missing the product name or nutrition information.");
         }
 
-        var kcal = ReadNumber(nutrients, "energy-kcal_100g");
-        if (kcal is null && ReadNumber(nutrients, "energy_100g") is { } kilojoules)
+        var declaredVolume = string.Equals(ReadString(product, "nutrition_data_per"), "100ml", StringComparison.OrdinalIgnoreCase);
+        var volume = declaredVolume || nutrients.EnumerateObject().Any(field =>
+            field.Name is ("energy-kcal_100ml" or "energy-kj_100ml" or "energy_100ml" or "proteins_100ml"
+                or "carbohydrates_100ml" or "fat_100ml" or "fiber_100ml") &&
+            field.Value.ValueKind != JsonValueKind.Null &&
+            (field.Value.ValueKind != JsonValueKind.String || !string.IsNullOrWhiteSpace(field.Value.GetString())));
+        var kcal = Measurement(nutrients, "energy-kcal", volume, declaredVolume);
+        if (kcal is null)
         {
-            kcal = NutrientValue.Kilocalories(kilojoules);
+            var energy = volume ? ReadNumber(nutrients, "energy-kj_100ml") ?? ReadNumber(nutrients, "energy_100ml") : null;
+            if (energy is null && (!volume || declaredVolume))
+            {
+                energy = ReadNumber(nutrients, "energy-kj_100g") ?? ReadNumber(nutrients, "energy_100g");
+            }
+
+            kcal = NutrientValue.Kilocalories(energy);
         }
 
-        var protein = ReadNumber(nutrients, "proteins_100g");
-        var carbs = ReadNumber(nutrients, "carbohydrates_100g");
-        var fat = ReadNumber(nutrients, "fat_100g");
-        var values = NutrientValue.ResolveInput(new(kcal, protein, carbs, fat, ReadNumber(nutrients, "fiber_100g")));
-
-        var quantity = ReadString(product, "quantity") ?? string.Empty;
-        var liquid = Regex.IsMatch(quantity, @"\b(?:\d+[.,]?\d*\s*)?(?:ml|cl|dl|l)\b", RegexOptions.IgnoreCase);
-        return new ScannedFood(name, liquid ? "ml" : "g", values.Kcal!.Value, values.Protein!.Value,
+        var protein = Measurement(nutrients, "proteins", volume, declaredVolume);
+        var carbs = Measurement(nutrients, "carbohydrates", volume, declaredVolume);
+        var fat = Measurement(nutrients, "fat", volume, declaredVolume);
+        var fiber = Measurement(nutrients, "fiber", volume, declaredVolume);
+        var values = NutrientValue.ResolveInput(new(kcal, protein, carbs, fat, fiber));
+        return new ScannedFood(name, volume ? "ml" : "g", values.Kcal!.Value, values.Protein!.Value,
             values.Carbs!.Value, values.Fat!.Value, values.Fiber);
+    }
+
+    /// <summary>Uses generic provider fields for volume only when the product declares that basis.</summary>
+    /// <param name="nutrients">Product measurements.</param>
+    /// <param name="key">Nutrient identifier without a measurement suffix.</param>
+    /// <param name="volume">Whether this lookup uses the volume column.</param>
+    /// <param name="declaredVolume">Whether generic fields explicitly represent 100 ml.</param>
+    /// <returns>The measurement in the selected column, or null when absent.</returns>
+    /// <exception cref="InvalidOperationException">The selected measurement is invalid.</exception>
+    private static double? Measurement(JsonElement nutrients, string key, bool volume, bool declaredVolume)
+    {
+        var direct = volume ? ReadNumber(nutrients, key + "_100ml") : null;
+        return direct ?? (!volume || declaredVolume ? ReadNumber(nutrients, key + "_100g") : null);
     }
 
     private static string? ReadString(JsonElement parent, string key)
