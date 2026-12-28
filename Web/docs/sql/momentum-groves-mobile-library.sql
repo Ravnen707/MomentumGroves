@@ -4,7 +4,18 @@ SET LOCAL search_path = pg_catalog, momentum_groves, pg_temp;
 DO $check$
 DECLARE
     api_role name;
+    create_serving regprocedure := to_regprocedure('momentum_groves.mobile_create_serving(uuid,bigint,text,text,double precision)');
 BEGIN
+    -- Manual entry calls this separate nutrition RPC even when the library editor is installed.
+    IF create_serving IS NULL OR NOT EXISTS (
+        SELECT FROM pg_proc WHERE oid = create_serving AND prosecdef
+            AND pg_get_userbyid(proowner) = 'momentum_mobile_rpc'
+            AND proargnames = ARRAY['request_id','source_id','expected_version','serving_name','grams']
+            AND has_function_privilege('authenticated', oid, 'EXECUTE')
+    ) THEN
+        RAISE EXCEPTION 'Create Serving requires the current momentum-groves-mobile-nutrition.sql migration. Apply it before this migration.';
+    END IF;
+
     IF EXISTS (SELECT FROM pg_class WHERE oid IN ('recipes'::regclass, 'recipeingredients'::regclass,
         'manualrecipeingredients'::regclass, 'servings'::regclass, 'customfoods'::regclass) AND NOT relrowsecurity)
         OR EXISTS (SELECT FROM pg_roles WHERE rolname = 'momentum_mobile_rpc' AND (rolcanlogin OR rolbypassrls OR rolsuper OR rolinherit))

@@ -30,6 +30,7 @@
         <Compile Include="../../src/Data/Weight/WeightStore.cs" LinkBase="Application/Data/Weight" />
         <Compile Include="../../src/ViewModels/WeightProgressViewModel.cs" LinkBase="Application/ViewModels" />
         <Compile Include="../../src/ViewModels/NutritionLibraryViewModel*.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/ViewModels/ServingCreationViewModel.cs" LinkBase="Application/ViewModels" />
         <Compile Include="../../src/Service/GitHubUpdateSource.cs;../../src/Service/SyncService.cs;../../src/Service/TrainingSyncService.cs" LinkBase="Application/Service" />
         <Compile Include="../../src/Service/Supabase/NutritionBreakStore.cs" LinkBase="Application/Service/Supabase" />
         <Compile Include="../../src/Service/NutritionLabel.cs;../../src/Service/OpenFoodFactsService.cs" LinkBase="Application/Service" />

@@ -129,7 +129,7 @@ public sealed class SupabaseSessionService(
     /// <param name="parameters">Named function arguments.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <returns>The confirmed JSON response.</returns>
-    /// <exception cref="DataStoreException">The session or function name is missing or invalid.</exception>
+    /// <exception cref="DataStoreException">The session or function name is invalid, or the server rejected a serving or library write.</exception>
     /// <exception cref="HttpRequestException">The server or transport rejected the request.</exception>
     private async Task<string> SendRpcAsync(Session session, string name, object parameters, CancellationToken token)
     {
@@ -149,10 +149,52 @@ public sealed class SupabaseSessionService(
         request.Headers.Add("Content-Profile", "momentum_groves");
         request.Content = JsonContent.Create(parameters, options: SupabaseJson.Options);
         using var response = await http.SendAsync(request, token).ConfigureAwait(false);
+        var status = (int)response.StatusCode;
+        if (name is ("mobile_create_serving" or "mobile_manage_library") && status is (300 or >= 400 and < 500 and not 401 and not 403))
+        {
+            var body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            throw new DataStoreException(LibraryFailure(name, status, body));
+        }
+
         response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         return json;
+    }
+
+    /// <summary>Identifies rejected library writes without exposing provider messages, request values or database details.</summary>
+    /// <param name="name">The requested library function.</param>
+    /// <param name="status">HTTP rejection status.</param>
+    /// <param name="body">The untrusted response, which may be a non-JSON gateway error.</param>
+    /// <returns>A safe diagnostic suitable for the Mobile form.</returns>
+    private static string LibraryFailure(string name, int status, string body)
+    {
+        var operation = name == "mobile_create_serving" ? "Create Serving" : "Library change";
+        string? code = null;
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("code", out var value) && value.ValueKind == JsonValueKind.String)
+            {
+                code = value.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            return $"{operation} failed (HTTP {status}). Supabase returned an unreadable error.";
+        }
+
+        return code switch
+        {
+            "PGRST202" => $"{operation} failed (PGRST202). Supabase cannot find {name} with the required parameters. Check the migration and schema cache.",
+            "PGRST203" => $"{operation} failed (PGRST203). Supabase found conflicting versions of {name}.",
+            "23505" => $"{operation} failed (23505). A unique value is already in use. Refresh the library before retrying.",
+            "23503" => $"{operation} failed (23503). Check the linked food or recipe and refresh the library.",
+            "23514" or "23502" or "22P02" or "22003" => $"{operation} failed ({code}). Check the source and entered values.",
+            "42702" or "42703" or "42883" or "42P01" or "PGRST204" => $"{operation} failed ({code}). Check the Supabase schema for {name}.",
+            _ => $"{operation} failed (HTTP {status}). Supabase rejected the request to {name}."
+        };
     }
 
     /// <summary>

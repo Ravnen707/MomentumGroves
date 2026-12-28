@@ -105,6 +105,65 @@ public partial class SupabaseProviderTests
         Assert.That(handler.Remaining, Is.Zero);
     }
 
+    /// <summary>Verifies the manual serving form retains the reviewed source and retry identity across server rejection.</summary>
+    /// <param name="status">HTTP error returned by the serving endpoint.</param>
+    /// <param name="body">An untrusted provider response.</param>
+    /// <param name="hint">The safe recovery information visible to the user.</param>
+    /// <returns>The rejected save, explicit retry and duplicate-save check.</returns>
+    [TestCase(404, """{"code":"PGRST202","details":"private"}""", "PGRST202")]
+    [TestCase(300, """{"code":"PGRST203","details":"private"}""", "PGRST203")]
+    [TestCase(400, """{"code":"42702","message":"private"}""", "42702")]
+    [TestCase(409, """{"code":"23505","details":"private"}""", "23505")]
+    [TestCase(409, """{"code":"23503","details":"private"}""", "23503")]
+    [TestCase(400, """{"code":"23514","details":"private"}""", "23514")]
+    [TestCase(400, """{"code":"private"}""", "HTTP 400")]
+    [TestCase(404, "private", "HTTP 404")]
+    [TestCase(401, """{"code":"PGRST202"}""", "session")]
+    [TestCase(403, """{"code":"PGRST202"}""", "cannot access")]
+    public async Task ManualServingRetainsDraftAndRequestAfterRejection(int status, string body, string hint)
+    {
+        const string foods = """
+            [{"id":9007199254740993,"name":"Milk","unit":"ml","kcal":1.234,"protein":1,"carbs":0,"fat":0,"fiber":null,"version":"reviewed"}]
+            """;
+        var handler = new ScriptedHttpHandler(request => ScriptedHttpHandler.Json(SignedIn),
+            request => ScriptedHttpHandler.Json(foods),
+            request =>
+            {
+                Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/rest/v1/rpc/mobile_create_serving"));
+                var response = ScriptedHttpHandler.Json(body);
+                response.StatusCode = (System.Net.HttpStatusCode)status;
+                return response;
+            },
+            request => ScriptedHttpHandler.Json("""{"status":"saved","id":42}"""));
+        using var http = new HttpClient(handler);
+        var session = await SignInAsync(http);
+        var model = new ServingCreationViewModel(new SupabaseFoodStore(session), new(true));
+        await model.LoadAsync(default);
+        var food = model.Sources.Single();
+        model.Selected = food;
+
+        var rejection = Assert.ThrowsAsync<DataStoreException>(() => model.SaveAsync(" Cup ", 125.125));
+        Assert.That(rejection!.Message, Does.Contain(hint).And.Not.Contain("private"));
+        Assert.That(model.Saved, Is.False);
+        Assert.That(model.Selected, Is.SameAs(food));
+        Assert.That(handler.Remaining, Is.EqualTo(1));
+        Assert.That(await session.AccountAsync(), Is.EqualTo("owner@example.invalid"));
+        using var sent = System.Text.Json.JsonDocument.Parse(handler.RpcBodies.Last());
+        var arguments = sent.RootElement;
+        Assert.That(arguments.GetProperty("request_id").GetGuid(), Is.Not.EqualTo(Guid.Empty));
+        Assert.That(arguments.GetProperty("source_id").GetInt64(), Is.EqualTo(9007199254740993L));
+        Assert.That(arguments.GetProperty("expected_version").GetString(), Is.EqualTo("reviewed"));
+        Assert.That(arguments.GetProperty("serving_name").GetString(), Is.EqualTo("Cup"));
+        Assert.That(arguments.GetProperty("grams").GetDouble(), Is.EqualTo(125.125));
+
+        await model.SaveAsync("Cup", 125.125);
+        Assert.That(model.Saved, Is.True);
+        await model.SaveAsync("Cup", 125.125);
+        Assert.That(handler.RpcBodies, Has.Count.EqualTo(3));
+        Assert.That(handler.RpcBodies[2], Is.EqualTo(handler.RpcBodies[1]));
+        Assert.That(handler.Remaining, Is.Zero);
+    }
+
     /// <summary>Checks the lookahead needed to distinguish a full terminal batch from a continuing library.</summary>
     /// <param name="extra">Whether one more result exists beyond the provider limit.</param>
     /// <returns>The completed browse, reset and offline search check.</returns>

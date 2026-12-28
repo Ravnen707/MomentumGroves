@@ -4,7 +4,13 @@
 
 After completing the account, Web schema, nutrition and nutrition sync steps below, apply [the library migration](sql/momentum-groves-mobile-library.sql) as the same administrator, before distributing the management client. Existing installations with those prerequisites need only the new library migration. The nutrition prerequisite also corrects the trigger function delimiter for fresh installations. No SQLite migration or PC transfer update is required.
 
-The new function checks the configured owner through `mobile_require_account()`. The private RPC role receives scoped write privileges. The authenticated client only needs execute access to `mobile_manage_library(uuid,text)`. The private RLS-protected receipt table stores request IDs, fingerprints and result IDs for retries. No existing records are rewritten. To disable the new writes, revoke authenticated execute on that signature before reverting the client. Keep the receipt table for retry safety.
+The new function checks the configured owner through `mobile_require_account()`. The private RPC role receives scoped write privileges. Library management adds authenticated execute access to `mobile_manage_library(uuid,text)`. The private RLS-protected receipt table stores request IDs, fingerprints and result IDs for retries. No existing records are rewritten. To disable the new writes, revoke authenticated execute on that signature before reverting the client. Keep the receipt table for retry safety.
+
+### Create Serving on existing installations
+
+**Manual entry → Create Serving** uses `mobile_create_serving` from the [nutrition migration](sql/momentum-groves-mobile-nutrition.sql). **Saved servings → New serving** uses `mobile_manage_library`. Web saves directly through its server repository. Older library migrations could complete without the manual-entry function. The current library migration checks its signature, parameter names, owner, security mode and authenticated execute permission.
+
+For a missing manual-entry function or stale signature (PGRST202), verify the selected project and the nutrition migration prerequisites below. With deployment authorization, reapply the current nutrition migration as the administrator. It reinstalls the food-backed insert policy, grants and function and requests a schema cache reload. Keep the documented sync and library installation order for pending upgrades. Avoid granting direct table access to authenticated clients. For a different rejection, use the displayed status or error code to investigate before changing the database.
 
 Before release, verify on a disposable project that anonymous, unrelated authenticated and anonymous-sign-in accounts cannot mutate the library or access the tables directly. Check owner create, edit, stale edit, retry and deletion across both clients. Verify an invalid ingredient rolls back the complete edit and a deleted recipe leaves past diary snapshots intact.
 
