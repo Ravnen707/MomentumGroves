@@ -44,7 +44,7 @@ Use the bottom bar to switch sections and return to the page you left, including
 | Home screen | What it does |
 | --- | --- |
 | **Training** | View downloaded programmes, exercise details, and cached pictures. Edit weights in kilograms and save them on the phone. |
-| **Foods** | Add, edit, and delete pending foods. Scan a barcode with Open Food Facts or use **Scan Nutrition Field** for on-device label recognition. |
+| **Foods** | Add, edit, and delete pending foods. Use **Scan barcode** for Open Food Facts lookup or **Manual entry** to enter a food yourself. |
 | **Nutrition** | In Supabase mode, review daily nutrition, effective targets and day flags. |
 | **More** | Configure the active database and account, or open **PC Settings** for the PC connection and standalone sync. |
 
@@ -53,7 +53,7 @@ Use the bottom bar to switch sections and return to the page you left, including
 - .NET 10 SDK with the `maui-android` workload.
 - Android SDK Platform 36 and a compatible JDK. The app compiles against and targets API 36. Use the Android and Java SDK paths configured in your IDE or local build settings.
 - An Android device or emulator running Android 7.0 (API 24) or later. Barcode scanning needs a usable camera.
-- Both scanners share the ZXing.Net.Maui.Controls 0.5.0 preview with MAUI Controls 9.0.120 and CameraX 1.4.2.3. Restore the project packages together before rebuilding.
+- The barcode scanner uses the ZXing.Net.Maui.Controls 0.5.0 preview with MAUI Controls 9.0.120 and CameraX 1.4.2.3. Restore the project packages together before rebuilding.
 - The separate Momentum Groves web project for sync and the full training editor. You can start entering foods before pairing.
 
 Clone or download this monorepo, open the `Mobile` directory, and run:
@@ -149,7 +149,7 @@ Keep real sync keys, `.env` files, signing keys, private databases, exports, and
 | The phone cannot connect. | Check that the PC web app is running, the address is reachable from the phone, and the certificate matches that address and is trusted by Android. Check the PC’s private-network firewall rules if needed. |
 | The PC rejects the key or reports a missing endpoint. | Check that both apps use the same key and that the PC is running the updated web app. |
 | Training is empty on the phone. | Confirm the PC has saved programmes and complete the first **More → PC Settings**. |
-| The scanner cannot find a food. | Check camera permission and internet access for barcodes. Use **Foods → Scan Nutrition Field** for on-device Danish or English recognition. Include the headings, tap **Read label**, and review the values. **Create serving** uses an existing food. **Create both** uses the printed standard values. For serving-only labels, check the serving quantity and the calculated per-100 values. Save the food first, then review and save the serving separately. |
+| The barcode scanner cannot find a food. | Check camera permission and internet access. If Open Food Facts has no match, enter the food manually using the package values per 100 g or 100 ml. |
 | How do I create a serving? | Choose **Foods → Manual entry → Create Serving**. Choose a saved food or drink, name the serving and enter the quantity in the same unit (g or ml). Cloud saves require a connection and the updated [nutrition RPCs](../Web/docs/mobile-nutrition-integration.md). Standalone servings stay with pending foods until **Sync now** confirms both on an updated PC. |
 
 ---
@@ -185,7 +185,7 @@ Brug bundmenuen til at skifte sektion og vende tilbage til den side, du forlod, 
 | Startmenu | Funktion |
 | --- | --- |
 | **Training** | Se downloadede programmer, øvelsesoplysninger og gemte billeder. Redigér vægte i kilogram, og gem dem på telefonen. |
-| **Foods** | Tilføj, redigér og slet madvarer, der afventer synkronisering. Scan en stregkode med Open Food Facts, eller brug **Scan Nutrition Field** til at læse etiketten på telefonen. |
+| **Foods** | Tilføj, redigér og slet madvarer, der afventer synkronisering. Brug **Scan barcode** til opslag i Open Food Facts eller **Manual entry** til selv at indtaste en madvare. |
 | **Nutrition** | Se dagens ernæring, gældende mål og dagsmarkeringer i Supabase-tilstand. |
 | **More** | Konfigurer den aktive database og konto, eller åbn **PC Settings** for pc-forbindelse og synkronisering i lokal tilstand. |
 
@@ -194,7 +194,7 @@ Brug bundmenuen til at skifte sektion og vende tilbage til den side, du forlod, 
 - .NET 10 SDK med `maui-android`-workloaden.
 - Android SDK Platform 36 og en kompatibel JDK. Appen kompileres til og målrettes mod API 36. Brug stierne til Android SDK og Java SDK fra dit udviklingsmiljø eller dine lokale buildindstillinger.
 - En Android-enhed eller emulator med Android 7.0 (API 24) eller nyere. Stregkodescanning kræver et fungerende kamera.
-- Begge scannere bruger kameravisningen fra ZXing.Net.Maui.Controls 0.5.0 med MAUI Controls 9.0.120 og CameraX 1.4.2.3. Gendan projektets pakker samlet før næste build.
+- Stregkodescanneren bruger kameravisningen fra ZXing.Net.Maui.Controls 0.5.0 med MAUI Controls 9.0.120 og CameraX 1.4.2.3. Gendan projektets pakker samlet før næste build.
 - Det separate Momentum Groves-webprojekt til synkronisering og den fulde programeditor. Du kan begynde at registrere madvarer, før du forbinder de to apps.
 
 Klon eller download dette monorepo, åbn mappen `Mobile`, og kør:
@@ -290,7 +290,7 @@ Hold ægte synkroniseringsnøgler, `.env`-filer, signeringsnøgler, private data
 | Telefonen kan ikke forbinde. | Kontrollér, at pc’ens webapp kører, at telefonen kan nå adressen, og at certifikatet matcher adressen og er godkendt af Android. Kontrollér om nødvendigt pc’ens firewallregler for private netværk. |
 | Pc’en afviser nøglen eller melder, at et endpoint mangler. | Kontrollér, at begge apps bruger samme nøgle, og at den opdaterede webapp kører på pc’en. |
 | Training er tom på telefonen. | Kontrollér, at pc’en har gemte programmer, og gennemfør den første **More → PC Settings**. |
-| Scanneren kan ikke finde en madvare. | Kontrollér kameratilladelse og internetadgang ved stregkodescanning. Brug **Foods → Scan Nutrition Field** til danske eller engelske etiketter. Medtag overskrifterne, tryk på **Read label**, og kontrollér værdierne. **Create serving** bruger en gemt madvare. **Create both** bruger de trykte standardværdier. Ved værdier pr. portion skal du kontrollere mængden og de beregnede værdier pr. 100 g eller ml. Gem først madvaren og derefter portionen separat. |
+| Stregkodescanneren kan ikke finde en madvare. | Kontrollér kameratilladelse og internetadgang. Hvis varen mangler i Open Food Facts, kan du indtaste værdierne pr. 100 g eller 100 ml fra emballagen manuelt. |
 | Hvordan opretter jeg en portion? | Vælg **Foods → Manual entry → Create Serving**. Vælg en mad- eller drikkevare, navngiv portionen, og angiv mængden i samme enhed (g eller ml). Cloud kræver forbindelse og opdaterede [RPC-funktioner](../Web/docs/mobile-nutrition-integration.md). Lokale portioner følger madvaren, indtil **Sync now** bekræfter begge på en opdateret pc. |
 
 </details>

@@ -1,5 +1,4 @@
 using MomentumGroves.Mobile.Configuration;
-using MomentumGroves.Mobile.Models;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.ViewModels;
@@ -158,9 +157,7 @@ public sealed class HomePage : Shell
         foods.Children.Add(NutritionLayout.Heading("Food library"));
         foods.Children.Add(Text("Create reusable foods and servings, or browse saved items.", true));
         foods.Children.Add(NutritionLayout.Row(
-            Tile("Scan barcode", NutritionSymbol.Barcode, () => OpenFoodAsync(FoodScan.Barcode), compact: true),
-            Tile("Scan Nutrition Field", NutritionSymbol.Camera, () => OpenFoodAsync(FoodScan.Nutrition),
-                compact: true),
+            Tile("Scan barcode", NutritionSymbol.Barcode, OpenBarcodeAsync, compact: true),
             Tile("Manual entry", NutritionSymbol.Plus, ChooseManualEntryAsync, compact: true)));
         foods.Children.Add(
             Link("Servings", NutritionSymbol.Serving, () => CreateLibrary(NutritionLibraryKind.Servings)));
@@ -280,7 +277,7 @@ public sealed class HomePage : Shell
         });
     }
 
-    /// <summary>Retains the complete draft, including the basis of any unsaved serving values.</summary>
+    /// <summary>Retains the food draft across manual entry and barcode lookup.</summary>
     /// <returns>The account's retained creation form.</returns>
     private MainPage FoodForm()
     {
@@ -288,10 +285,9 @@ public sealed class HomePage : Shell
         return _creation;
     }
 
-    /// <summary>Opens the reusable food creation form.</summary>
-    /// <param name="scan">The requested scan mode.</param>
-    /// <returns>The navigation task.</returns>
-    private async Task OpenFoodAsync(FoodScan scan)
+    /// <summary>Opens the retained food draft before requesting camera access.</summary>
+    /// <returns>The navigation and barcode lookup task.</returns>
+    private async Task OpenBarcodeAsync()
     {
         MainPage? food = null;
         await OpenAsync(() =>
@@ -301,33 +297,8 @@ public sealed class HomePage : Shell
         });
         if (food != null && CurrentPage == food)
         {
-            await food.ScanAsync(scan);
+            await food.ScanAsync();
         }
-    }
-
-    /// <summary>Allows a scanned serving to reference an explicitly selected existing food.</summary>
-    /// <param name="source">The scanning form on the Foods stack.</param>
-    /// <param name="portion">The printed portion heading and name.</param>
-    /// <param name="saved">Optional completion callback for a portion-only food draft.</param>
-    /// <returns>The section push task.</returns>
-    public Task OpenScannedServingAsync(MainPage source, LabelColumn portion, EventHandler? saved = null)
-    {
-        var page = _services.GetRequiredService<ServingCreationPage>();
-        page.PrefillScan(portion);
-        page.ServingSaved += saved;
-        return PushSectionAsync(source, page);
-    }
-
-    /// <summary>Continues an acknowledged food save on the existing Foods stack.</summary>
-    /// <param name="source">The creation form that owns this request.</param>
-    /// <param name="food">The acknowledged source food.</param>
-    /// <param name="quantity">The serving quantity, if known.</param>
-    /// <returns>The section push task.</returns>
-    public Task OpenServingAsync(MainPage source, DTO.FoodDto food, double? quantity)
-    {
-        var page = _services.GetRequiredService<ServingCreationPage>();
-        page.Prefill(food, quantity);
-        return PushSectionAsync(source, page);
     }
 
     /// <summary>Loads the target version for the selected nutrition date.</summary>

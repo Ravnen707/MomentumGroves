@@ -41,28 +41,10 @@ public partial class MainPage : ContentPage
         _openFoodFacts = openFoodFacts;
         UnitInput.SelectedIndex = 0;
         _accountRevision = provider.AccountRevision;
-        foreach (var input in new[] { KcalInput, ProteinInput, CarbsInput, FatInput, FiberInput, ServingInput })
+        foreach (var input in new[] { KcalInput, ProteinInput, CarbsInput, FatInput, FiberInput })
         {
-            input.TextChanged += NutritionChanged;
             input.Unfocused += FormatMeasurement;
         }
-
-        UnitInput.SelectedIndexChanged += (_, _) =>
-        {
-            if (_createServing)
-            {
-                ServingInput.Text = "";
-                UpdatePortionPreview();
-            }
-        };
-    }
-
-    /// <summary>Refreshes the portion preview without truncating user input.</summary>
-    /// <param name="sender">The edited field.</param>
-    /// <param name="args">Old and new input.</param>
-    private void NutritionChanged(object? sender, TextChangedEventArgs args)
-    {
-        UpdatePortionPreview();
     }
 
     /// <summary>Clears the draft if the active account changed.</summary>
@@ -83,7 +65,7 @@ public partial class MainPage : ContentPage
         _visit++;
         _visible = false;
         _lookup?.Cancel();
-        FormStatus.IsVisible = _createServing;
+        FormStatus.IsVisible = false;
         base.OnDisappearing();
     }
 
@@ -94,10 +76,9 @@ public partial class MainPage : ContentPage
         return _saving || base.OnBackButtonPressed();
     }
 
-    /// <summary>Runs a single focused camera session against the active food draft.</summary>
-    /// <param name="mode">The requested recognition mode.</param>
-    /// <returns>The permission, capture and review task.</returns>
-    public async Task ScanAsync(FoodScan mode = FoodScan.Barcode)
+    /// <summary>Scans a barcode for the active food draft and restores editing after cancellation or lookup.</summary>
+    /// <returns>The permission, capture and product review task.</returns>
+    public async Task ScanAsync()
     {
         if (!_visible || _openingScanner || _saving || _editing != null)
         {
@@ -110,26 +91,7 @@ public partial class MainPage : ContentPage
         var visit = _visit;
         try
         {
-            if (!await CameraAllowedAsync(visit) || !CurrentDraft(account, visit))
-            {
-                return;
-            }
-
-            var scanner = new FoodScannerPage(mode);
-            var cameraVisit = await CaptureAsync(scanner);
-            if (cameraVisit == null || !CurrentDraft(account, cameraVisit.Value))
-            {
-                return;
-            }
-
-            if (scanner.Barcode is { } barcode)
-            {
-                await LookupBarcodeAsync(barcode);
-            }
-            else
-            {
-                await ReviewLabelAsync(scanner.Columns, account, cameraVisit.Value);
-            }
+            await ScanBarcodeAsync(account, visit);
         }
         catch (Exception)
         {
@@ -145,6 +107,25 @@ public partial class MainPage : ContentPage
         }
     }
 
+    /// <summary>Opens the camera and accepts results only for the requesting account and form.</summary>
+    /// <param name="account">The account revision before requesting permission.</param>
+    /// <param name="visit">The current food form visit.</param>
+    /// <returns>The barcode capture and lookup task.</returns>
+    private async Task ScanBarcodeAsync(int account, int visit)
+    {
+        if (!await CameraAllowedAsync(visit) || !CurrentDraft(account, visit))
+        {
+            return;
+        }
+
+        var scanner = new FoodScannerPage();
+        var cameraVisit = await CaptureAsync(scanner);
+        if (cameraVisit is int current && CurrentDraft(account, current) && scanner.Barcode is { } barcode)
+        {
+            await LookupBarcodeAsync(barcode);
+        }
+    }
+
     /// <summary>Checks that an asynchronous result still belongs to this form and account.</summary>
     /// <param name="account">Original account revision.</param>
     /// <param name="visit">Original form visit.</param>
@@ -155,7 +136,7 @@ public partial class MainPage : ContentPage
                Window?.Page is HomePage home && home.CurrentPage == this;
     }
 
-    /// <summary>Checks hardware and requests camera access for either scanner.</summary>
+    /// <summary>Checks hardware and requests camera access for barcode scanning.</summary>
     /// <param name="visit">The requesting form visit.</param>
     /// <returns>Whether the camera can be opened.</returns>
     private async Task<bool> CameraAllowedAsync(int visit)
@@ -223,24 +204,7 @@ public partial class MainPage : ContentPage
                 return;
             }
 
-            if (product is null)
-            {
-                FormStatus.Text =
-                    "Product not found. Return to Foods to scan the nutrition label or enter it manually.";
-                return;
-            }
-
-            var visit = _visit;
-            if (!await ConfirmReplacementAsync(true) || request.IsCancellationRequested ||
-                !CurrentDraft(_accountRevision, visit))
-            {
-                FormStatus.IsVisible = false;
-                return;
-            }
-
-            NameInput.Text = product.Name;
-            ApplyScan(new LabelColumn(false, 100, product.Unit, product.Kcal, product.Protein, product.Carbs,
-                product.Fat, product.Fiber));
+            await ReviewProductAsync(product, request.Token);
         }
         catch (Exception ex)
         {
@@ -256,6 +220,58 @@ public partial class MainPage : ContentPage
                 _lookup = null;
             }
         }
+    }
+
+    /// <summary>Confirms replacement of an existing draft before applying a catalogue match.</summary>
+    /// <param name="product">The matched product or null if the barcode was unknown.</param>
+    /// <param name="token">Cancels obsolete lookups while the prompt is open.</param>
+    /// <returns>The review and form update task.</returns>
+    private async Task ReviewProductAsync(ScannedFood? product, CancellationToken token)
+    {
+        if (product == null)
+        {
+            FormStatus.Text = "Product not found. Enter the food manually.";
+            return;
+        }
+
+        var visit = _visit;
+        var account = _accountRevision;
+        if (!await ConfirmReplacementAsync() || token.IsCancellationRequested || !CurrentDraft(account, visit))
+        {
+            FormStatus.IsVisible = false;
+            return;
+        }
+
+        ApplyProduct(product);
+    }
+
+    /// <summary>Protects unsaved food names and nutrition values from a barcode replacement.</summary>
+    /// <returns>Whether the user accepts replacement or the draft is empty.</returns>
+    private async Task<bool> ConfirmReplacementAsync()
+    {
+        Entry[] fields = [NameInput, KcalInput, ProteinInput, CarbsInput, FatInput, FiberInput];
+        if (fields.All(field => string.IsNullOrWhiteSpace(field.Text)))
+        {
+            return true;
+        }
+
+        return await DisplayAlert("Replace draft?", "Replace the name, unit and nutrition values?",
+            "Replace", "Keep draft");
+    }
+
+    /// <summary>Fills the editable food form with the catalogue's original unrounded measurements.</summary>
+    /// <param name="product">The reviewed barcode match.</param>
+    private void ApplyProduct(ScannedFood product)
+    {
+        NameInput.Text = product.Name;
+        UnitInput.SelectedIndex = product.Unit == "ml" ? 1 : 0;
+        SetMeasurement(KcalInput, product.Kcal);
+        SetMeasurement(ProteinInput, product.Protein);
+        SetMeasurement(CarbsInput, product.Carbs);
+        SetMeasurement(FatInput, product.Fat);
+        SetMeasurement(FiberInput, product.Fiber);
+        FormStatus.Text = "Check the unit and values before saving. Blank nutrition fields are saved as zero.";
+        FormStatus.IsVisible = true;
     }
 
     /// <summary>
@@ -276,18 +292,28 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        Nutrients values;
+        if (UnitInput.SelectedIndex < 0)
+        {
+            await DisplayAlert("Missing unit", "Select 100 g or 100 ml.", "OK");
+            return;
+        }
+
         try
         {
-            values = ReadFoodInput();
+            await SaveFoodAsync(CreateFood(ReadFoodInput()));
         }
         catch (DataStoreException)
         {
             await DisplayAlert("Invalid values", "Enter a nonnegative number or leave the field blank.", "OK");
-            return;
         }
+    }
 
-        var food = new FoodDto
+    /// <summary>Builds the food to save while retaining the original identity and concurrency version.</summary>
+    /// <param name="values">Validated per-hundred measurements.</param>
+    /// <returns>The requested food creation or edit.</returns>
+    private FoodDto CreateFood(Nutrients values)
+    {
+        return new FoodDto
         {
             Id = _editing?.Id ?? _requestId,
             CloudId = _editing?.CloudId,
@@ -297,25 +323,10 @@ public partial class MainPage : ContentPage
             Kcal = values.Kcal!.Value, Protein = values.Protein!.Value, Carbs = values.Carbs!.Value,
             Fat = values.Fat!.Value, Fiber = values.Fiber
         };
-        try
-        {
-            if (UnitInput.SelectedIndex < 0 || _createServing && !ApplyPortion(food, values))
-            {
-                await DisplayAlert("Check quantity", "Select the unit and enter a positive serving quantity.", "OK");
-                return;
-            }
-        }
-        catch (ArgumentException exception)
-        {
-            await DisplayAlert("Check quantity", exception.Message, "OK");
-            return;
-        }
-
-        await SaveFoodAsync(food);
     }
 
     /// <summary>Parses optional food fields without treating malformed text as a blank.</summary>
-    /// <returns>Validated nutrition before any portion conversion.</returns>
+    /// <returns>Validated nutrition per 100 g or 100 ml.</returns>
     /// <exception cref="DataStoreException">A supplied measurement is invalid.</exception>
     private Nutrients ReadFoodInput()
     {
@@ -327,35 +338,6 @@ public partial class MainPage : ContentPage
         }
 
         return values;
-    }
-
-    /// <summary>Converts a serving-only scan after the user has reviewed the printed values.</summary>
-    /// <param name="food">Validated fields to save in My Foods.</param>
-    /// <param name="input">The unrounded, validated fields from the form.</param>
-    /// <returns>Whether a valid portion is ready for the linked serving.</returns>
-    private bool ApplyPortion(FoodDto food, Nutrients input)
-    {
-        if (!TryReadNumber(ServingInput, out var quantity) || !NutritionPortions.IsPositive(quantity))
-        {
-            return false;
-        }
-
-        if (_portionValues)
-        {
-            var values = NormalizedFood(quantity, food.Unit, input);
-            if (!NutrientValue.IsValid(new(values.Kcal, values.Protein, values.Carbs, values.Fat, values.Fibre)))
-            {
-                return false;
-            }
-
-            food.Kcal = values.Kcal!.Value;
-            food.Protein = values.Protein!.Value;
-            food.Carbs = values.Carbs!.Value;
-            food.Fat = values.Fat!.Value;
-            food.Fiber = values.Fibre;
-        }
-
-        return true;
     }
 
     /// <summary>
@@ -373,10 +355,10 @@ public partial class MainPage : ContentPage
         try
         {
             await EnsureEditPendingAsync(food);
-            var saved = await Task.Run(() => _storage.SaveAsync(food), CancellationToken.None);
+            await Task.Run(() => _storage.SaveAsync(food), CancellationToken.None);
             if (account == _provider.AccountRevision)
             {
-                await FinishFoodSaveAsync(saved ?? food);
+                await FinishFoodSaveAsync();
             }
         }
         catch (Exception exception)
@@ -414,9 +396,8 @@ public partial class MainPage : ContentPage
     }
 
     /// <summary>Closes a visible editor or clears the form after saving.</summary>
-    /// <param name="saved">The acknowledged source for any requested serving.</param>
     /// <returns>The navigation or form reset task.</returns>
-    private async Task FinishFoodSaveAsync(FoodDto saved)
+    private async Task FinishFoodSaveAsync()
     {
         if (_editing != null && _visible)
         {
@@ -424,22 +405,9 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        var createServing = _createServing;
-        var quantity = TryReadNumber(ServingInput, out var amount) ? amount : (double?)null;
         ClearForm();
         FormStatus.Text = "Saved to My Foods.";
         FormStatus.IsVisible = true;
-        if (createServing && _visible && Window?.Page is HomePage home)
-        {
-            try
-            {
-                await home.OpenServingAsync(this, saved, quantity);
-            }
-            catch (Exception)
-            {
-                FormStatus.Text = "Food saved. Open Manual entry → Create Serving to finish.";
-            }
-        }
     }
 
     /// <summary>
@@ -465,7 +433,6 @@ public partial class MainPage : ContentPage
     /// </summary>
     private void ClearForm()
     {
-        ResetServingIntent();
         Title = "Manual entry";
         ResetButton.Text = "Clear form";
         _editing = null;

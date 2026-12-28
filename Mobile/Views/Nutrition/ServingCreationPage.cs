@@ -1,5 +1,4 @@
 using MomentumGroves.Core.Nutrition;
-using MomentumGroves.Mobile.Models;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO;
 using MomentumGroves.Mobile.ViewModels;
@@ -16,7 +15,6 @@ public class ServingCreationPage : ContentPage
     private readonly Entry _weight = Field("Serving quantity", Keyboard.Numeric);
 
     private readonly Picker _foods = new() { Title = "Choose food" };
-    private string? _quantityUnit;
 
     private readonly Label _status = Text("", true);
     private readonly Label _preview = Text("", true);
@@ -25,7 +23,6 @@ public class ServingCreationPage : ContentPage
     private CancellationTokenSource? _load;
     private bool _saving;
     private bool _binding;
-    public event EventHandler? ServingSaved;
 
     /// <summary>Creates the serving form with the food editor's spacing and themed controls.</summary>
     /// <param name="model">The provider-scoped serving draft.</param>
@@ -52,27 +49,6 @@ public class ServingCreationPage : ContentPage
         };
         Content = new ScrollView
             { Padding = new Thickness(16, 20), Content = NutritionLayout.Surface(fields, padding: 14) };
-    }
-
-    /// <summary>Seeds a new draft only from an acknowledged food creation.</summary>
-    /// <param name="food">The saved source with its provider identity.</param>
-    /// <param name="quantity">Printed or confirmed amount, if known.</param>
-    public void Prefill(FoodDto food, double? quantity)
-    {
-        _model.Selected = food;
-        _name.Text = food.Name;
-        _model.ScanUnit = food.Unit;
-        SetMeasurement(_weight, quantity);
-    }
-
-    /// <summary>Requires an explicit food choice for an independently scanned serving.</summary>
-    /// <param name="portion">Printed serving measured in the eligible source unit.</param>
-    public void PrefillScan(LabelColumn portion)
-    {
-        _quantityUnit = portion.Unit;
-        _quantity.Text = portion.Unit == null ? "Quantity *" : $"Quantity ({portion.Unit}) *";
-        _name.Text = portion.ProductName ?? "";
-        SetMeasurement(_weight, portion.Quantity);
     }
 
     /// <summary>Revalidates the food list on return while retaining name and weight.</summary>
@@ -146,11 +122,6 @@ public class ServingCreationPage : ContentPage
         _save.IsEnabled = _foods.IsEnabled = _model.Sources.Count > 0;
         _reload.IsVisible = !_foods.IsEnabled;
         var message = _foods.IsEnabled ? "" : "No matching foods. Create the food first.";
-        if (_foods.IsEnabled && previous == null && _quantityUnit != null)
-        {
-            message = $"Select a matching food in {_quantityUnit}. Its saved nutrition determines the serving.";
-        }
-
         if (previous != null && _model.Selected == null)
         {
             _weight.Text = "";
@@ -171,13 +142,12 @@ public class ServingCreationPage : ContentPage
 
         var index = _foods.SelectedIndex;
         var food = index >= 0 && index < _model.Sources.Count ? _model.Sources[index] : null;
-        var previousUnit = _model.Selected?.Unit ?? _quantityUnit;
+        var previousUnit = _model.Selected?.Unit;
         if (previousUnit != null && food?.Unit != previousUnit)
         {
             _weight.Text = "";
         }
 
-        _quantityUnit = food?.Unit;
         _model.Selected = food;
         SetStatus(_status, "");
         UpdatePreview();
@@ -193,7 +163,7 @@ public class ServingCreationPage : ContentPage
     /// <summary>Displays derived nutrition only for a complete quantity and source.</summary>
     private void UpdatePreview()
     {
-        var unit = _model.Selected?.Unit ?? _model.ScanUnit ?? _quantityUnit;
+        var unit = _model.Selected?.Unit;
         _quantity.Text = unit == null ? "Quantity (select food for unit) *" : $"Quantity ({unit}) *";
         _preview.Text = "";
         if (_model.Selected == null || string.IsNullOrWhiteSpace(_weight.Text))
@@ -235,11 +205,6 @@ public class ServingCreationPage : ContentPage
         try
         {
             await _model.SaveAsync(_name.Text ?? "", Quantity());
-            if (_model.Current)
-            {
-                ServingSaved?.Invoke(this, EventArgs.Empty);
-            }
-
             if (_model.Current && Window?.Page is HomePage home && home.CurrentPage == this)
             {
                 await Navigation.PopToRootAsync();

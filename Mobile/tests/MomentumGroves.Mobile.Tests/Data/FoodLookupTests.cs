@@ -6,6 +6,21 @@ namespace MomentumGroves.Mobile.Tests.Data;
 
 public class FoodLookupTests
 {
+    /// <summary>Checks that a barcode match carries all five unrounded measurements on the catalogue basis.</summary>
+    /// <returns>The completed anonymous lookup and product comparison.</returns>
+    [Test]
+    public async Task BarcodeMatchRetainsAllPerHundredMeasurements()
+    {
+        const string payload = """
+            {"status":1,"product":{"product_name":"Cocoa","nutrition_data_per":"100ml",
+             "nutriments":{"energy-kcal_100ml":84.125,"proteins_100ml":3.456,"carbohydrates_100ml":9.876,
+             "fat_100ml":2.345,"fiber_100ml":0.123,"fiber_100g":8}}}
+            """;
+        using var http = new HttpClient(new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(payload)));
+        var product = await new OpenFoodFactsService(http).LookupAsync("1234567890123");
+        Assert.That(product, Is.EqualTo(new ScannedFood("Cocoa", "ml", 84.125, 3.456, 9.876, 2.345, .123)));
+    }
+
     /// <summary>Checks measurement selection independently of the size printed on the package.</summary>
     /// <param name="basis">Catalogue nutrition basis.</param>
     /// <param name="fields">Available per-hundred measurements.</param>
@@ -64,51 +79,6 @@ public class FoodLookupTests
         Assert.ThrowsAsync<InvalidOperationException>(() => service.LookupAsync("12345678"));
         Assert.That(await service.LookupAsync("12345678"), Is.Null);
         Assert.That(await service.LookupAsync("12345678901234"), Is.EqualTo(new ScannedFood("Oats", "g", 0, 0, 0, 0, 0)));
-    }
-
-    /// <summary>Checks synthetic OCR rows for unit handling, conflicting readings and reference intake filtering.</summary>
-    [Test]
-    public void PrintedLabelUsesOnlyUnambiguousPrimaryValues()
-    {
-        var rows = new[]
-        {
-            "Product name: Oats", "Per 100 g", "Energy 418.4 kJ", "Protein 3,125 g", "Fat 2 g",
-            "Saturated fat 1 g", "Fibre 1250 mg", "Carbohydrates 10 g", "Carbohydrates 14 g",
-            "Of which sugars 4 g", "Reference intake 2000 kcal"
-        };
-        var words = rows.Select((row, index) => new LabelWord(0, 160, index * 30, 12, row));
-        var column = NutritionLabel.Read(words.Reverse()).Single();
-        Assert.That(column.ProductName, Is.EqualTo("Oats"));
-        Assert.That(column.Unit, Is.EqualTo("g"));
-        Assert.That(column.Quantity, Is.EqualTo(100));
-        Assert.That(column.Kcal, Is.EqualTo(100).Within(1e-12));
-        Assert.That(column.Protein, Is.EqualTo(3.125));
-        Assert.That(column.Fat, Is.EqualTo(2));
-        Assert.That(column.Fibre, Is.EqualTo(1.25));
-        Assert.That(column.Carbs, Is.Null);
-        Assert.That(column.ValueCount, Is.EqualTo(4));
-    }
-
-    /// <summary>Checks that a confirmed serving stays in the printed unit and preserves unknown measurements.</summary>
-    [Test]
-    public void PrintedPortionCannotBeConvertedAcrossDimensions()
-    {
-        var column = NutritionLabel.Read([new(0, 150, 10, 10, "Serving 25 ml"), new(0, 150, 40, 10, "Protein 1.234 g"),
-            new(0, 150, 70, 10, "Fat < 1 g"), new(0, 150, 100, 10, "Fibre trace")]).Single();
-        Assert.That(column.Serving, Is.True);
-        Assert.That(column.Quantity, Is.EqualTo(25));
-        Assert.Throws<ArgumentException>(() => column.PerHundred(25, "g"));
-        Assert.Throws<ArgumentException>(() => column.PerHundred(0, "ml"));
-        Assert.Throws<ArgumentException>(() => column.PerHundred(25, "cl"));
-        var scaled = column.PerHundred(25, "ml");
-        Assert.That(scaled.Protein, Is.EqualTo(4.936).Within(1e-12));
-        Assert.That(scaled.Fat, Is.Null);
-        Assert.That(scaled.Fibre, Is.Null);
-        Assert.That(scaled.Serving, Is.False);
-        Assert.That(scaled.Unit, Is.EqualTo("ml"));
-        Assert.That(NutritionLabel.Read([]), Is.Empty);
-        Assert.That(NutritionLabel.Read([new(0, 100, 10, 10, "100 ml"), new(0, 100, 40, 10, "100 g"),
-            new(0, 100, 70, 10, "Protein 1 g")]), Is.Empty);
     }
 
     /// <summary>Rejects invalid barcode characters locally and recovers after catalogue errors.</summary>

@@ -32,9 +32,7 @@ public class ServingCreationViewModel
         _revision = provider.AccountRevision;
     }
 
-    public string? ScanUnit { get; set; }
-
-    /// <summary>Loads foods in the requested unit and restores selection by provider identity only.</summary>
+    /// <summary>Loads foods measured in grams or millilitres and restores selection by provider identity only.</summary>
     /// <param name="token">Cancels the load when the page leaves the active section.</param>
     /// <returns>The selection refresh task.</returns>
     /// <exception cref="DataStoreException">The account changed during selection.</exception>
@@ -57,8 +55,7 @@ public class ServingCreationViewModel
             throw new DataStoreException("Reopen the serving form for the active account.");
         }
 
-        Sources = rows.Where(food => food.Unit is ("g" or "ml") && (ScanUnit == null || ScanUnit == food.Unit))
-            .OrderBy(food => food.Name).ToList();
+        Sources = rows.Where(food => food.Unit is "g" or "ml").OrderBy(food => food.Name).ToList();
         var previous = Selected;
         Selected = previous == null
             ? null
