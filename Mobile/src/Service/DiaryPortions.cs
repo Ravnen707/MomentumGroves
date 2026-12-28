@@ -112,27 +112,7 @@ internal static class DiaryPortions
 
         if (source is NutritionFood food)
         {
-            if (food.Unit is not ("g" or "ml"))
-            {
-                throw new DataStoreException("This food has no verified measurement unit.");
-            }
-
-            entry["type"] = drink && food.Unit == "ml" ? "drink" : "food";
-            entry["name"] = food.Name;
-            entry["unit"] = food.Unit;
-            var basis = NutrientValue.ResolveInput(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber));
-            if (food.Unit == "ml" && drink)
-            {
-                entry["ml"] = 100;
-                var drinkBasis = Encode(basis);
-                entry[DrinkBasisKey] = drinkBasis;
-                PutTotals(entry, drinkBasis, 1);
-            }
-            else
-            {
-                var item = AddIngredient(entry, "My Foods", "search", 100, food.Unit, basis, Encode(basis));
-                item["measurementUnit"] = food.Unit;
-            }
+            AddFood(entry, food, drink);
         }
         else if (source is NutritionRecipe recipe)
         {
@@ -140,28 +120,7 @@ internal static class DiaryPortions
         }
         else if (source is NutritionServing serving)
         {
-            if (!NutritionPortions.IsPositive(serving.Weight) || serving.FoodId.HasValue == serving.RecipeId.HasValue)
-            {
-                throw new DataStoreException("This serving needs a valid quantity and one source.");
-            }
-
-            var basis = serving.Nutrition ??
-                        throw new DataStoreException("This serving no longer has an available food or recipe.");
-            if (basis.Unit is not ("g" or "ml") || basis.Unit != serving.Unit || basis.Weight != serving.Weight)
-            {
-                throw new DataStoreException("Reload the serving to verify its unit.");
-            }
-
-            entry["type"] = "food";
-            entry["name"] = serving.Name;
-            var values = NutrientValue.ResolveInput(new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
-            basis = basis with
-            {
-                Kcal = values.Kcal, Protein = values.Protein, Carbs = values.Carbs, Fat = values.Fat, Fiber = values.Fiber
-            };
-            var item = AddIngredient(entry, "Saved servings", "serving", basis.Weight, basis.Unit, values);
-            item[ServingBasisKey] = JsonSerializer.SerializeToNode(basis, SupabaseNutritionStore.Json);
-            item[ServingQuantityKey] = 1;
+            AddServing(entry, serving);
         }
         else if (source is null)
         {
@@ -180,6 +139,138 @@ internal static class DiaryPortions
 
         ValidateTotals(entry);
         return entry;
+    }
+
+    /// <summary>
+    /// Validates editable fields without replacing absent historical nutrition.
+    /// </summary>
+    /// <param name="name">Trimmed entry name.</param>
+    /// <param name="amount">Requested quantity.</param>
+    /// <param name="nutrition">Optional replacement measurements.</param>
+    /// <returns>Validated measurements or null for a portion-only edit.</returns>
+    /// <exception cref="DataStoreException">The source measurements are invalid.</exception>
+    private static Nutrients? ValidateEdit(string name, double amount, Nutrients? nutrition)
+    {
+        if (name.Length is < 1 or > 200 || !NutritionPortions.IsPositive(amount))
+        {
+            throw new DataStoreException("Enter a name and a valid positive quantity.");
+        }
+
+        if (nutrition is not null)
+        {
+            nutrition = NutrientValue.ResolveInput(nutrition);
+            if (!NutrientValue.IsValid(nutrition))
+            {
+                throw new DataStoreException("Enter finite, nonnegative nutrition values.");
+            }
+        }
+        return nutrition;
+    }
+
+    /// <summary>
+    /// Copies the snapshot and writes only changed descriptive fields.
+    /// </summary>
+    /// <param name="original">Unmodified historical snapshot.</param>
+    /// <param name="name">Trimmed name.</param>
+    /// <param name="notes">New diary notes.</param>
+    /// <returns>An independent copy for editing.</returns>
+    private static JsonObject CopyWithMetadata(JsonObject original, string name, string notes)
+    {
+        var entry = (JsonObject)original.DeepClone();
+        if (name != original["name"]?.ToString())
+        {
+            entry["name"] = name;
+        }
+
+        if (notes != (original["notes"]?.ToString() ?? ""))
+        {
+            entry["notes"] = notes;
+        }
+        return entry;
+    }
+
+    /// <summary>
+    /// Updates the drink volume using its saved or replacement per-volume measurements.
+    /// </summary>
+    /// <param name="entry">Editable diary snapshot.</param>
+    /// <param name="original">Unmodified historical snapshot.</param>
+    /// <param name="originalAmount">Previous volume.</param>
+    /// <param name="amount">Requested quantity.</param>
+    /// <param name="nutrition">Optional replacement measurements.</param>
+    /// <exception cref="DataStoreException">The source measurements are invalid.</exception>
+    private static void ApplyDrink(JsonObject entry, JsonObject original, double originalAmount, double amount, Nutrients? nutrition)
+    {
+        var basis = nutrition is not null
+            ? Encode(nutrition)
+            : entry[DrinkBasisKey] as JsonObject ?? BasisFromTotals(original, originalAmount);
+        entry[GramsKey] = amount;
+        entry["ml"] = amount;
+        entry[DrinkBasisKey] = basis.DeepClone();
+        PutTotals(entry, basis, amount, 100);
+    }
+
+    /// <summary>
+    /// Captures a food basis without inferring a volume from mass.
+    /// </summary>
+    /// <param name="entry">Editable diary snapshot.</param>
+    /// <param name="food">Selected food.</param>
+    /// <param name="drink">Whether a drink was requested.</param>
+    /// <exception cref="DataStoreException">The source measurements are invalid.</exception>
+    private static void AddFood(JsonObject entry, NutritionFood food, bool drink)
+    {
+        if (food.Unit is not ("g" or "ml"))
+        {
+            throw new DataStoreException("This food has no verified measurement unit.");
+        }
+
+        entry["type"] = drink && food.Unit == "ml" ? "drink" : "food";
+        entry["name"] = food.Name;
+        entry["unit"] = food.Unit;
+        var basis = NutrientValue.ResolveInput(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber));
+        if (food.Unit == "ml" && drink)
+        {
+            entry["ml"] = 100;
+            var drinkBasis = Encode(basis);
+            entry[DrinkBasisKey] = drinkBasis;
+            PutTotals(entry, drinkBasis, 1);
+        }
+        else
+        {
+            var item = AddIngredient(entry, "My Foods", "search", 100, food.Unit, basis, Encode(basis));
+            item["measurementUnit"] = food.Unit;
+        }
+    }
+
+    /// <summary>
+    /// Validates and captures one serving with its original source basis.
+    /// </summary>
+    /// <param name="entry">Editable diary snapshot.</param>
+    /// <param name="serving">Selected serving.</param>
+    /// <exception cref="DataStoreException">The source measurements are invalid.</exception>
+    private static void AddServing(JsonObject entry, NutritionServing serving)
+    {
+        if (!NutritionPortions.IsPositive(serving.Weight) || serving.FoodId.HasValue == serving.RecipeId.HasValue)
+        {
+            throw new DataStoreException("This serving needs a valid quantity and one source.");
+        }
+
+        var basis = serving.Nutrition ??
+                    throw new DataStoreException("This serving no longer has an available food or recipe.");
+        if (basis.Unit is not ("g" or "ml") || basis.Unit != serving.Unit || basis.Weight != serving.Weight)
+        {
+            throw new DataStoreException("Reload the serving to verify its unit.");
+        }
+
+        entry["type"] = "food";
+        entry["name"] = serving.Name;
+        var values = NutrientValue.ResolveInput(new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
+        basis = basis with
+        {
+            Kcal = values.Kcal, Protein = values.Protein, Carbs = values.Carbs, Fat = values.Fat, Fiber = values.Fiber
+        };
+        var item = AddIngredient(entry, "Saved servings", "serving", basis.Weight, basis.Unit, values);
+        item[ServingBasisKey] = JsonSerializer.SerializeToNode(basis, SupabaseNutritionStore.Json);
+        item[ServingQuantityKey] = 1;
     }
 
     /// <summary>
@@ -223,30 +314,8 @@ internal static class DiaryPortions
         Nutrients? nutrition, bool registration = false, double? pieceSize = null)
     {
         name = name.Trim();
-        if (name.Length is < 1 or > 200 || !NutritionPortions.IsPositive(amount))
-        {
-            throw new DataStoreException("Enter a name and a valid positive quantity.");
-        }
-
-        if (nutrition is not null)
-        {
-            nutrition = NutrientValue.ResolveInput(nutrition);
-            if (!NutrientValue.IsValid(nutrition))
-            {
-                throw new DataStoreException("Enter finite, nonnegative nutrition values.");
-            }
-        }
-
-        var entry = (JsonObject)original.DeepClone();
-        if (name != original["name"]?.ToString())
-        {
-            entry["name"] = name;
-        }
-
-        if (notes != (original["notes"]?.ToString() ?? ""))
-        {
-            entry["notes"] = notes;
-        }
+        nutrition = ValidateEdit(name, amount, nutrition);
+        var entry = CopyWithMetadata(original, name, notes);
 
         var originalAmount = Number(original[GramsKey]) ?? 0;
         var drink = original["type"]?.ToString() == "drink";
@@ -271,13 +340,7 @@ internal static class DiaryPortions
 
         if (drink)
         {
-            var basis = nutrition is not null
-                ? Encode(nutrition)
-                : entry[DrinkBasisKey] as JsonObject ?? BasisFromTotals(original, originalAmount);
-            entry[GramsKey] = amount;
-            entry["ml"] = amount;
-            entry[DrinkBasisKey] = basis.DeepClone();
-            PutTotals(entry, basis, amount, 100);
+            ApplyDrink(entry, original, originalAmount, amount, nutrition);
         }
         else if (IsManualFood(original))
         {
@@ -612,27 +675,7 @@ internal static class DiaryPortions
         item[GramsKey] = amount;
         if (item[ServingBasisKey] is JsonObject serving)
         {
-            if (Number(serving["weight"]) is not double weight || !NutritionPortions.IsPositive(weight) ||
-                serving["unit"] is { } sourceUnit && sourceUnit.ToString() != item["unit"]?.ToString())
-            {
-                throw new DataStoreException("The serving has no compatible measurement.");
-            }
-
-            var proposed = requested ?? (Number(item[ServingQuantityKey]) ?? 1) * factor;
-            if (NutritionPortions.WholeServings(proposed, scaled: requested is null) is not double count)
-            {
-                throw new DataStoreException("This amount would split an ingredient that requires whole servings.");
-            }
-
-            var measuredQuantity = weight * count;
-            if (!NutritionPortions.IsPositive(measuredQuantity))
-            {
-                throw new DataStoreException("The serving quantity is outside the supported range.");
-            }
-
-            item[ServingQuantityKey] = count;
-            item[GramsKey] = measuredQuantity;
-            PutTotals(item, serving, count);
+            ScaleServing(item, serving, factor, requested);
         }
         else if (item[FoodBasisKey] is JsonObject basis)
         {
@@ -650,6 +693,39 @@ internal static class DiaryPortions
                 ScaleIngredient(child, factor);
             }
         }
+    }
+
+    /// <summary>
+    /// Rescales a serving only when its count and measured quantity remain valid.
+    /// </summary>
+    /// <param name="item">Ingredient being updated.</param>
+    /// <param name="serving">Stored source basis.</param>
+    /// <param name="factor">Meal scale factor.</param>
+    /// <param name="requested">Explicit serving count if supplied.</param>
+    /// <exception cref="DataStoreException">The source measurements are invalid.</exception>
+    private static void ScaleServing(JsonObject item, JsonObject serving, double factor, double? requested)
+    {
+        if (Number(serving["weight"]) is not double weight || !NutritionPortions.IsPositive(weight) ||
+            serving["unit"] is { } sourceUnit && sourceUnit.ToString() != item["unit"]?.ToString())
+        {
+            throw new DataStoreException("The serving has no compatible measurement.");
+        }
+
+        var proposed = requested ?? (Number(item[ServingQuantityKey]) ?? 1) * factor;
+        if (NutritionPortions.WholeServings(proposed, scaled: requested is null) is not double count)
+        {
+            throw new DataStoreException("This amount would split an ingredient that requires whole servings.");
+        }
+
+        var measuredQuantity = weight * count;
+        if (!NutritionPortions.IsPositive(measuredQuantity))
+        {
+            throw new DataStoreException("The serving quantity is outside the supported range.");
+        }
+
+        item[ServingQuantityKey] = count;
+        item[GramsKey] = measuredQuantity;
+        PutTotals(item, serving, count);
     }
 
     /// <summary>

@@ -2,7 +2,15 @@
 
 - Implement authorized cross-platform changes together with their tests in the same task. No intermediate manual approval is required between platforms or functional areas. Respect explicitly limited scopes.
 
-Design tests and review the existing relevant suites while planning each change. Apply [Testing](Testing.md) and [Code quality](Code-quality.md) throughout implementation. Resolve defects as they are found within scope. Do not defer tests or complexity improvements to a later cleanup or release.
+## Implementation sequence
+
+1. Design the behaviour and its architectural placement. Review existing tests, independent expectations and failure paths before changing the implementation.
+2. Implement or refactor production code into its intended maintainable structure. Apply [Code quality](Code-quality.md) first and preserve regression tests throughout refactoring.
+3. Develop or update comprehensive [automated tests](Testing.md) against the resulting design. Do not spend time building a comprehensive suite specifically around an implementation already scheduled for substantial restructuring.
+4. Review production code and tests together statically. Correct confirmed defects, missing scenarios and guideline violations in scope.
+5. Perform final static verification of the corrected result.
+
+Work in cohesive areas. Each change includes its automated tests in the same task. Never defer tests to a later feature, release or separate initiative. The sequence grants no execution permissions.
 
 Before renaming a public method, endpoint, model, HTML identifier or configuration key, inspect references and compatibility across all consumers. Explain material conflicts before making incompatible or destructive changes.
 

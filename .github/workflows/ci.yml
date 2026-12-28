@@ -105,6 +105,7 @@ jobs:
         id: prepare
         run: |
           dotnet build Web/tests/MomentumGroves.UnitTests -c Debug
+          dotnet build tests/MomentumGroves.Operations.Tests -c Debug
           dotnet build Mobile/tests/MomentumGroves.Mobile.Tests -c Debug
           dotnet build Web/tests/MomentumGroves.PlaywrightTests -c Debug
           npm ci --prefix "$TS_DIR"
@@ -116,6 +117,15 @@ jobs:
         run: |
           dotnet test Mobile/tests/MomentumGroves.Mobile.Tests --no-build -c Debug \
             --results-directory "$RUNNER_TEMP/results/mobile" --logger 'trx;LogFileName=tests.trx' \
+            --collect 'XPlat Code Coverage' -- \
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[MomentumGroves*]*' \
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover' \
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.IncludeTestAssembly=true'
+      - name: Operations portable NUnit
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          dotnet test tests/MomentumGroves.Operations.Tests --no-build -c Debug \
+            --results-directory "$RUNNER_TEMP/results/operations" --logger 'trx;LogFileName=tests.trx' \
             --collect 'XPlat Code Coverage' -- \
             'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[MomentumGroves*]*' \
             'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover' \

@@ -383,4 +383,43 @@ public sealed class WebUpdateCleanupTests
         Assert.That(Directory.Exists(workspace), Is.False);
         Assert.That(WebDistribution.Hash(Path.Combine(_previous, WebDistribution.Inventory)), Is.EqualTo(_fingerprint));
     }
+
+    /// <summary>
+    /// Requires the exact bounded receipt and empty gate before launching a replacement.
+    /// </summary>
+    [Test]
+    public void LaunchRejectsOversizeReceiptAndNonemptyGateWithoutMutatingEvidence()
+    {
+        string gate = Path.Combine(_root, "armed");
+        string receipt = Path.Combine(_root, "receipt");
+        File.WriteAllBytes(gate, []);
+        File.WriteAllBytes(receipt, new byte[165]);
+        WebInstaller.ValidateBeforeLaunch(_root, "previous", "receipt");
+        File.AppendAllText(receipt, "x");
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateBeforeLaunch(_root, "previous", "receipt"));
+        Assert.That(new FileInfo(receipt).Length, Is.EqualTo(166));
+        File.WriteAllBytes(receipt, []);
+        File.WriteAllText(gate, "stale");
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateBeforeLaunch(_root, "previous", "receipt"));
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateWorkspace(_root));
+        Assert.That(File.ReadAllText(gate), Is.EqualTo("stale"));
+    }
+
+    /// <summary>
+    /// Requires both recovery copies to be directories before launch and cleanup.
+    /// </summary>
+    /// <param name="copy">Recovery copy replaced with a regular file.</param>
+    [TestCase("worker")]
+    [TestCase("previous")]
+    public void FileCannotImpersonateRecoveryDirectory(string copy)
+    {
+        File.WriteAllBytes(Path.Combine(_root, "armed"), []);
+        File.WriteAllText(Path.Combine(_root, "receipt"), "proof");
+        var path = Path.Combine(_root, copy);
+        Directory.Delete(path, true);
+        File.WriteAllText(path, "impostor");
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateBeforeLaunch(_root, "previous", "receipt"));
+        Assert.Throws<InvalidDataException>(() => WebInstaller.ValidateWorkspace(_root));
+        Assert.That(File.ReadAllText(path), Is.EqualTo("impostor"));
+    }
 }

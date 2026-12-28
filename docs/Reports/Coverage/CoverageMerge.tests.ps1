@@ -68,6 +68,14 @@ Add-CoverageModule $portable (New-ModuleFixture 'MomentumGroves.Browser' 'Moment
 Complete-CoverageUnion $portable
 Assert-Equal $portable.Modules.Count 3 'Physical ownership of linked source'
 Assert-Equal $portable.Methods.Count 3 'Repeated signatures from different sources remain distinct'
+$operations = New-CoverageUnion
+Add-CoverageModule $operations (New-ModuleFixture 'MomentumGroves.Operations.Tests' 'tests/MomentumGroves.Operations.Tests/Fixture.cs' 1 1)
+Assert-Equal $operations.Modules.Count 0 'Operations tests are not production'
+foreach ($owner in 'MomentumGroves.Batch', 'MomentumGroves.BatchManager') {
+    Add-CoverageModule $operations (New-ModuleFixture 'MomentumGroves.Operations.Tests' "/build/$owner/Models/Job.cs" 1 0)
+    Add-CoverageModule $operations (New-ModuleFixture $owner "$owner/Models/Job.cs" 0 1)
+    Assert-Equal ($operations.Modules[$owner].SelectNodes('.//Method').Count) 1 'One physical operations method'
+}
 Assert-Equal ($portable.Modules['MomentumGroves.Mobile'].SelectSingleNode('.//Method').sequenceCoverage) '100' 'Mobile union'
 Assert-Equal ($portable.Modules['MomentumGroves.Batch'].SelectSingleNode('.//Method').branchCoverage) '100' 'Shared Batch file'
 Assert-Equal ($portable.Modules['MomentumGroves.Browser'].SelectSingleNode('.//Method').crapScore) '6' 'Unvisited Browser risk'

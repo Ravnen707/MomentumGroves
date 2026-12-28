@@ -50,14 +50,16 @@ function New-CoverageProbes {
 
 function Invoke-CoverageCollection([string] $TestProject, [string] $Probes) {
     $mobile = $TestProject -eq 'MomentumGroves.Mobile.Tests'
-    $application = if ($mobile) { 'Mobile' } else { 'Web' }
+    $operations = $TestProject -eq 'MomentumGroves.Operations.Tests'
+    $linked = $mobile -or $operations
+    $application = if ($operations) { '.' } elseif ($mobile) { 'Mobile' } else { 'Web' }
     $projectFile = Join-Path $repositoryRoot "$application/tests/$TestProject/$TestProject.csproj"
     $results = Join-Path $runDirectory $TestProject
     $configuration = 'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration'
     $collector = @(
         "$configuration.Include=[MomentumGroves*]*"
         "$configuration.Format=opencover"
-        "$configuration.IncludeTestAssembly=$mobile"
+        "$configuration.IncludeTestAssembly=$linked"
     )
     if ($Probes) { $collector += "$configuration.IncludeDirectory=$Probes" }
     & $dotnet test $projectFile -c Debug --collect 'XPlat Code Coverage' --results-directory $results -- @collector | Out-Host
@@ -140,6 +142,7 @@ try {
             Invoke-CoverageCollection 'MomentumGroves.UnitTests'
             Invoke-CoverageCollection 'MomentumGroves.PlaywrightTests' (New-CoverageProbes)
             Invoke-CoverageCollection 'MomentumGroves.Mobile.Tests'
+            Invoke-CoverageCollection 'MomentumGroves.Operations.Tests'
         )
     }
     foreach ($file in $CoverageFiles) {
@@ -182,6 +185,9 @@ try {
     }
     if ($format -eq 'CoverageSession') {
         if (!$union.Methods.Count) { throw 'No application sequence points in OpenCover input.' }
+        if ($Collect -and !$union.Sources.ContainsKey('MomentumGroves.Operations.Tests')) {
+            throw 'Operations attachment contains no linked production methods. Check IncludeTestAssembly and PDB paths.'
+        }
         if ($Collect -and !$union.Sources.ContainsKey('MomentumGroves.Mobile.Tests')) {
             throw 'Mobile attachment contains no linked production methods. Check IncludeTestAssembly and PDB paths.'
         }

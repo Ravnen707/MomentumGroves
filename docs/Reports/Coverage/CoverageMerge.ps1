@@ -1,11 +1,16 @@
-# Coverlet emits the portable Mobile sources inside the NUnit assembly. Attribute code
+# Coverlet emits the portable Mobile and Operations sources inside the NUnit assembly. Attribute code
 # by physical source path, never by namespace (tests also use production namespaces).
 function Get-CoverageSource([string] $Assembly, [string] $FileName, [string[]] $Sources) {
     if ([string]::IsNullOrWhiteSpace($FileName)) { throw "Missing source path in $Assembly." }
     $portable = $Assembly -eq 'MomentumGroves.Mobile.Tests'
     if ($portable) { $Assembly = 'MomentumGroves.Mobile' }
-    if (!$projects.Contains($Assembly)) { return }
     $path = $FileName.Replace('\', '/')
+    if ($Assembly -eq 'MomentumGroves.Operations.Tests') {
+        if ($path -notmatch '(?:^|/)(MomentumGroves\.Batch(?:Manager)?)/(.+)$') { return }
+        $Assembly = $Matches[1]
+        $path = "$Assembly/$($Matches[2])"
+    }
+    if (!$projects.Contains($Assembly)) { return }
     $root = $repositoryRoot.Replace('\', '/') + '/'
     $folder = $projects[$Assembly]
     if ($path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
@@ -29,6 +34,10 @@ function Get-CoverageSource([string] $Assembly, [string] $FileName, [string[]] $
     if ($portable -and $path -notmatch '^Mobile/(?:src/|DTO/|Views/|Platforms/|[^/]+\.cs$)') { return }
     if ($path -match '^Mobile/tests/') { return }
     if ($path -match '^MomentumGroves\.Batch/') { $Assembly = 'MomentumGroves.Batch' }
+    if ($Assembly -eq 'MomentumGroves.Browser' -and $path -match '/Microsoft\.Interop\.JavaScript\.JSImportGenerator/.+/JSExports\.g\.cs$' -and $path -notmatch '/generated/') {
+        $emitted = $path.Replace('/Microsoft.Interop.JavaScript.JSImportGenerator/', '/generated/Microsoft.Interop.JavaScript.JSImportGenerator/')
+        if (Test-Path -LiteralPath (Join-Path $repositoryRoot $emitted) -PathType Leaf) { $path = $emitted }
+    }
     return @{ Assembly = $Assembly; Path = $path }
 }
 
@@ -67,7 +76,7 @@ function Merge-CoveragePoints($Target, $Incoming, [string] $Identity) {
 
 function Add-CoverageModule($Union, [Xml.XmlElement] $Module) {
     $assembly = $Module.SelectSingleNode('ModuleName').InnerText
-    if (!$projects.Contains($assembly) -and $assembly -ne 'MomentumGroves.Mobile.Tests') { return }
+    if (!$projects.Contains($assembly) -and $assembly -notin 'MomentumGroves.Mobile.Tests', 'MomentumGroves.Operations.Tests') { return }
     $files = @{}
     foreach ($file in $Module.SelectNodes('Files/File')) {
         $files.Add($file.GetAttribute('uid'), (Get-CoverageSource $assembly ($file.GetAttribute('fullPath')) @()))

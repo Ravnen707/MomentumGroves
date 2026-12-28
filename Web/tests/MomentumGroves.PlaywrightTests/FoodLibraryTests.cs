@@ -316,4 +316,41 @@ public class FoodLibraryTests : NutritionPageTest
         await Expect(rows).ToHaveTextAsync(ordered.Take(10).ToArray());
         await Expect(more).ToBeVisibleAsync();
     }
+
+    /// <summary>
+    /// Preserves a failed edit and commits only corrected fields without rounding untouched measurements.
+    /// </summary>
+    /// <returns>The validation and persistence checks.</returns>
+    [Test]
+    public async Task RejectedMeasurementEditCanBeCorrectedWithoutPrecisionLoss()
+    {
+        await Page.GotoAsync(BaseUrl + "/FoodLibrary/Foods");
+        var form = Page.Locator("#library-food-form");
+        var save = form.Locator("[type=submit]");
+        await Expect(Page.Locator("#library-food-count")).ToHaveTextAsync("Showing 1 of 1 saved foods");
+        await form.Locator("[name=name]").FillAsync("Measured");
+        await form.Locator("[name=kcal]").FillAsync("12.3456");
+        await form.Locator("[name=fiber]").FillAsync("1.234");
+        await save.ClickAsync();
+        var row = Page.Locator("#library-food-list .library-item").Filter(new() { HasText = "Measured" });
+        await Expect(row.Locator("small")).ToContainTextAsync("12.35 kcal");
+        await row.GetByText("Edit").ClickAsync();
+        var fiber = form.Locator("[name=fiber]");
+        await fiber.FillAsync("-1");
+        await save.ClickAsync();
+        await Expect(Page.Locator("#library-food-message")).ToContainTextAsync("nonnegative");
+        await Expect(fiber).ToHaveValueAsync("-1");
+        await Expect(row.Locator("small")).ToContainTextAsync("Fibre 1.23");
+        await fiber.FillAsync("2.567");
+        await save.ClickAsync();
+        await Expect(row.Locator("small")).ToContainTextAsync("Fibre 2.57");
+        await Page.ReloadAsync();
+        await Expect(row.Locator("small")).ToContainTextAsync("Fibre 2.57");
+        var response = await Context.APIRequest.GetAsync(BaseUrl + "/api/library/foods?q=Measured");
+        await Expect(response).ToBeOKAsync();
+        using var document = System.Text.Json.JsonDocument.Parse(await response.TextAsync());
+        var saved = document.RootElement.EnumerateArray().Single();
+        Assert.That(saved.GetProperty("kcal").GetDouble(), Is.EqualTo(12.3456));
+        Assert.That(saved.GetProperty("fiber").GetDouble(), Is.EqualTo(2.567));
+    }
 }

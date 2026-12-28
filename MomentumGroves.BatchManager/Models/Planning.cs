@@ -82,30 +82,88 @@ internal sealed record Plan(Dictionary<string, Policy> Rules, Schedule[] Schedul
     /// <summary>
     /// Validates the complete graph, including unreachable nodes, before saving or dispatching.
     /// </summary>
+    /// <exception cref="System.IO.InvalidDataException">A schedule, policy or dependency is invalid.</exception>
     internal void Validate()
     {
-        var known = Targets.Select(w => w.RunAction).ToHashSet();
-        if (Schedules.Select(s => s.Id).Distinct().Count() != Schedules.Length ||
-            Schedules.Any(s => !Guid.TryParseExact(s.Id, "N", out _) || !known.Contains(s.Action) ||
-                !Frequencies.Contains(s.Frequency) || s.Enabled != s.Next.HasValue || s.Start.Year is < 1900 or > 9998 ||
-                (s.Next is { } next && (next <= s.Last || s.Following(next.AddTicks(-1)) != next))))
-        {
-            throw new System.IO.InvalidDataException();
-        }
-        var pending = Rules.Keys.ToHashSet();
+        var known = Targets.Select(workflow => workflow.RunAction).ToHashSet();
+        ValidateSchedules(known);
         foreach (var (action, rule) in Rules)
         {
-            if (!known.Contains(action) || rule.Requires.Any(p => !known.Contains(p)) ||
-                rule.Requires.Distinct().Count() != rule.Requires.Length ||
-                rule.Retries is < 0 or > 5 || rule.DelaySeconds is < 1 or > 3600 ||
-                (!Repeatable(action) && rule.Retries != 0))
+            ValidatePolicy(action, rule, known);
+        }
+
+        CheckCycles();
+    }
+
+    /// <summary>
+    /// Checks schedule identities and registration before inspecting recurrence.
+    /// </summary>
+    /// <param name="known">Registered live targets.</param>
+    /// <exception cref="System.IO.InvalidDataException">A schedule is duplicated or invalid.</exception>
+    private void ValidateSchedules(HashSet<string> known)
+    {
+        var identifiers = new HashSet<string>();
+        foreach (var schedule in Schedules)
+        {
+            if (!identifiers.Add(schedule.Id) || !Guid.TryParseExact(schedule.Id, "N", out _) ||
+                !known.Contains(schedule.Action) || !Frequencies.Contains(schedule.Frequency) || !ValidTiming(schedule))
             {
                 throw new System.IO.InvalidDataException();
             }
         }
+    }
+
+    /// <summary>
+    /// Checks that an enabled occurrence is a valid, unconsumed local slot.
+    /// </summary>
+    /// <param name="schedule">Stored schedule.</param>
+    /// <returns>Whether the next occurrence is consistent with the schedule.</returns>
+    private static bool ValidTiming(Schedule schedule)
+    {
+        if (schedule.Start.Year is < 1900 or > 9998 || schedule.Enabled != schedule.Next.HasValue)
+        {
+            return false;
+        }
+
+        if (schedule.Next is not { } next)
+        {
+            return true;
+        }
+
+        return next > DateTimeOffset.MinValue && !(next <= schedule.Last) && schedule.Following(next.AddTicks(-1)) == next;
+    }
+
+    /// <summary>
+    /// Validates prerequisite identities and bounded retry settings before scheduling.
+    /// </summary>
+    /// <param name="action">Consumer operation.</param>
+    /// <param name="rule">Dependency and retry policy.</param>
+    /// <param name="known">Registered targets.</param>
+    /// <exception cref="System.IO.InvalidDataException">The policy could dispatch an invalid or unsafe retry.</exception>
+    private static void ValidatePolicy(string action, Policy rule, HashSet<string> known)
+    {
+        if (!known.Contains(action) || rule.Requires.Any(parent => !known.Contains(parent)) ||
+            rule.Requires.Distinct().Count() != rule.Requires.Length)
+        {
+            throw new System.IO.InvalidDataException();
+        }
+
+        if (rule.Retries is < 0 or > 5 || rule.DelaySeconds is < 1 or > 3600 || (!Repeatable(action) && rule.Retries != 0))
+        {
+            throw new System.IO.InvalidDataException();
+        }
+    }
+
+    /// <summary>
+    /// Removes dependency-free waves until all configured actions have been resolved.
+    /// </summary>
+    /// <exception cref="System.IO.InvalidDataException">Dependencies form a cycle.</exception>
+    private void CheckCycles()
+    {
+        var pending = Rules.Keys.ToHashSet();
         while (pending.Count > 0)
         {
-            var ready = pending.Where(a => !For(a).Requires.Any(pending.Contains)).ToArray();
+            var ready = pending.Where(action => !For(action).Requires.Any(pending.Contains)).ToArray();
             if (ready.Length == 0)
             {
                 throw new System.IO.InvalidDataException();
@@ -149,5 +207,37 @@ internal sealed record Plan(Dictionary<string, Policy> Rules, Schedule[] Schedul
         return string.Join("\n", nodes.Select(a => $"{a} ← {string.Join(" + ", For(a).Requires.DefaultIfEmpty("start"))} · retries {For(a).Retries}")) +
             (nodes.Contains("backup") ? "\nBackup publishes and retains the latest two." : "") +
             (nodes.Contains("export") ? "\nExport writes plaintext personal CSV files." : "");
+    }
+
+    /// <summary>
+    /// Advances due slots once without replaying missed work or launching overlapping actions.
+    /// </summary>
+    /// <param name="opened">Time at which schedule ownership began.</param>
+    /// <param name="now">Current scheduling instant.</param>
+    /// <param name="busy">Whether a workflow already owns the execution slot.</param>
+    /// <returns>Replacement rows, one eligible claim at most, and whether persistence is needed.</returns>
+    public (Schedule[] Rows, Schedule? Claimed, bool Changed) Advance(DateTimeOffset opened, DateTimeOffset now, bool busy)
+    {
+        Schedule? claimed = null;
+        var rows = Schedules.ToArray();
+        bool changed = false;
+        for (int index = 0; index < rows.Length; index++)
+        {
+            var row = rows[index];
+            if (!row.Enabled || row.Next is not { } due || due > now)
+            {
+                continue;
+            }
+            string result = due < opened || now - due >= TimeSpan.FromMinutes(1) ? "Missed" :
+                busy || claimed != null ? "Blocked · overlap" : "Claimed · check history if interrupted";
+            var next = row.Following(now);
+            rows[index] = row with { Next = next, Last = due, Enabled = next != null, Result = result };
+            if (result.StartsWith("Claimed", StringComparison.Ordinal))
+            {
+                claimed = rows[index];
+            }
+            changed = true;
+        }
+        return (rows, claimed, changed);
     }
 }

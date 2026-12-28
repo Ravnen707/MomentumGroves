@@ -16,6 +16,17 @@ internal sealed class Retention(string folder, string registry, string run)
     /// </summary>
     internal void Recover()
     {
+        RecoverRetirements();
+        RecoverPublications();
+        QuarantineAbandonedWork();
+    }
+
+    /// <summary>
+    /// Restores the publication record when retirement stopped before the snapshot was removed.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A retiring record has an unsafe filename.</exception>
+    private void RecoverRetirements()
+    {
         foreach (string retiring in Directory.EnumerateFiles(registry, "*.published.retiring"))
         {
             string entry = Path.ChangeExtension(retiring, null);
@@ -34,6 +45,14 @@ internal sealed class Retention(string folder, string registry, string run)
                 File.Move(retiring, entry + ".retired");
             }
         }
+    }
+
+    /// <summary>
+    /// Finalizes verified renames and marks missing pending snapshots as abandoned.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A pending name or manifest is invalid.</exception>
+    private void RecoverPublications()
+    {
         foreach (string pending in Directory.EnumerateFiles(registry, "*.pending"))
         {
             string name = Path.GetFileNameWithoutExtension(pending);
@@ -53,8 +72,6 @@ internal sealed class Retention(string folder, string registry, string run)
             }
             File.Move(pending, pending[..^8] + ".published");
         }
-
-        QuarantineAbandonedWork();
     }
 
     /// <summary>

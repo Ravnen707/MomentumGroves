@@ -328,4 +328,24 @@ public sealed class DiaryPortionsTests
         Assert.Throws<DataStoreException>(() => DiaryPortions.Edit(entry, "Food", "", 1, "g", ManualTotals with { Fat = -1 }));
         Assert.That(JsonNode.DeepEquals(before, entry), Is.True);
     }
+
+    /// <summary>
+    /// Rejects corrupt serving snapshots without mutating the historical entry.
+    /// </summary>
+    /// <param name="field">Snapshot field to replace.</param>
+    /// <param name="replacement">Incompatible unit or unusable weight.</param>
+    [TestCase("unit", "ml")]
+    [TestCase("weight", "0")]
+    [TestCase("weight", "1e308")]
+    public void UnusableServingBasisLeavesHistoryIntact(string field, string replacement)
+    {
+        var basis = new ServingBasis("Scoop", 10, 1.234, 0, 0, 0, null);
+        var serving = new NutritionServing(1, "Scoop", 10, 2, null, "Oats", basis);
+        var original = DiaryPortions.Create(Date, false, serving);
+        var snapshot = original["ingredientItems"]![0]!["servingBasis"]!.AsObject();
+        snapshot[field] = field == "unit" ? JsonValue.Create(replacement) : JsonNode.Parse(replacement);
+        string before = original.ToJsonString();
+        Assert.Throws<DataStoreException>(() => DiaryPortions.Edit(original, "Changed", "Notes", 2, "g", null));
+        Assert.That(original.ToJsonString(), Is.EqualTo(before));
+    }
 }
