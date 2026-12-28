@@ -110,22 +110,31 @@ jobs:
           npm ci --prefix "$TS_DIR"
           pwsh -File Web/tests/MomentumGroves.PlaywrightTests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           "$TS_DIR/node_modules/.bin/playwright" install chromium
-          mkdir -p "$RUNNER_TEMP/results"
+          mkdir -p "$RUNNER_TEMP/results" "$RUNNER_TEMP/coverage-probes"
+          cp MomentumGroves.Browser/bin/Debug/net10.0/MomentumGroves.Browser.{dll,pdb} "$RUNNER_TEMP/coverage-probes/"
       - name: Mobile portable NUnit
         run: |
           dotnet test Mobile/tests/MomentumGroves.Mobile.Tests --no-build -c Debug \
-            --results-directory "$RUNNER_TEMP/results/mobile" --logger 'trx;LogFileName=tests.trx'
+            --results-directory "$RUNNER_TEMP/results/mobile" --logger 'trx;LogFileName=tests.trx' \
+            --collect 'XPlat Code Coverage' -- \
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[MomentumGroves*]*' \
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover' \
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.IncludeTestAssembly=true'
       - name: Web NUnit and .NET Playwright
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         shell: bash
         run: |
           status=0
           for suite in UnitTests PlaywrightTests; do
+            probe=()
+            if [[ "$suite" == PlaywrightTests ]]; then
+              probe=("DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.IncludeDirectory=$RUNNER_TEMP/coverage-probes")
+            fi
             dotnet test "Web/tests/MomentumGroves.$suite" --no-build -c Debug \
               --results-directory "$RUNNER_TEMP/results/$suite" --logger 'trx;LogFileName=tests.trx' \
               --collect 'XPlat Code Coverage' -- \
               'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[MomentumGroves*]*' \
-              'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile=**/*.cshtml' || status=1
+              'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover' "${probe[@]}" || status=1
           done
           exit "$status"
       - name: TypeScript Playwright

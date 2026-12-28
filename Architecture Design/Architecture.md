@@ -1,8 +1,28 @@
 # Architecture
 
-- Use approved Mobile behaviour as the reference for corresponding Web functionality. Core owns shared business rules. Preserve approved Web capabilities and ask the owner about material conflicts.
-- Share calculations, validation, rounding, conversions, calendar rules, operation contracts and business outcomes wherever practical. Inspect existing Core and Browser exports before duplicating logic. Keep platform UI, navigation, permissions and storage adapters independent.
-- Equivalent functionality does not require identical UI. Preserve deliberate platform differences and existing standalone/cloud modes.
+## Current alignment initiative
+
+Use approved Mobile behaviour as the reference when aligning existing Web functionality. This temporary initiative establishes a consistent foundation. Preserve approved Web capabilities and ask the owner about material conflicts.
+
+## Permanent development strategy
+
+**Shared-first architecture, Mobile-first feature development, platform-specific presentation.**
+
+### Shared-first architecture
+
+Place platform-independent functionality in the appropriate shared layer from the beginning, even with one consumer. A capability currently used only by Web may belong there if Mobile could reuse it. Choose by responsibility and dependency direction using the project boundaries below. Keep UI, navigation, permissions and platform storage adapters with their platforms.
+
+Core owns shared business rules, calculations, validation, rounding, conversions and calendar rules. Shared functional and operation contracts belong with their appropriate shared owner. Inspect existing implementations and Browser exports before adding logic. Maintain one authoritative implementation for each shared responsibility. Do not move unrelated utilities or platform dependencies into Core or another shared project for convenience.
+
+### Mobile-first feature development
+
+After the alignment initiative, use Mobile as the primary functional and user-experience reference for new cross-platform features. Design the reusable behaviour in its shared layer when designing the feature. Web must consume that same implementation where applicable. Genuinely platform-specific features may remain exclusive to their platform.
+
+### Platform-specific presentation
+
+Web may show a detailed breakdown while Mobile presents a compact summary. Navigation, layout, information density and interaction patterns can differ. For identical applicable inputs, stored data, settings and effective dates, both applications must produce identical calculations, numerical results, precision, rounding, validation outcomes, thresholds, classifications, business rules and functional outcomes.
+
+Presentation must preserve underlying values. For example, a shorter summary must never feed a rounded display value back into storage, a calculation or a classification. Preserve standalone and cloud independence and the existing [security](Security.md), [persistence and synchronization](Synchronization.md) boundaries.
 
 ## Architecture and organization
 

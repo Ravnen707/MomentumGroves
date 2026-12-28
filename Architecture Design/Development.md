@@ -6,6 +6,8 @@ Design tests and review the existing relevant suites while planning each change.
 
 Before renaming a public method, endpoint, model, HTML identifier or configuration key, inspect references and compatibility across all consumers. Explain material conflicts before making incompatible or destructive changes.
 
+Apply the [development strategy](Architecture.md#permanent-development-strategy) when designing features. Mobile-first describes the functional and user-experience reference. It introduces no separate delivery phase or approval gate. During the current initiative, use the [alignment guidance](Architecture.md#current-alignment-initiative) for existing functionality.
+
 ## Documentation, verification and reporting
 
 - Keep README/setup documentation accurate when authorized changes affect installation, configuration, dependencies, databases, authentication, behaviour, testing or deployment. Do not document nonexistent functionality as implemented.

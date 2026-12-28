@@ -24,5 +24,14 @@ Before answering any git text request (including recognizable variants/misspelli
 - For Web/shared patches, verify Web 1.8 updater compatibility release has shipped. If any selected history or prerequisite is unverifiable, leave all selected files unchanged and report the gap; never guess.
 - Replace selected notes with one upcoming version entry, overview and all meaningful changes since that application's last production release. Merge relevant prepared notes once, without duplicates; never clear without replacement or append unrelated release history.
 - Patch heading uses verified M.m.p. Under Release overview identify bug-fix release and impact; under Bug Fixes use one bullet per meaningful correction, including compatibility/stability. Remove template comments and omit feature announcements.
-- Retain original current major notes in a separate subsection through minor .5 inclusive; remove at .6 or later. A new major starts its own cycle. Patches do not advance retention: retain through M.0.p–M.5.p, including double-digit patches, following rolling policy and repository-only patch format.
+- Follow the [major release retention instructions](../Automation/Releases/README.md#major-release-retention) for the original major subsection in minor and patch notes. No minor or patch version expires the original documentation.
 - Verify each selected entry independently, follow existing commit-text format and identify applicable patch label separately. Shortcuts authorize only selected note edits and drafting commit text, never commits, pushes, merges, reservations, publication or release workflow execution.
+
+### Permanent major release documentation
+
+Preserve each published major release's original documentation permanently in its own application's repository release documentation structure. Keep Mobile and Web histories, versions, publication dates and current-major designations independent. Maintain a distinct historical document for each major so replacing rolling notes cannot erase its content.
+
+- Each application's main release README must direct readers to its newest **published production** major documentation. Keep that link and current designation unchanged during preparation, reservation, tagging, draft or prerelease activity.
+- Only after verifying publication of a newer production major for that application, point its release README to the new major and mark the superseded document **No longer current**. Keep status annotations separate from the original historical text. Preserve all earlier major documents regardless of subsequent minor, patch or major releases.
+- Use verified original release material. Never fabricate missing documentation or infer publication from a version number. Report gaps and leave unverifiable history and current designations unchanged.
+- This is repository documentation maintenance only. It does not expand shortcut file permissions or authorize changes to application displays, updaters, GitHub Releases, publication automation or owner-controlled release operations.

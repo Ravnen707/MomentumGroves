@@ -78,4 +78,4 @@ Repositories must not be placed inside Data. Models, records and DTOs require se
 
 ## Completion
 
-Include MVC responsibilities, folder placement, Razor and JavaScript contracts, selectors, provider boundaries and parity with approved Mobile functionality in static review.
+Include MVC responsibilities, folder placement, Razor and JavaScript contracts, selectors, provider boundaries and equivalent shared outcomes under the [development strategy](Architecture.md#permanent-development-strategy) in static review.
