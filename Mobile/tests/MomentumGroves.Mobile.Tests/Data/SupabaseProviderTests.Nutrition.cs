@@ -1,9 +1,12 @@
+using System.Text.Json.Nodes;
 using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Infrastructure.Supabase;
+using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.Service.Supabase;
 using MomentumGroves.Mobile.Tests.Infrastructure;
+using MomentumGroves.Mobile.ViewModels;
 
 namespace MomentumGroves.Mobile.Tests.Data;
 
@@ -12,6 +15,65 @@ public partial class SupabaseProviderTests
     private static readonly DateOnly DiaryDate = new(2026, 6, 15);
     private const string EmptyDay = """{"status":"ok","date":"2026-06-15","entries":[],"fiberActive":true}""";
     private const string FlagsSaved = """{"status":"saved","sickDay":true,"cheatDay":false}""";
+
+    /// <summary>Verifies that a combined registration survives offline storage and replay as one write.</summary>
+    /// <returns>The completed offline save, reopen and replay check.</returns>
+    [Test]
+    public async Task QueuedMealReplaysOnceWithBothIngredients()
+    {
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var network = new TestConnectivity();
+        var entry = CreateBreakfast();
+        var saved = """{"status":"saved","version":"v1","entry":""" + entry.ToJsonString() + "}";
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn),
+            _ => ScriptedHttpHandler.Json(saved));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var offline = new NutritionOfflineStorage(persistence, storage, Config, files);
+        var editor = new DiaryEditorViewModel(new SupabaseNutritionStore(session, offline, network), DiaryDate, entry,
+            null);
+        Assert.ThrowsAsync<NutritionQueuedException>(() => editor.SaveAsync(entry));
+
+        var reopened = new NutritionOfflineStorage(persistence, storage, Config, files);
+        await VerifyBreakfastReplayAsync(new SupabaseNutritionStore(session, reopened, network), network, handler,
+            entry);
+    }
+
+    /// <summary>Creates a synthetic mixed-unit meal with a known combined energy value.</summary>
+    /// <returns>One registration containing two ordered ingredients.</returns>
+    private static JsonObject CreateBreakfast()
+    {
+        var oats = DiaryPortions.Create(DiaryDate, false, new NutritionFood(1, "Oats", "g", 80, 4, 8, 2, 1));
+        var milk = DiaryPortions.Create(DiaryDate, false, new NutritionFood(2, "Milk", "ml", 40, 2, 4, 1, null));
+        return DiaryPortions.Combine(oats, "Breakfast", "Morning", [oats, milk]);
+    }
+
+    /// <summary>Checks the persisted identity and the sole outgoing diary payload across repeated syncs.</summary>
+    /// <param name="store">The reopened account-scoped store.</param>
+    /// <param name="network">Synthetic connection restored after reading the queue.</param>
+    /// <param name="handler">The isolated transport recording submitted requests.</param>
+    /// <param name="entry">The initial snapshot before queue serialization.</param>
+    /// <returns>The completed replay and acknowledgement assertions.</returns>
+    private static async Task VerifyBreakfastReplayAsync(SupabaseNutritionStore store, TestConnectivity network,
+        ScriptedHttpHandler handler, JsonObject entry)
+    {
+        var pending = (await store.PendingAsync()).Single();
+        Assert.That(pending.Arguments["entry"]!["id"]!.ToString(), Is.EqualTo(entry["id"]!.ToString()));
+        network.NetworkAccess = NetworkAccess.Internet;
+        await store.RunScheduledSyncAsync(default);
+        await store.RunScheduledSyncAsync(default);
+        var sent = JsonNode.Parse(handler.RpcBodies.Single())!["entry"]!;
+        Assert.That(sent["name"]!.ToString(), Is.EqualTo("Breakfast"));
+        Assert.That(sent["notes"]!.ToString(), Is.EqualTo("Morning"));
+        Assert.That(sent["ingredientItems"]![0]!["name"]!.ToString(), Is.EqualTo("Oats"));
+        Assert.That(sent["ingredientItems"]![1]!["name"]!.ToString(), Is.EqualTo("Milk"));
+        Assert.That(sent["kcal"]!.GetValue<double>(), Is.EqualTo(120));
+        Assert.That(JsonNode.DeepEquals(sent, entry), Is.True);
+        Assert.That(await store.PendingAsync(), Is.Empty);
+    }
 
     /// <summary>Checks durable queue ownership, duplicate prevention, cancellation and confirmed cache updates.</summary>
     /// <param name="access">Initial connectivity without internet access.</param>
@@ -29,7 +91,8 @@ public partial class SupabaseProviderTests
             request => ScriptedHttpHandler.Json(EmptyDay),
             request =>
             {
-                Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/rest/v1/rpc/mobile_save_nutrition_day_flags"));
+                Assert.That(request.RequestUri!.AbsolutePath,
+                    Is.EqualTo("/rest/v1/rpc/mobile_save_nutrition_day_flags"));
                 return ScriptedHttpHandler.Json(FlagsSaved);
             });
         using var http = new HttpClient(handler);
@@ -49,7 +112,8 @@ public partial class SupabaseProviderTests
         Assert.That(queued.Arguments["sick_day"]!.GetValue<bool>(), Is.True);
         Assert.ThrowsAsync<DataStoreException>(() => store.SaveFlagsAsync(DiaryDate, day, false, true));
         Assert.That(changes, Is.EqualTo(1));
-        var reopened = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var reopened = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         await reopened.RunScheduledSyncAsync(default);
         Assert.That((await reopened.ReadDayAsync(DiaryDate, default)).SickDay, Is.False);
         Assert.ThrowsAsync<DataStoreException>(() => reopened.ReadDayAsync(DiaryDate.AddDays(1), default));
@@ -83,7 +147,8 @@ public partial class SupabaseProviderTests
             request => ScriptedHttpHandler.Json(FlagsSaved));
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
-        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var store = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         var day = new DiaryDay("ok", "2026-06-15", [], false, false, true);
         Assert.ThrowsAsync<DataStoreException>(() => store.SaveFlagsAsync(DiaryDate, day, true, false));
         await session.SignInAsync("owner@example.invalid", "fake-password");
@@ -106,8 +171,8 @@ public partial class SupabaseProviderTests
     }
 
     private const string HistoricalEntry = """
-        {"id":"meal-1","name":"Oats","date":"2026-06-15","grams":30,"kcal":3.702,"protein":1,"carbs":0,"fat":0,"fiber":null}
-        """;
+                                           {"id":"meal-1","name":"Oats","date":"2026-06-15","grams":30,"kcal":3.702,"protein":1,"carbs":0,"fat":0,"fiber":null}
+                                           """;
 
     /// <summary>Reconciles a lost registration acknowledgement by ID and exact snapshot without resubmitting.</summary>
     /// <param name="scenario">Confirmed server state following transport failure.</param>
@@ -123,8 +188,9 @@ public partial class SupabaseProviderTests
         var storage = new MemorySecureStorage();
         var persistence = new SupabaseSessionStorage(storage, Config);
         var snapshot = scenario == "changed" ? HistoricalEntry.Replace("3.702", "99") : HistoricalEntry;
-        var response = scenario == "absent" ? EmptyDay :
-            EmptyDay.Replace("[]", """[{"version":"confirmed","entry":""" + snapshot + "}]");
+        var response = scenario == "absent"
+            ? EmptyDay
+            : EmptyDay.Replace("[]", """[{"version":"confirmed","entry":""" + snapshot + "}]");
         var handler = new ScriptedHttpHandler(request => ScriptedHttpHandler.Json(SignedIn),
             request => throw new HttpRequestException("Acknowledgement lost"),
             request =>
@@ -135,7 +201,8 @@ public partial class SupabaseProviderTests
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
         await session.SignInAsync("owner@example.invalid", "fake-password");
-        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var store = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         var entry = System.Text.Json.Nodes.JsonNode.Parse(HistoricalEntry)!.AsObject();
         Assert.ThrowsAsync<NutritionQueuedException>(() => store.SaveEntryAsync(DiaryDate, entry, null));
         entry["kcal"] = 0;
@@ -162,7 +229,8 @@ public partial class SupabaseProviderTests
         Assert.That(confirmed.Entries, Has.Count.EqualTo(scenario == "absent" ? 0 : 1));
         if (scenario != "absent")
         {
-            Assert.That(confirmed.Entries.Single().Entry["kcal"]!.GetValue<double>(), Is.EqualTo(scenario == "changed" ? 99 : 3.702));
+            Assert.That(confirmed.Entries.Single().Entry["kcal"]!.GetValue<double>(),
+                Is.EqualTo(scenario == "changed" ? 99 : 3.702));
         }
     }
 
@@ -189,7 +257,8 @@ public partial class SupabaseProviderTests
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
         await session.SignInAsync("owner@example.invalid", "fake-password");
-        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var store = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         var destination = DiaryDate.AddDays(1);
         await store.ReadDayAsync(DiaryDate, default);
         await store.ReadDayAsync(destination, default);
@@ -234,7 +303,8 @@ public partial class SupabaseProviderTests
         var persistence = new SupabaseSessionStorage(storage, Config);
         var original = new NutritionOfflineStorage(persistence, storage, Config, files);
         var otherConfig = SupabaseConfiguration.Parse("https://other.invalid", "sb_publishable_example");
-        var other = new NutritionOfflineStorage(new SupabaseSessionStorage(storage, otherConfig), storage, otherConfig, files);
+        var other = new NutritionOfflineStorage(new SupabaseSessionStorage(storage, otherConfig), storage, otherConfig,
+            files);
         await original.WriteAsync("first", document, "private diary");
         Assert.That(await original.ReadAsync<string>("second", document), Is.Null);
         Assert.That(await other.ReadAsync<string>("first", document), Is.Null);
@@ -243,11 +313,13 @@ public partial class SupabaseProviderTests
         var saved = await File.ReadAllBytesAsync(path);
         Assert.That(System.Text.Encoding.UTF8.GetString(saved), Does.Not.Contain("private diary"));
         await File.WriteAllBytesAsync(path, saved[..10]);
-        Assert.ThrowsAsync<System.Security.Cryptography.CryptographicException>(() => original.ReadAsync<string>("first", document));
+        Assert.ThrowsAsync<System.Security.Cryptography.CryptographicException>(() =>
+            original.ReadAsync<string>("first", document));
         await File.WriteAllBytesAsync(path, saved);
         Assert.That(await original.ReadAsync<string>("first", document), Is.EqualTo("private diary"));
         storage.RemoveAll();
-        Assert.ThrowsAsync<System.Security.Cryptography.CryptographicException>(() => original.ReadAsync<string>("first", document));
+        Assert.ThrowsAsync<System.Security.Cryptography.CryptographicException>(() =>
+            original.ReadAsync<string>("first", document));
         Assert.That(await File.ReadAllBytesAsync(path), Is.EqualTo(saved));
     }
 
@@ -261,11 +333,13 @@ public partial class SupabaseProviderTests
         var persistence = new SupabaseSessionStorage(storage, Config);
         var network = new TestConnectivity();
         var handler = new ScriptedHttpHandler(request => ScriptedHttpHandler.Json(SignedIn),
-            request => ScriptedHttpHandler.Json("""{"status":"saved","version":"v1","entry":""" + HistoricalEntry + "}"));
+            request => ScriptedHttpHandler.Json("""{"status":"saved","version":"v1","entry":""" + HistoricalEntry +
+                                                "}"));
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
         await session.SignInAsync("owner@example.invalid", "fake-password");
-        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var store = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         var entry = System.Text.Json.Nodes.JsonNode.Parse(HistoricalEntry)!.AsObject();
         entry["protein"] = 1e-40;
         entry["carbs"] = 1.234567890123456e-25;
@@ -299,14 +373,17 @@ public partial class SupabaseProviderTests
             request => ScriptedHttpHandler.Json(settings), request => ScriptedHttpHandler.Json(saved),
             request => throw new HttpRequestException("offline"),
             request => new HttpResponseMessage(System.Net.HttpStatusCode.NoContent),
-            request => ScriptedHttpHandler.Json(SignedIn.Replace("11111111-", "22222222-").Replace("owner@", "other@")));
+            request => ScriptedHttpHandler.Json(SignedIn.Replace("11111111-", "22222222-")
+                .Replace("owner@", "other@")));
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
         await session.SignInAsync("owner@example.invalid", "fake-password");
-        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var store = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         var before = await store.ReadSettingsAsync(DiaryDate, default);
         Assert.That(before.IsCached, Is.False);
-        var result = await store.SaveSettingsAsync(DiaryDate, new(82, 70, 180, 30, "male", true, false, 0, 0, null, 2, 30), before.Version);
+        var result = await store.SaveSettingsAsync(DiaryDate,
+            new(82, 70, 180, 30, "male", true, false, 0, 0, null, 2, 30), before.Version);
         Assert.That(result.Version, Is.EqualTo("updated"));
         var fallback = await store.ReadSettingsAsync(DiaryDate, default);
         Assert.That(fallback.IsCached, Is.True);
@@ -344,7 +421,8 @@ public partial class SupabaseProviderTests
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
         await session.SignInAsync("owner@example.invalid", "fake-password");
-        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var store = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         var entry = System.Text.Json.Nodes.JsonNode.Parse(HistoricalEntry)!.AsObject();
         Assert.ThrowsAsync<NutritionQueuedException>(() => store.SaveEntryAsync(DiaryDate, entry, null));
         Assert.That((await store.PendingAsync()).Single().State, Is.EqualTo("Sending"));
@@ -376,7 +454,8 @@ public partial class SupabaseProviderTests
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
         await session.SignInAsync("owner@example.invalid", "fake-password");
-        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var store = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         var original = await store.ReadDayAsync(DiaryDate, default);
         network.NetworkAccess = NetworkAccess.None;
         Assert.ThrowsAsync<NutritionQueuedException>(() => store.SaveFlagsAsync(DiaryDate, original, true, false));
@@ -416,7 +495,8 @@ public partial class SupabaseProviderTests
             request => ScriptedHttpHandler.Json("""{"status":"ok","version":"removed","dates":[]}"""));
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
-        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var store = new SupabaseNutritionStore(session,
+            new NutritionOfflineStorage(persistence, storage, Config, files), network);
         Assert.ThrowsAsync<DataStoreException>(() => store.BreaksAsync("", []));
         await session.SignInAsync("owner@example.invalid", "fake-password");
         await store.ReadDayAsync(DiaryDate, default);

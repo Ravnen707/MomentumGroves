@@ -10,23 +10,18 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 partial class DiaryEditorPage
 {
-    private readonly SupabaseNutritionStore _store;
     private readonly DateOnly _date;
-    private readonly Action<DiaryEntry> _confirmed;
-    private readonly Action<DiaryDay> _refreshed;
     private readonly Func<NutritionLibraryKind, NutritionLibraryViewModel>? _library;
     private readonly NutritionLibraryViewModel? _account;
     private readonly VerticalStackLayout _body = new() { Spacing = 6 };
-    private readonly ContentView _slot = new();
     private readonly Entry _query = Field("Search foods, drinks, servings and recipes");
     private readonly VerticalStackLayout _matches = new() { Spacing = 6 };
     private readonly Label _message = Text("", true);
     private readonly VerticalStackLayout _search = new() { Spacing = 6 };
-    private IntakeForm? _active;
-    private NutritionLibraryViewModel? _reader;
-    private NutritionChoice? _choice;
-    private JsonObject? _snapshot;
+    private readonly IntakeForm _active;
+    private readonly MealDraftViewModel _meal = new();
     private CancellationTokenSource? _request;
+    private CancellationTokenSource? _selection;
     private Window? _window;
     private bool _visible;
     private bool Current => _account?.CurrentAccount ?? true;
@@ -41,40 +36,44 @@ partial class DiaryEditorPage
     /// <param name="library">Creates independent search cursors for new registrations.</param>
     /// <param name="source">An initial selection from the existing library browser.</param>
     /// <param name="account">Account guard for manual registration without search.</param>
+    /// <exception cref="DataStoreException">The initial library selection is unsupported or invalid.</exception>
     public DiaryEditorPage(SupabaseNutritionStore store, DateOnly date, JsonObject entry, string? version,
         Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed,
         Func<NutritionLibraryKind, NutritionLibraryViewModel>? library = null,
         object? source = null, NutritionLibraryViewModel? account = null)
     {
-        _store = store;
         _date = date;
-        _confirmed = confirmed;
-        _refreshed = refreshed;
         _library = library;
         _account = account ?? library?.Invoke(NutritionLibraryKind.Foods);
         Title = version == null ? "Register intake" : "Edit entry";
-        if (library == null)
-        {
-            ShowForm(new IntakeForm(this, store, date, entry, version, confirmed, refreshed));
-        }
-        else
+        _active = new IntakeForm(this, store, date, entry, version, confirmed, refreshed);
+        if (library != null)
         {
             BuildSearch();
             if (source != null)
             {
-                var (kind, id) = source switch
-                {
-                    NutritionRecipe recipe => (NutritionLibraryKind.Recipes, recipe.Id),
-                    NutritionServing serving => (NutritionLibraryKind.Servings, serving.Id),
-                    NutritionFood food => (NutritionLibraryKind.Foods, food.Id),
-                    _ => throw new DataStoreException("This item is unavailable for registration.")
-                };
-                SelectEntry(entry, library(kind), new NutritionChoice(id, entry["name"]!.ToString(), "", source));
+                AddInitialItem(entry, source);
             }
         }
 
-        _body.Children.Add(_slot);
+        _body.Children.Add(_active.Layout);
         Content = new ScrollView { Content = _body };
+    }
+
+    /// <summary>Seeds a searchable meal from a library shortcut using its original verification cursor.</summary>
+    /// <param name="entry">The preloaded diary snapshot.</param>
+    /// <param name="source">The selected library record.</param>
+    /// <exception cref="DataStoreException">The record is not a supported intake source.</exception>
+    private void AddInitialItem(JsonObject entry, object source)
+    {
+        var (kind, id) = source switch
+        {
+            NutritionRecipe recipe => (NutritionLibraryKind.Recipes, recipe.Id),
+            NutritionServing serving => (NutritionLibraryKind.Servings, serving.Id),
+            NutritionFood food => (NutritionLibraryKind.Foods, food.Id),
+            _ => throw new DataStoreException("This item is unavailable for registration.")
+        };
+        SelectEntry(entry, _library!(kind), new NutritionChoice(id, entry["name"]!.ToString(), "", source));
     }
 
     /// <summary>Builds the shared registration controls without turning query text into a manual entry.</summary>
@@ -92,28 +91,11 @@ partial class DiaryEditorPage
         });
     }
 
-    /// <summary>Displays the portion being reviewed.</summary>
-    /// <param name="form">The reviewed draft.</param>
-    private void ShowForm(IntakeForm form)
-    {
-        _active = form;
-        _slot.IsVisible = true;
-        _slot.Content = form.Layout;
-        UpdateSearchLock();
-    }
-
     /// <summary>Prevents replacing an unconfirmed registration before reconciliation.</summary>
     private void UpdateSearchLock()
     {
-        _search.IsEnabled = _active?.Locked != true;
-    }
-
-    /// <summary>Creates a draft retaining the editor's original diary date.</summary>
-    /// <param name="entry">The selected library snapshot.</param>
-    /// <returns>The editable portion.</returns>
-    private IntakeForm NewForm(JsonObject entry)
-    {
-        return new IntakeForm(this, _store, _date, entry, null, _confirmed, _refreshed);
+        _search.IsEnabled = !_active.Locked;
+        _active.SetMealEnabled(_search.IsEnabled);
     }
 
     /// <summary>Restarts an outstanding search when this section becomes visible.</summary>
@@ -143,13 +125,13 @@ partial class DiaryEditorPage
             return;
         }
 
-        if (_active?.Finished == true)
+        if (_active.Finished)
         {
             SetStatus(_message, "This draft is closed. Go back to return to Foods.");
             return;
         }
 
-        if (_library != null && _active?.Locked != true)
+        if (_library != null && !_active.Locked)
         {
             _ = SearchAsync();
         }
@@ -159,7 +141,7 @@ partial class DiaryEditorPage
     /// <returns>Whether the page handled Back.</returns>
     protected override bool OnBackButtonPressed()
     {
-        return _active?.Submitting == true || base.OnBackButtonPressed();
+        return _active.Submitting || base.OnBackButtonPressed();
     }
 
     /// <summary>Invalidates queued searches and detail reads while retaining the draft.</summary>
@@ -167,7 +149,7 @@ partial class DiaryEditorPage
     {
         _visible = false;
         _request?.Cancel();
-        _active?.CancelReview();
+        _active.CancelReview();
         if (_window != null)
         {
             _window.Resumed -= ResumeSearch;
@@ -182,19 +164,26 @@ partial class DiaryEditorPage
     {
         _request?.Cancel();
         _matches.Children.Clear();
-        if (!_visible || !Current || _active?.Locked == true)
+        if (!_visible || !Current || _active.Locked)
         {
             return;
         }
 
         var query = _query.Text?.Trim() ?? "";
-        _slot.IsVisible = query.Length == 0;
         if (query.Length < 2)
         {
-            SetStatus(_message, _slot.IsVisible && _active != null ? "" : "Enter at least 2 characters to search.");
+            SetStatus(_message, query.Length == 0 ? "" : "Enter at least 2 characters to search.");
             return;
         }
 
+        await RunQueryAsync(query);
+    }
+
+    /// <summary>Owns the debounce and library reads until the query completes or is superseded.</summary>
+    /// <param name="query">The trimmed query with at least two characters.</param>
+    /// <returns>The search and inline feedback task.</returns>
+    private async Task RunQueryAsync(string query)
+    {
         using var request = new CancellationTokenSource();
         _request = request;
         SetStatus(_message, "Searching…");
@@ -225,13 +214,18 @@ partial class DiaryEditorPage
     /// <returns>Whether results may still be applied.</returns>
     private bool Live(CancellationToken token)
     {
-        return !token.IsCancellationRequested && _visible && Current && _active?.Locked != true;
+        return !token.IsCancellationRequested && _visible && Current && !_active.Locked;
     }
 
     /// <summary>Clears only the request which just completed.</summary>
     /// <param name="request">The finishing operation.</param>
     private void EndRequest(CancellationTokenSource request)
     {
+        if (_selection == request)
+        {
+            _selection = null;
+        }
+
         if (_request == request)
         {
             _request = null;
@@ -411,7 +405,8 @@ partial class DiaryEditorPage
     /// <returns>The detail read task.</returns>
     private async Task SelectAsync(NutritionLibraryViewModel reader, NutritionChoice choice)
     {
-        if (!_visible || !Current || reader.Query != _query.Text?.Trim() || _active?.Locked == true)
+        if (!_visible || !Current || reader.Query != _query.Text?.Trim() || _active.Locked ||
+            _selection is { IsCancellationRequested: false })
         {
             return;
         }
@@ -419,27 +414,12 @@ partial class DiaryEditorPage
         reader = _library!(reader.Kind);
         _request?.Cancel();
         using var request = new CancellationTokenSource();
+        _selection = request;
         _request = request;
         SetStatus(_message, "Loading portion…");
         try
         {
-            var source = await reader.ReadIntakeAsync(choice, request.Token);
-            if (!Live(request.Token))
-            {
-                return;
-            }
-
-            if (source == null)
-            {
-                throw new DataStoreException("This item is no longer available.");
-            }
-
-            var entry = DiaryPortions.Create(_date, false, source);
-            SelectEntry(entry, reader, choice);
-            if (reader.Cached)
-            {
-                SetStatus(_message, "Using a cached source. Review values before saving.", NutritionLayout.Warning);
-            }
+            await LoadSelectionAsync(reader, choice, request.Token);
         }
         catch (Exception error)
         {
@@ -454,41 +434,73 @@ partial class DiaryEditorPage
         }
     }
 
-    /// <summary>Opens the selected portion for review.</summary>
+    /// <summary>Appends a fully loaded result only while its query and account remain active.</summary>
+    /// <param name="reader">The selected library's independent detail reader.</param>
+    /// <param name="choice">The requested record.</param>
+    /// <param name="token">Cancels superseded selections.</param>
+    /// <returns>The detail read and card creation task.</returns>
+    /// <exception cref="DataStoreException">The record disappeared or its portion is invalid.</exception>
+    /// <exception cref="OperationCanceledException">The selection was superseded during the read.</exception>
+    private async Task LoadSelectionAsync(NutritionLibraryViewModel reader, NutritionChoice choice, CancellationToken token)
+    {
+        var source = await reader.ReadIntakeAsync(choice, token);
+        if (!Live(token))
+        {
+            return;
+        }
+
+        if (source == null)
+        {
+            throw new DataStoreException("This item is no longer available.");
+        }
+
+        SelectEntry(DiaryPortions.Create(_date, false, source), reader, choice);
+        if (reader.Cached)
+        {
+            SetStatus(_message, "Using a cached source. Review values before saving.", NutritionLayout.Warning);
+        }
+    }
+
+    /// <summary>Adds a portion to the draft and clears only the search query.</summary>
     /// <param name="entry">The source snapshot.</param>
     /// <param name="reader">The library to recheck before saving.</param>
     /// <param name="choice">The selected record's identity.</param>
+    /// <exception cref="DataStoreException">The selected portion has no valid ingredient.</exception>
     private void SelectEntry(JsonObject entry, NutritionLibraryViewModel reader, NutritionChoice choice)
     {
-        var form = NewForm(entry);
-        _reader = reader;
-        _choice = choice;
-        _snapshot = entry;
-        ShowForm(form);
+        var item = new MealItemViewModel(entry, async token =>
+        {
+            var source = await reader.ReadIntakeAsync(choice, token);
+            return (source, reader.Cached);
+        });
+        _active.AddItem(item);
         _query.Unfocus();
         _query.Text = "";
     }
 
     /// <summary>Rechecks new library selections without ever recalculating a historical diary edit.</summary>
     /// <returns>Whether the reviewed snapshot may be submitted.</returns>
+    /// <exception cref="DataStoreException">A selected library record changed or is unavailable.</exception>
     private async Task<bool> VerifySelectionAsync()
     {
         _request?.Cancel();
-        if (_reader == null || _choice == null || _snapshot == null)
+        if (!Current || !_visible)
         {
-            return Current && _visible;
+            return false;
         }
 
         using var request = new CancellationTokenSource();
         _request = request;
-        object? source;
         try
         {
-            source = await _reader.ReadIntakeAsync(_choice, request.Token);
-            if (request.IsCancellationRequested)
+            var cached = await _meal.VerifyAsync(_date, request.Token);
+            if (cached && Current && _visible && !await DisplayAlert("Cached portions",
+                    "Some items could only be checked against cached data. Save the reviewed meal?", "Save", "Cancel"))
             {
                 return false;
             }
+
+            return !request.IsCancellationRequested && Current && _visible;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -498,26 +510,5 @@ partial class DiaryEditorPage
         {
             EndRequest(request);
         }
-
-        if (source == null || !Current || !_visible)
-        {
-            throw new DataStoreException("The selected source is no longer available.");
-        }
-
-        var latest = DiaryPortions.Create(_date, false, source);
-        latest["id"] = _snapshot["id"]?.DeepClone();
-        if (!JsonNode.DeepEquals(latest, _snapshot))
-        {
-            throw new DataStoreException("The selected source changed. Search again to review the latest values.");
-        }
-
-        if (_reader.Cached)
-        {
-            var accepted = await DisplayAlert("Cached portion",
-                "The current source could not be verified. Register the reviewed snapshot?", "Register", "Cancel");
-            return accepted && Current && _visible;
-        }
-
-        return true;
     }
 }

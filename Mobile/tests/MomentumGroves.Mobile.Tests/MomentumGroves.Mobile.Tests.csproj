@@ -39,6 +39,8 @@
         <Compile Include="../../src/Service/Supabase/NutritionBreakStore.cs" LinkBase="Application/Service/Supabase" />
         <Compile Include="../../src/Service/NutritionLabel.cs;../../src/Service/OpenFoodFactsService.cs" LinkBase="Application/Service" />
         <Compile Include="../../src/Service/DiaryPortions.cs" LinkBase="Application/Service" />
+        <Compile Include="../../src/ViewModels/Meal*ViewModel.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/ViewModels/DiaryEditorViewModel.cs" LinkBase="Application/ViewModels" />
         <Compile Include="../../src/Service/Supabase/SupabaseNutritionStore*.cs;../../src/Service/Supabase/NutritionOfflineStorage.cs" LinkBase="Application/Service/Supabase" />
     </ItemGroup>
 </Project>

@@ -144,18 +144,19 @@ public sealed class HomePage : Shell
     /// <returns>The Foods menu for the current provider.</returns>
     private View BuildFoods()
     {
-        var foods = Menu("Foods", "Food management and consumption", NutritionSymbol.Food);
+        var foods = Menu("Foods", _nutrition == null ? "Manage your food library" : "Diary and food library",
+            NutritionSymbol.Food);
         if (_nutrition is { } diary)
         {
-            var log = Action("Log food or drink", ChooseConsumptionAsync, true);
+            var log = Action("Register intake", ChooseConsumptionAsync, true);
             log.MinimumHeightRequest = 64;
             log.FontSize = 18;
             foods.Children.Add(IconButton(log, NutritionSymbol.Plus));
-            foods.Children.Add(Link("Log", NutritionSymbol.Queue, diary.CreateLog));
+            foods.Children.Add(Link("View intake log", NutritionSymbol.Queue, diary.CreateLog));
         }
 
-        foods.Children.Add(NutritionLayout.Heading("Add Food"));
-        foods.Children.Add(Text("Create a reusable food or serving", true));
+        foods.Children.Add(NutritionLayout.Heading("Food library"));
+        foods.Children.Add(Text("Create reusable foods and servings, or browse saved items.", true));
         foods.Children.Add(NutritionLayout.Row(
             Tile("Scan barcode", NutritionSymbol.Barcode, () => OpenFoodAsync(FoodScan.Barcode), compact: true),
             Tile("Scan Nutrition Field", NutritionSymbol.Camera, () => OpenFoodAsync(FoodScan.Nutrition),
@@ -170,7 +171,7 @@ public sealed class HomePage : Shell
         return new ScrollView { Content = foods };
     }
 
-    /// <summary>Opens library search and explicit manual intake for the selected date.</summary>
+    /// <summary>Opens meal registration for the selected diary date.</summary>
     /// <returns>The registration navigation task.</returns>
     private Task ChooseConsumptionAsync()
     {

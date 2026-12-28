@@ -83,7 +83,7 @@ internal static class DiaryPortions
     /// <summary>Reads stored nutrient fields without supplying defaults for missing measurements.</summary>
     /// <param name="entry">A diary entry or ingredient snapshot.</param>
     /// <returns>The measured amounts, preserving unknown values.</returns>
-    private static Nutrients ReadNutrients(JsonObject entry)
+    public static Nutrients ReadNutrients(JsonObject entry)
     {
         return new(Number(entry["kcal"]), Number(entry["protein"]), Number(entry["carbs"]),
             Number(entry["fat"]), Number(entry[FiberKey]));
@@ -553,6 +553,110 @@ internal static class DiaryPortions
         {
             entry.Remove(FoodBasisKey);
         }
+    }
+
+    /// <summary>Adjusts a library basis for this meal without modifying the source used for verification.</summary>
+    /// <param name="source">The original one-item registration.</param>
+    /// <param name="values">Nutrition per hundred measured units, whole recipe or serving.</param>
+    /// <returns>An independent snapshot with the new basis.</returns>
+    /// <exception cref="DataStoreException">The ingredient or replacement nutrition is invalid.</exception>
+    public static JsonObject WithNutrition(JsonObject source, Nutrients values)
+    {
+        var entry = (JsonObject)source.DeepClone();
+        var item = RegistrationIngredient(entry);
+        var resolved = NutrientValue.ResolveInput(values);
+        if (!NutrientValue.IsValid(resolved))
+        {
+            throw new DataStoreException("Enter finite, nonnegative nutrition values.");
+        }
+
+        var nutrition = Encode(resolved);
+        PutTotals(item, nutrition, 1);
+        if (item[ServingBasisKey] is JsonObject serving)
+        {
+            PutTotals(serving, nutrition, 1);
+        }
+        else if (item[FoodBasisKey] != null)
+        {
+            item[FoodBasisKey] = nutrition;
+        }
+
+        PutTotals(entry, item, 1);
+        ValidateTotals(entry);
+        return entry;
+    }
+
+    /// <summary>Creates one Web diary snapshot from ordered, independently reviewed portions.</summary>
+    /// <param name="template">The original registration identity and date.</param>
+    /// <param name="name">The meal name.</param>
+    /// <param name="notes">Optional meal notes.</param>
+    /// <param name="portions">One validated library portion per card.</param>
+    /// <returns>The entry with a shared measurement only when all units agree.</returns>
+    /// <exception cref="DataStoreException">The meal is empty, unnamed or outside supported ranges.</exception>
+    public static JsonObject Combine(JsonObject template, string name, string notes, IEnumerable<JsonObject> portions)
+    {
+        var (items, unit, amount) = CollectIngredients(portions);
+        name = name.Trim();
+        if (name.Length is < 1 or > 200)
+        {
+            throw new DataStoreException("Enter a meal name of up to 200 characters.");
+        }
+
+        var entry = new JsonObject
+        {
+            ["id"] = template["id"]!.DeepClone(), ["date"] = template["date"]!.DeepClone(),
+            ["name"] = name, ["notes"] = notes.Trim(), ["type"] = "food", ["unit"] = unit,
+            [IngredientsKey] = items
+        };
+        RebuildMealTotals(entry, items, null, amount, unit, unit == null);
+        ValidateTotals(entry);
+        return entry;
+    }
+
+    /// <summary>Copies the reviewed cards and combines quantities only for a common unit.</summary>
+    /// <param name="portions">The draft in display order.</param>
+    /// <returns>Detached ingredients, their common unit and its quantity, or a mixed meal marker.</returns>
+    /// <exception cref="DataStoreException">No items were added or an ingredient is invalid.</exception>
+    private static (JsonArray Items, string? Unit, double Amount) CollectIngredients(IEnumerable<JsonObject> portions)
+    {
+        var items = new JsonArray();
+        string? unit = null;
+        double amount = 0;
+        foreach (var portion in portions)
+        {
+            var item = RegistrationIngredient(portion);
+            var measurement = item["unit"]!.ToString();
+            unit = items.Count == 0 || unit == measurement ? measurement : null;
+            if (unit != null)
+            {
+                amount += Number(item[GramsKey])!.Value;
+            }
+            items.Add(item.DeepClone());
+        }
+
+        if (items.Count == 0)
+        {
+            throw new DataStoreException("Add at least one item before saving the meal.");
+        }
+
+        return (items, unit, unit == null ? 0 : amount);
+    }
+
+    /// <summary>Checks the shape and measurement of one library registration.</summary>
+    /// <param name="portion">The selected or edited card snapshot.</param>
+    /// <returns>The single validated ingredient.</returns>
+    /// <exception cref="DataStoreException">The card has no usable ingredient.</exception>
+    public static JsonObject RegistrationIngredient(JsonObject portion)
+    {
+        if (portion[IngredientsKey] is not JsonArray { Count: 1 } ingredients ||
+            ingredients[0] is not JsonObject item || item["unit"]?.ToString() is not ("g" or "ml" or "pc") ||
+            string.IsNullOrWhiteSpace(item["name"]?.ToString()) || Number(item[GramsKey]) is not > 0)
+        {
+            throw new DataStoreException("Check the selected meal items.");
+        }
+
+        ValidateTotals(item);
+        return item;
     }
 
     /// <summary>

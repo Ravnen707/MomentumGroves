@@ -14,22 +14,24 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 internal sealed partial class DiaryEditorPage : ContentPage
 {
     /// <summary>Retains the controls and reconciliation state for one draft without pushing a second page.</summary>
-    private class IntakeForm
+    private partial class IntakeForm
     {
         private readonly DiaryEditorViewModel _model;
         private readonly Action<DiaryEntry> _confirmed;
         private readonly Action<DiaryDay> _refreshed;
         private readonly VerticalStackLayout _form = new() { Padding = 12, Spacing = 6 };
         private readonly Entry _name = Field("Name");
-        private readonly Entry _amount;
+        private readonly Entry _amount = Field("Quantity", Keyboard.Numeric);
         private readonly Editor _notes = new() { Placeholder = "Notes", AutoSize = EditorAutoSizeOption.TextChanges };
         private readonly Picker _unit = new() { Title = "Measurement unit", ItemsSource = new[] { "g", "ml", "pc" } };
 
         private readonly Entry[] _basis =
         [
-            Field("Calories", Keyboard.Numeric), Field("Protein", Keyboard.Numeric),
+            Field("Calories", Keyboard.Numeric),
+            Field("Protein", Keyboard.Numeric),
             Field("Carbohydrates", Keyboard.Numeric),
-            Field("Fat", Keyboard.Numeric), Field("Fibre (optional)", Keyboard.Numeric)
+            Field("Fat", Keyboard.Numeric),
+            Field("Fibre (optional)", Keyboard.Numeric)
         ];
 
         private readonly Label _status = Text("", true);
@@ -37,11 +39,11 @@ internal sealed partial class DiaryEditorPage : ContentPage
         private string _portionDescription = "";
         private readonly Button _save;
         private readonly Button _review;
-        private readonly bool _editableBasis;
-        private readonly bool _manualFood;
+        private bool _editableBasis;
+        private bool _manualFood;
         private CancellationTokenSource? _read;
         private readonly DiaryEditorPage _page;
-        private bool _visible => _page._visible && _page._active == this;
+        private bool _visible => _page._visible && _page.Current;
         public View Layout => _form;
         public bool Locked => _busy || _model.Unconfirmed != null || _finished;
         public bool Finished => _finished;
@@ -50,7 +52,6 @@ internal sealed partial class DiaryEditorPage : ContentPage
         private bool _submitting;
         private string? _previousRecipeUnit;
         private bool _busy;
-        private double? _pieceSize;
 
         /// <summary>
         /// Builds a diary editor using the original version and full stored entry.
@@ -71,6 +72,30 @@ internal sealed partial class DiaryEditorPage : ContentPage
             _confirmed = confirmed;
             _refreshed = refreshed;
 
+            var meal = page._library != null;
+            _save = Action(meal ? "Save meal" : "Save entry", SaveAsync, true);
+            _review = Action("Refresh and review", ReviewAsync);
+            _review.IsVisible = false;
+            if (meal)
+            {
+                BuildMeal();
+            }
+            else
+            {
+                BuildPortion(entry, date);
+                _form.Children.Add(_portion);
+            }
+
+            _form.Children.Add(NutritionLayout.Row(Action("Cancel", CancelAsync), _save));
+            _form.Children.Add(_review);
+            _form.Children.Add(_status);
+        }
+
+        /// <summary>Initializes a manual entry or historical portion edit.</summary>
+        /// <param name="entry">The original entry or manual template.</param>
+        /// <param name="date">The selected diary date.</param>
+        private void BuildPortion(JsonObject entry, DateOnly date)
+        {
             var item = FirstIngredient(entry);
             var drink = entry["type"]?.ToString() == "drink";
             var servings = entry["ingredientItems"] is JsonArray { Count: 1 } && item?["servingBasis"] is JsonObject;
@@ -82,10 +107,29 @@ internal sealed partial class DiaryEditorPage : ContentPage
             _name.MaxLength = 200;
             _notes.Text = entry["notes"]?.ToString();
             var label = QuantityLabel(drink, servings, mixed);
-            _amount = Field(label, Keyboard.Numeric);
+            _amount.Placeholder = label;
+            SemanticProperties.SetDescription(_amount, label);
             var amount = InitialQuantity(entry, item, drink, servings, mixed);
             _amount.Text = amount.ToString(CultureInfo.CurrentCulture);
             ConfigureUnit(entry, item, drink, servings, mixed);
+            AddPortionDetails(entry, date, label, drink, mixed);
+            if (_editableBasis)
+            {
+                AddNutritionFields(entry, item, drink, amount);
+            }
+
+            _form.Children.Add(NutritionLayout.Input("Notes", _notes));
+            BindPortionPreview();
+        }
+
+        /// <summary>Shows the saved measurement context for a historical or manual portion.</summary>
+        /// <param name="entry">Original diary snapshot.</param>
+        /// <param name="date">Selected diary date.</param>
+        /// <param name="label">Quantity prompt.</param>
+        /// <param name="drink">Whether to show a volume suffix.</param>
+        /// <param name="mixed">Whether the amount is a meal multiplier.</param>
+        private void AddPortionDetails(JsonObject entry, DateOnly date, string label, bool drink, bool mixed)
+        {
             var size = NutritionLayout.Input(label, _amount, drink ? "ml" : null);
             var quantity = _unit.IsVisible ? NutritionLayout.Row(size, NutritionLayout.Input("Unit", _unit)) : size;
             var intake = new VerticalStackLayout
@@ -100,7 +144,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 intake.Children.Add(Text("A multiplier of 1 keeps the quantities in the original meal.", true));
             }
 
-            var kind = item?["entryMode"]?.ToString() switch
+            var kind = FirstIngredient(entry)?["entryMode"]?.ToString() switch
             {
                 "recipe" or "recipe-custom" => "Recipe",
                 "serving" => "Serving",
@@ -109,20 +153,11 @@ internal sealed partial class DiaryEditorPage : ContentPage
             };
             _form.Children.Add(Text($"{date:d} \u00b7 {kind}", true));
             _form.Children.Add(NutritionLayout.Section("Intake details", intake));
-            if (_editableBasis)
-            {
-                AddNutritionFields(entry, item, drink, amount);
-            }
+        }
 
-            _form.Children.Add(NutritionLayout.Input("Notes", _notes));
-
-            _save = Action("Save entry", SaveAsync, true);
-            _review = Action("Refresh and review", ReviewAsync);
-            _review.IsVisible = false;
-            _form.Children.Add(_portion);
-            _form.Children.Add(NutritionLayout.Row(Action("Cancel", CancelAsync), _save));
-            _form.Children.Add(_review);
-            _form.Children.Add(_status);
+        /// <summary>Tracks explicit basis changes separately from metadata and quantity edits.</summary>
+        private void BindPortionPreview()
+        {
             _amount.TextChanged += (_, _) => UpdatePreview();
             _unit.SelectedIndexChanged += (_, _) => UpdatePreview();
             _name.TextChanged += (_, _) => UpdatePreview();
@@ -208,25 +243,13 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 _unit.ItemsSource = new[] { recipeUnit!, "pc" };
             }
 
-            var measuredFood = _model.Version == null && item?["entryMode"]?.ToString() == "search" &&
-                               item["per100g"] != null && entry["unit"]?.ToString() is "g" or "ml";
-            if (measuredFood)
-            {
-                _unit.ItemsSource = new[] { entry["unit"]!.ToString(), "pc" };
-            }
-
             var originalUnit = entry["unit"]?.ToString() ?? (_manualFood ? item?["unit"]?.ToString() : null) ?? "g";
             _unit.SelectedIndex = Math.Max(0, _unit.ItemsSource.IndexOf(originalUnit));
-            _unit.IsEnabled = (_manualFood || convertibleRecipe || measuredFood || entry["unit"] is null) && !drink;
+            _unit.IsEnabled = (_manualFood || convertibleRecipe || entry["unit"] is null) && !drink;
             if (convertibleRecipe)
             {
                 _previousRecipeUnit = originalUnit;
                 _unit.SelectedIndexChanged += (_, _) => ConvertRecipeAmount(recipeSize!.Value);
-            }
-
-            if (measuredFood)
-            {
-                _unit.SelectedIndexChanged += (_, _) => ConvertFoodAmount();
             }
 
             _unit.IsVisible = !drink && !servings && !mixed;
@@ -290,42 +313,6 @@ internal sealed partial class DiaryEditorPage : ContentPage
             _read?.Cancel();
         }
 
-        /// <summary>Uses the currently measured portion as one piece and restores its measured equivalent on return.</summary>
-        private void ConvertFoodAmount()
-        {
-            var pieces = _unit.SelectedItem?.ToString() == "pc";
-            try
-            {
-                var amount = ReadNumber(_amount)!.Value;
-                if (pieces && amount > 0)
-                {
-                    _pieceSize = amount;
-                    _amount.Text = "1";
-                    return;
-                }
-
-                if (!pieces && _pieceSize is double size)
-                {
-                    _pieceSize = null;
-                    _amount.Text = (amount * size).ToString("R", CultureInfo.CurrentCulture);
-                    return;
-                }
-            }
-            catch (DataStoreException)
-            {
-                // Keep invalid numeric input available for correction in the original unit.
-            }
-
-            if (pieces)
-            {
-                _unit.SelectedIndex = 0;
-            }
-            else
-            {
-                _pieceSize = null;
-            }
-        }
-
         /// <summary>
         /// Converts the displayed recipe amount between measured units and whole recipe equivalents.
         /// </summary>
@@ -367,9 +354,15 @@ internal sealed partial class DiaryEditorPage : ContentPage
         /// Builds the intended entry while retaining its ID and source fields.
         /// </summary>
         /// <returns>The validated replacement entry.</returns>
+        /// <exception cref="DataStoreException">The meal or portion has invalid inputs.</exception>
         private JsonObject BuildEntry()
         {
             var original = _model.Original;
+            if (_page._library != null)
+            {
+                return _page._meal.Build(original, _name.Text ?? "", _notes.Text ?? "");
+            }
+
             var unit = _unit.IsVisible ? _unit.SelectedItem?.ToString() : original["unit"]?.ToString();
             Nutrients? nutrition = null;
             if (_editableBasis && (_model.Version is null || _basisEdited))
@@ -379,8 +372,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
             }
 
             return DiaryPortions.Edit(original, _name.Text ?? "", _notes.Text ?? "", ReadNumber(_amount)!.Value, unit,
-                nutrition,
-                _model.Version == null, _pieceSize);
+                nutrition, _model.Version == null);
         }
 
         /// <summary>
@@ -411,23 +403,8 @@ internal sealed partial class DiaryEditorPage : ContentPage
             var parts = entry["ingredientItems"] is JsonArray items
                 ? DiaryPortions.DescribeIngredients(items)
                 : entry["ingredients"]?.ToString();
-            var kcal = NutritionPrecision.Field(DiaryPortions.Number(entry["kcal"]));
-            var protein = NutritionPrecision.Field(DiaryPortions.Number(entry["protein"]));
-            var carbs = NutritionPrecision.Field(DiaryPortions.Number(entry["carbs"]));
-            var fat = NutritionPrecision.Field(DiaryPortions.Number(entry["fat"]));
-            var fibre = NutritionPrecision.Field(DiaryPortions.Number(entry["fiber"]));
-            string amount;
-            if (entry["type"]?.ToString() == "drink")
-            {
-                amount = $"{DiaryPortions.Number(entry["ml"] ?? entry["grams"]):0.###} ml";
-            }
-            else
-            {
-                amount = entry["unit"] is { } unit
-                    ? $"{DiaryPortions.Number(entry["grams"]):0.###} {unit}"
-                    : "Mixed portion";
-            }
-
+            var (kcal, protein, carbs, fat, fibre) = NutritionPrecision.DisplayValues(DiaryPortions.ReadNutrients(entry));
+            var amount = PortionAmount(entry);
             _portionDescription = ($"{kcal:0.##} kcal \u00b7 Protein {protein:0.##} g\nCarbs {carbs:0.##} g " +
                                    $"\u00b7 Fat {fat:0.##} g \u00b7 Fibre {fibre?.ToString("0.##") ?? "unknown"}\n{parts}")
                 .TrimEnd();
@@ -444,11 +421,6 @@ internal sealed partial class DiaryEditorPage : ContentPage
                         Text(fibre is double grams ? $"Fibre {grams:0.##} g" : "Fibre unknown"))
                 }
             };
-            if (_pieceSize is double size)
-            {
-                summary.Children.Add(Text($"1 pc = {size} {_model.Original["unit"]}", true));
-            }
-
             if (!string.IsNullOrWhiteSpace(parts))
             {
                 summary.Children.Add(Text(parts, true));
@@ -457,81 +429,127 @@ internal sealed partial class DiaryEditorPage : ContentPage
             _portion.Content = NutritionLayout.Surface(summary);
         }
 
+        /// <summary>Formats the historical quantity without treating mixed portions as grams.</summary>
+        /// <param name="entry">The reviewed diary snapshot.</param>
+        /// <returns>The measured amount or mixed portion label.</returns>
+        private static string PortionAmount(JsonObject entry)
+        {
+            if (entry["type"]?.ToString() == "drink")
+            {
+                return $"{DiaryPortions.Number(entry["ml"] ?? entry["grams"]):0.###} ml";
+            }
+
+            return entry["unit"] is { } unit
+                ? $"{DiaryPortions.Number(entry["grams"]):0.###} {unit}"
+                : "Mixed portion";
+        }
+
         /// <summary>
         /// Submits the entry once and requires reconciliation after an uncertain result.
         /// </summary>
         /// <returns>The save and navigation task.</returns>
         private async Task SaveAsync()
         {
-            if (Locked || !_visible || !_page.Current || !_page._slot.IsVisible)
+            if (Locked || !_visible)
             {
                 return;
             }
 
-            JsonObject draft;
-            try
+            if (_page._selection is { IsCancellationRequested: false })
             {
-                draft = BuildEntry();
-            }
-            catch (Exception exception)
-            {
-                SetStatus(_status, Error(exception), "ErrorColor");
+                SetStatus(_status, "Wait for the selected item to load before saving.");
                 return;
             }
 
-            _busy = true;
-            _page._body.IsEnabled = false;
-            _submitting = true;
-            NavigationPage.SetHasBackButton(_page, false);
-            SetStatus(_status, "Saving entry…");
             try
             {
-                if (!await _page.VerifySelectionAsync())
-                {
-                    SetStatus(_status, "Registration cancelled.");
-                    return;
-                }
-
-                var saved = await _model.SaveAsync(draft);
-                await CompleteAsync(saved);
+                var draft = BuildEntry();
+                SetSubmitting(true);
+                await SubmitAsync(draft);
             }
             catch (NutritionQueuedException exception)
             {
-                _finished = true;
-                SetStatus(_status, exception.Message, NutritionLayout.Warning);
-                if (_visible)
-                {
-                    await _page.DisplayAlert("Pending synchronization", exception.Message, "OK");
-                }
-
-                if (_visible)
-                {
-                    await _page.Navigation.PopAsync();
-                }
+                await ShowPendingAsync(exception.Message);
             }
             catch (Exception exception)
             {
-                if (_visible)
-                {
-                    SetStatus(_status,
-                        _model.Unconfirmed == null
-                            ? Error(exception)
-                            : $"{Error(exception)} Refresh and review before retrying.", "ErrorColor");
-                    if (exception is MomentumGroves.Mobile.Data.NutritionConflictException)
-                    {
-                        await ReviewCoreAsync();
-                    }
-                }
+                await ShowFailureAsync(exception);
             }
             finally
             {
-                _submitting = false;
-                NavigationPage.SetHasBackButton(_page, true);
-                _busy = false;
-                _page._body.IsEnabled = true;
-                _page.UpdateSearchLock();
-                _save.IsEnabled = !Locked;
-                _review.IsVisible = _model.Unconfirmed != null && !_finished;
+                SetSubmitting(false);
+            }
+        }
+
+        /// <summary>Locks navigation and input until submission or reconciliation finishes.</summary>
+        /// <param name="submitting">Whether an acknowledgement is pending.</param>
+        private void SetSubmitting(bool submitting)
+        {
+            _busy = _submitting = submitting;
+            _page._body.IsEnabled = !submitting;
+            NavigationPage.SetHasBackButton(_page, !submitting);
+            _page.UpdateSearchLock();
+            _save.IsEnabled = !Locked;
+            _review.IsVisible = _model.Unconfirmed != null && !_finished;
+        }
+
+        /// <summary>Checks each selected source before writing one stable snapshot.</summary>
+        /// <param name="draft">The validated registration or historical edit.</param>
+        /// <returns>The save and acknowledgement task.</returns>
+        /// <exception cref="DataStoreException">A selection changed or the store rejected the entry.</exception>
+        /// <exception cref="NutritionQueuedException">The entry awaits synchronization.</exception>
+        /// <exception cref="NutritionConflictException">The saved version differs from the draft.</exception>
+        private async Task SubmitAsync(JsonObject draft)
+        {
+            SetStatus(_status, "Saving entry…");
+            if (!await _page.VerifySelectionAsync())
+            {
+                SetStatus(_status, "Registration cancelled.");
+                return;
+            }
+
+            var saved = await _model.SaveAsync(draft);
+            await CompleteAsync(saved);
+        }
+
+        /// <summary>Closes an already queued draft to prevent duplicate registrations.</summary>
+        /// <param name="message">The store's synchronization status.</param>
+        /// <returns>The notification and navigation task.</returns>
+        private async Task ShowPendingAsync(string message)
+        {
+            _finished = true;
+            SetStatus(_status, message, NutritionLayout.Warning);
+            if (_visible)
+            {
+                await _page.DisplayAlert("Pending synchronization", message, "OK");
+            }
+
+            if (_visible && _page.Navigation.NavigationStack.LastOrDefault() == _page)
+            {
+                await _page.Navigation.PopAsync();
+            }
+        }
+
+        /// <summary>Preserves the draft and requests review when a write may have reached the server.</summary>
+        /// <param name="exception">The validation, verification or submission failure.</param>
+        /// <returns>The conflict review task when required.</returns>
+        private async Task ShowFailureAsync(Exception exception)
+        {
+            if (!_visible)
+            {
+                return;
+            }
+
+            var message = Error(exception);
+            if (_model.Unconfirmed != null)
+            {
+                message += " Refresh and review before retrying.";
+            }
+
+            SetStatus(_status, message, "ErrorColor");
+            if (exception is NutritionConflictException)
+            {
+                await ReviewCoreAsync();
             }
         }
 
@@ -608,57 +626,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
             _read = request;
             try
             {
-                var (day, entry) = await _model.ReviewAsync(request.Token);
-                if (request.IsCancellationRequested || !_visible)
-                {
-                    return;
-                }
-
-                if (day.IsCached)
-                {
-                    SetStatus(_status, "Reconnect to verify the saved entry before retrying.", NutritionLayout.Warning);
-                    return;
-                }
-
-                _refreshed(day);
-                if (entry is not null && JsonNode.DeepEquals(entry.Entry, _model.Unconfirmed))
-                {
-                    await CompleteAsync(entry);
-                    return;
-                }
-
-                if (entry is null && _model.Version is null)
-                {
-                    if (await _page.DisplayAlert("Entry is absent",
-                            "The registration is absent from the refreshed diary. Register it again only if you still want it logged.",
-                            "Allow retry", "Keep draft"))
-                    {
-                        _model.RetryRegistration();
-                        SetStatus(_status, "Tap Save entry to retry with the same registration ID.",
-                            NutritionLayout.Warning);
-                    }
-
-                    return;
-                }
-
-                if (entry is null)
-                {
-                    SetStatus(_status,
-                        "This entry was deleted. Your draft is still here. Return to the diary to register a new entry.",
-                        NutritionLayout.Warning);
-                    return;
-                }
-
-                ShowPortion(entry.Entry);
-                if (_model.Version is null)
-                {
-                    SetStatus(_status,
-                        "An entry with this registration ID already exists. Review it in the diary before making another registration.",
-                        NutritionLayout.Warning);
-                    return;
-                }
-
-                await ReviewSavedEntryAsync(entry);
+                await ReviewDayAsync(request.Token);
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested)
             {
@@ -674,6 +642,77 @@ internal sealed partial class DiaryEditorPage : ContentPage
             finally
             {
                 _read = null;
+            }
+        }
+
+        /// <summary>Requires a live server response for the active account before reconciling a write.</summary>
+        /// <param name="token">Cancels the day read when leaving the editor.</param>
+        /// <returns>The refresh and reconciliation task.</returns>
+        /// <exception cref="OperationCanceledException">The editor cancelled the read.</exception>
+        /// <exception cref="DataStoreException">The current diary could not be retrieved.</exception>
+        private async Task ReviewDayAsync(CancellationToken token)
+        {
+            var (day, entry) = await _model.ReviewAsync(token);
+            if (token.IsCancellationRequested || !_visible)
+            {
+                return;
+            }
+
+            if (day.IsCached)
+            {
+                SetStatus(_status, "Reconnect to verify the saved entry before retrying.", NutritionLayout.Warning);
+                return;
+            }
+
+            _refreshed(day);
+            await ReconcileAsync(entry);
+        }
+
+        /// <summary>Distinguishes confirmed, missing and conflicting diary snapshots.</summary>
+        /// <param name="entry">The server record matching this draft's identity, if present.</param>
+        /// <returns>The completion, retry decision or edit review task.</returns>
+        private async Task ReconcileAsync(DiaryEntry? entry)
+        {
+            if (entry == null)
+            {
+                await ReviewMissingAsync();
+                return;
+            }
+
+            if (JsonNode.DeepEquals(entry.Entry, _model.Unconfirmed))
+            {
+                await CompleteAsync(entry);
+                return;
+            }
+
+            if (_model.Version == null)
+            {
+                SetStatus(_status, "This registration ID already exists. Review the saved entry in the diary.",
+                    NutritionLayout.Warning);
+                return;
+            }
+
+            ShowPortion(entry.Entry);
+            await ReviewSavedEntryAsync(entry);
+        }
+
+        /// <summary>Allows a missing registration to be retried without recreating a deleted historical entry.</summary>
+        /// <returns>The explicit retry decision task.</returns>
+        private async Task ReviewMissingAsync()
+        {
+            if (_model.Version != null)
+            {
+                SetStatus(_status, "This entry was deleted. Your draft is still here. Return to the diary to register again.",
+                    NutritionLayout.Warning);
+                return;
+            }
+
+            if (await _page.DisplayAlert("Entry is absent",
+                    "The refreshed diary has no matching registration. Allow another save with this ID?",
+                    "Allow retry", "Keep draft"))
+            {
+                _model.RetryRegistration();
+                SetStatus(_status, "Save again to retry with the same registration ID.", NutritionLayout.Warning);
             }
         }
 
