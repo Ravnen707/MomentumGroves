@@ -90,7 +90,8 @@ public sealed class HomePage : Shell
         if (_provider.IsCloud)
         {
             var store = _services.GetRequiredService<SupabaseNutritionStore>();
-            var nutrition = new NutritionView(store, root, new NutritionDayViewModel(store));
+            var nutrition = new NutritionView(store, root, new NutritionDayViewModel(store),
+                achievements: AchievementsButton());
             root.Content = nutrition;
             root.Appearing += async (_, _) => await nutrition.ActivateAsync();
             root.Disappearing += (_, _) => nutrition.Deactivate();
@@ -98,7 +99,7 @@ public sealed class HomePage : Shell
         }
         else
         {
-            var local = Menu("Nutrition", "Daily monitoring", NutritionSymbol.Calories);
+            var local = Menu("Nutrition", "Daily monitoring", NutritionSymbol.Calories, AchievementsButton());
             local.Children.Add(NutritionLayout.Section("Standalone mode",
                 Text(
                     "You can save foods and sync them with your PC. To use the daily diary, configure Supabase in More → Account Settings.")));
@@ -112,7 +113,7 @@ public sealed class HomePage : Shell
     /// <returns>The scrollable management menu.</returns>
     private View BuildMore()
     {
-        var more = Menu("More", "Momentum Groves", NutritionSymbol.More);
+        var more = Menu("More", "Momentum Groves", NutritionSymbol.More, null);
         more.Children.Add(Link("Account Settings", NutritionSymbol.Settings, _services.GetRequiredService<DataSettingsPage>));
         more.Children.Add(Card("Themes", NutritionSymbol.Theme, ChooseThemeAsync));
         if (_provider.IsCloud)
@@ -144,7 +145,7 @@ public sealed class HomePage : Shell
     private View BuildFoods()
     {
         var foods = Menu("Foods", _nutrition == null ? "Manage your food library" : "Diary and food library",
-            NutritionSymbol.Food);
+            NutritionSymbol.Food, AchievementsButton());
         if (_nutrition is { } diary)
         {
             var log = Action("Register intake", ChooseConsumptionAsync, true);
@@ -219,7 +220,8 @@ public sealed class HomePage : Shell
     /// <returns>The Training menu for the current provider.</returns>
     private View BuildTraining()
     {
-        var training = Menu("Training", "Programmes and exercise weights", NutritionSymbol.Training);
+        var training = Menu("Training", "Programmes and exercise weights",
+            NutritionSymbol.Training, AchievementsButton());
         training.Children.Add(Link("My programmes", NutritionSymbol.Training,
             () => _trainingPage ??= _services.GetRequiredService<OfflineTrainingPage>(), tile: true));
         if (_nutrition != null)
@@ -233,15 +235,40 @@ public sealed class HomePage : Shell
         return new ScrollView { Content = training };
     }
 
+    /// <summary>Opens achievements from the current section using a transparent, labelled touch target.</summary>
+    /// <returns>The medal centred over a native button.</returns>
+    private View AchievementsButton()
+    {
+        var button = new Button
+        {
+            BackgroundColor = Colors.Transparent, BorderWidth = 0, Padding = 0,
+            WidthRequest = NutritionLayout.HeaderActionSize, HeightRequest = NutritionLayout.HeaderActionSize
+        };
+        SemanticProperties.SetDescription(button, "Achievements");
+        button.Clicked += async (_, _) =>
+            await OpenAsync(() => Task.FromResult<Page?>(_services.GetRequiredService<AchievementsPage>()));
+        return new Grid
+        {
+            VerticalOptions = LayoutOptions.Center,
+            Children = { button, new NutritionIcon(NutritionSymbol.Medal, 32) }
+        };
+    }
+
     /// <summary>Creates a scrollable section's content with a shared heading.</summary>
     /// <param name="title">The section name.</param>
     /// <param name="description">The section purpose.</param>
     /// <param name="symbol">The section icon.</param>
+    /// <param name="achievements">The optional medal beside the section heading.</param>
     /// <returns>The menu content.</returns>
-    private static VerticalStackLayout Menu(string title, string description, NutritionSymbol symbol)
+    private static VerticalStackLayout Menu(string title, string description, NutritionSymbol symbol, View? achievements)
     {
         return new VerticalStackLayout
-            { Padding = 16, Spacing = 14, Children = { NutritionLayout.Banner(title, description, symbol) } };
+        {
+            Padding = achievements == null ? new Thickness(16) : NutritionLayout.SectionPadding,
+            Margin = new Thickness(0, 0, 0, achievements == null ? 0 : 16),
+            Spacing = 14,
+            Children = { NutritionLayout.Banner(title, description, symbol, achievements) }
+        };
     }
 
     /// <summary>Creates a destination card with deferred page resolution.</summary>

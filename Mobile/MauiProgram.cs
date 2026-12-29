@@ -78,6 +78,8 @@ public static class MauiProgram
         builder.Services.AddTransient<OfflineTrainingPage>();
         builder.Services.AddTransient<ViewModels.WeightProgressViewModel>();
         builder.Services.AddTransient<WeightProgressPage>();
+        builder.Services.AddTransient<RewardsPage>();
+        builder.Services.AddTransient<AchievementsPage>();
         builder.Services.AddTransient<PcSyncPage>();
         App.RegisterUpdates(builder.Services);
         builder.Services.AddSingleton<HomePage>();

@@ -6,6 +6,9 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal static class NutritionLayout
 {
+    public const int HeaderActionSize = 48;
+    public static Thickness SectionPadding => new(14, 12, 14, 0);
+
     public const string Normal = "BrandColor";
     public const string Accent = "AccentColor";
     public const string Sick = "SickColor";
@@ -473,17 +476,34 @@ internal static class NutritionLayout
     /// <param name="title">The section name.</param>
     /// <param name="description">The section purpose.</param>
     /// <param name="symbol">The section icon.</param>
+    /// <param name="trailingAction">Optional action centred beside the title and subtitle.</param>
     /// <returns>The heading group.</returns>
-    public static View Banner(string title, string description, NutritionSymbol symbol)
+    public static View Banner(string title, string description, NutritionSymbol symbol, View? trailingAction = null)
     {
         var heading = Heading(title);
         heading.FontSize = 26;
         SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level1);
-        var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
-        row.Add(new NutritionIcon(symbol, 42));
-        row.Add(
-            new VerticalStackLayout { Spacing = 2, Children = { heading, NutritionControls.Text(description, true) } },
-            1);
+        const int iconSize = 42;
+        var subtitle = NutritionControls.Text(description, true);
+        var row = new Grid { ColumnSpacing = 12 };
+        var leadingWidth = trailingAction == null ? GridLength.Auto : new GridLength(iconSize);
+        row.ColumnDefinitions.Add(new ColumnDefinition(leadingWidth));
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        row.Add(new NutritionIcon(symbol, iconSize));
+        var titles = new VerticalStackLayout { Spacing = 2, Children = { heading, subtitle } };
+        row.Add(titles, 1);
+        if (trailingAction != null)
+        {
+            titles.VerticalOptions = LayoutOptions.Center;
+            heading.MaxLines = 1;
+            heading.LineBreakMode = LineBreakMode.TailTruncation;
+            subtitle.FontSize = 13;
+            subtitle.MaxLines = 1;
+            subtitle.LineBreakMode = LineBreakMode.TailTruncation;
+            row.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(HeaderActionSize)));
+            row.Add(trailingAction, 2);
+        }
+
         var divider = new BoxView { HeightRequest = 1 };
         divider.SetDynamicResource(BoxView.ColorProperty, "DividerColor");
         return new VerticalStackLayout { Spacing = 14, Children = { row, divider } };

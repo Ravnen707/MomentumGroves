@@ -11,6 +11,8 @@ Previous major release · [Mobile 2.0.0 — No longer current](docs/releases/Rel
 
 Mobile starts in dark mode independently of Android. Choose **More → Themes** to switch between Dark and Light. The app remembers your choice on this device.
 
+Tap the medal at the top right of **Nutrition**, **Foods** or **Training** to open **Achievements**. This page shows Momentum Points and completion summaries. Select a category to switch between **In progress** and **Unlocked**. Open **Rewards** to browse categories and filter by **Unlocked only**. Both collections are empty and points are not tracked yet.
+
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
 Debug builds skip production update checks and ignore stored update requirements. **More → Application Updates** explains why production downloads and installation are unavailable.
@@ -42,7 +44,7 @@ See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects
 
 Momentum Groves Mobile is the Android companion to the Momentum Groves web app. Use it to save foods away from your PC and take your training programmes to the gym. You can read downloaded programmes and change exercise weights while the PC is off. When you’re back at the PC, one tap syncs both sections.
 
-Use the bottom bar to switch sections and return to the page you left, including unsaved input. Back takes you up one level within the section. Close the barcode scanner to return to the form and bottom bar.
+Tap any bottom bar section to open its default page, even when that section is already selected. Switching sections closes nested pages, so save any edits first. Back takes you up one level within the section. Close the barcode scanner to return to the form and bottom bar.
 
 | Home screen | What it does |
 | --- | --- |
