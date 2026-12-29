@@ -4,7 +4,7 @@
 
 ### Web
 
-- **Last release** · [Web 2.0.1](Web/CURRENT_PATCH.md)
+- **Last release** · [Web 2.0.2](Web/CURRENT_PATCH.md) (draft)
 - **Last release of** · [Major Release Notes](Web/CURRENT_MAJOR.md) · [Minor Release Notes](Web/CURRENT_MINOR.md) · [Patch Notes](Web/CURRENT_PATCH.md)
 
 ### Mobile

@@ -11,15 +11,48 @@
     let timer;
     let restarting = false;
     let retries = 0;
+    let claimedVersion;
+
+    async function showSuccess(data) {
+        if (claimedVersion === data.current) return;
+        claimedVersion = data.current;
+        try {
+            const body = new FormData(form || document.getElementById('web-acknowledgement'));
+            body.set('command', 'acknowledge');
+            body.set('version', data.current);
+            const response = await fetch(endpoint, {method: 'POST', body});
+            if (response.status === 409) return;
+            if (response.status !== 202) throw new Error('Could not acknowledge the installation.');
+
+            const toast = document.createElement('div');
+            toast.id = 'web-installation-toast';
+            toast.setAttribute('role', 'status');
+            document.body.append(toast);
+            toast.textContent = data.installation;
+            const dismiss = () => {
+                toast.remove();
+                window.removeEventListener('pagehide', dismiss);
+            };
+            window.addEventListener('pagehide', dismiss);
+            setTimeout(dismiss, 4000);
+        } catch (error) {
+            claimedVersion = undefined;
+            console.warn('Web installation notification unavailable.', error);
+        }
+    }
 
     function display(data) {
         latest = data.available;
         const installation = notice || document.getElementById('web-installation');
         const blocked = data.recoveryRequired;
-        installation.dataset.installationSeverity = data.installationSeverity || '';
-        installation.textContent = data.installation || '';
+        const success = data.installationSeverity === 'success';
+        installation.dataset.installationSeverity = success ? '' : data.installationSeverity || '';
+        installation.textContent = success ? '' : data.installation || '';
+        if (success && data.installation) {
+            void showSuccess(data);
+        }
         if (notice) {
-            notice.hidden = !latest && !data.installation;
+            notice.hidden = !latest && !installation.textContent;
             if (latest && !blocked && data.installationSeverity !== 'error') {
                 notice.textContent = `Web ${latest} available · Open Admin`;
             }

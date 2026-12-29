@@ -102,15 +102,26 @@ internal sealed class WebUpdateService
     }
 
     /// <summary>
-    /// Serializes approved actions and rejects stale confirmations from other tabs.
+    /// Serializes update actions and lets one desktop page claim a completed installation notice.
     /// </summary>
-    /// <param name="action">Check, download or install command.</param>
-    /// <param name="version">Version explicitly shown to the approving user.</param>
-    /// <returns>Whether the action was accepted.</returns>
+    /// <param name="action">Check, download, install or acknowledge command.</param>
+    /// <param name="version">Displayed update version or the installed version being acknowledged.</param>
+    /// <returns>Whether the operation was accepted or the success notice was claimed.</returns>
     internal bool Start(string action, string? version)
     {
         lock (_sync)
         {
+            if (action == "acknowledge")
+            {
+                if (_status.InstallationSeverity != "success" || version != _status.Current)
+                {
+                    return false;
+                }
+
+                _status = _status with { Installation = null, InstallationSeverity = null };
+                return true;
+            }
+
             if (_busy || _status.State == "disabled" || _lifetime.ApplicationStopping.IsCancellationRequested)
             {
                 return false;

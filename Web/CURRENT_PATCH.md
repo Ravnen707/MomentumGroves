@@ -1,10 +1,11 @@
-# MomentumGroves Web 2.0.1
+# MomentumGroves Web 2.0.2
 
 ## Release overview
 
-Web 2.0.1 is a bug-fix release addressing a dashboard loading error after updating Web 2.0.0.
+- This bug-fix release improves download progress and installation feedback in Admin and on the dashboard.
 
 ## Bug Fixes
 
-- The browser now loads the WebAssembly runtime loader and JavaScript modules under the same version to prevent a cached loader from causing the dashboard error `exports.NutritionTotals is not a function`.
-- If the installed Browser assembly lacks `NutritionTotals`, Web now identifies the incompatible files during startup.
+- The download progress bar fills the update card’s available width and aligns with both edges of the status box.
+- Successful installations show a themed toast that disappears after four seconds without shifting the dashboard.
+- Refreshing the page or switching between Admin and the dashboard no longer repeats the success notification. Installation warnings and errors remain visible.
