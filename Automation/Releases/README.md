@@ -22,7 +22,7 @@ Use **patch** for bug fixes and corrective updates, **minor** for regular featur
 
 Compare numeric components independently per application, including permanent reservations, drafts, prereleases and retained tags. From Web 1.7 and Mobile 2.2, a shared patch produces 1.7.1 and 2.2.1. From 2.2.9 the next patch is 2.2.10. Minor and major increments discard any patch component and produce 2.3 and 3.0 respectively.
 
-Each major label selects its application on its own and overrides the normal or shared increment for that application only. Overlapping targets count once. CI requires a content change relative to the PR merge base in each selected application's `CURRENT_PATCH.md` for patches or `CURRENT_RELEASE.md` for minor and major releases. For example, `release:web` with `version:mobile-patch` requires `Web/CURRENT_RELEASE.md` and `Mobile/CURRENT_PATCH.md`.
+Each major label selects its application on its own and overrides the normal or shared increment for that application only. Overlapping targets count once. CI requires a content change relative to the PR merge base in each selected application's `CURRENT_PATCH.md` for patches or `CURRENT_MAJOR.md` for majors or `CURRENT_MINOR.md` for minors. For example, `release:web` with `version:mobile-patch` requires `Web/CURRENT_MINOR.md` and `Mobile/CURRENT_PATCH.md`.
 
 The workflow holds the existing `mobile-production` concurrency group through both jobs. Shared requests finish Mobile first and require that exact release ID for Web. No Mobile latest means Web stops before reservation. Bootstrap Mobile first or request both.
 
@@ -32,19 +32,25 @@ On the first promotion that introduces the merge trigger, confirm that **Product
 
 Use `git text mobile patch release`, `git text web patch release` or `git text shared patch release` to prepare notes and commit text. These commands do not allocate versions. CI checks the changed notes for each selected target and runs `version.tests.ps1` with synthetic history during full builds.
 
-Prepare [Web release notes](../../Web/CURRENT_RELEASE.md) and [Mobile release notes](../../Mobile/CURRENT_RELEASE.md) independently for minor and major releases. For patches use [Web patch notes](../../Web/CURRENT_PATCH.md) or [Mobile patch notes](../../Mobile/CURRENT_PATCH.md). These files are repository documentation only. Publishers and application updaters do not consume their contents.
+Prepare [Web major notes](../../Web/CURRENT_MAJOR.md) and [Mobile major notes](../../Mobile/CURRENT_MAJOR.md) for majors. Use [Web minor notes](../../Web/CURRENT_MINOR.md) and [Mobile minor notes](../../Mobile/CURRENT_MINOR.md) for minors. For patches use [Web patch notes](../../Web/CURRENT_PATCH.md) or [Mobile patch notes](../../Mobile/CURRENT_PATCH.md). These files are repository documentation only. Publishers and application updaters do not consume their contents.
 
-1. Update only the selected application's file. For a shared release, update both. Preserve the other file when releasing one application.
+1. Update the selected category and its README links. For a shared release, update both. Preserve the other file when releasing one application.
 2. Check each expected version against its own release and reservation history. Compare the candidate with that application's last published production release, even if other releases have reached `main` since then. For a first release, describe the functionality and distribution included.
-3. Replace the entire file in one edit with the upcoming version, overview and all meaningful changes since that baseline. Never leave it empty or append another release. Keep one top-level version heading and follow the major release exception below.
+3. Replace the entire file in one edit with the upcoming version, overview and all meaningful changes since that baseline. Never leave it empty or append another release. Keep one top-level version heading.
+
+Use three numeric components for all displayed release versions, including trailing zeros. Keep existing tag and asset identifiers unchanged. Omit placeholder text and status banners.
 
 ### Major release retention
 
 Follow the [permanent major release documentation policy](../../Architecture%20Design/Release-management.md#permanent-major-release-documentation) independently for Mobile and Web. Preserve every original published major in the application's release documentation structure. Only a verified newer production major changes that application's main release README link and supersedes the prior major. Mark the prior document **No longer current** without changing its original content.
 
-Keep upcoming changes first in rolling notes. For every subsequent minor and every patch in a published major series, include the full original M.0 notes once below the changes under `## Originally released in M.0`. Use the application's `CURRENT_RELEASE.md` at the verified published M.0 tag, omit its top-level heading and demote remaining headings by one level. Preserve the wording. There is no minor or patch cutoff, including for double-digit patch numbers.
+Keep `CURRENT_MAJOR.md` visible and unchanged through every minor and patch release. Never repeat its contents in `CURRENT_MINOR.md` or `CURRENT_PATCH.md`. Only when preparing the next major, save the outgoing published notes unchanged in a versioned Markdown file under the application's `docs/releases/` folder. Verify the archive before replacing `CURRENT_MAJOR.md` with the new major notes. Keep the outgoing major linked as current through its archive until the new major is published.
 
-Do not accumulate intervening minor or patch notes or copy a previous major into a new major's rolling entry. Preparing a new major leaves the published major's permanent documentation and current status intact. If M.0 was never published, skip its subsection. Report unverifiable history or missing originals without inventing content. Release-note shortcuts remain limited to the selected rolling files.
+In the root and application READMEs, **Last release** links directly to the most recently updated release entry for that application. Mark unpublished entries as drafts until publication is verified. **Last release of** links separately to the major, minor and patch files. Moving older notes into their own file does not make them the latest release.
+
+Update only the selected category and its Last release links, plus the outgoing archive and its README link when preparing a new major.
+
+On verified publication of a new major, keep only notes from that major series in `CURRENT_MINOR.md` and `CURRENT_PATCH.md`. Archive outgoing entries unchanged under `docs/releases/` by version, identifying unpublished drafts separately. Verify each copy before replacing the old entry with a heading showing the current application version and category, followed by a sentence stating that there are no notes for that category. Never redirect an empty category to another file. Preserve any entries already prepared for the new series.
 
 ## Manual dispatch inputs
 

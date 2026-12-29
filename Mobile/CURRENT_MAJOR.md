@@ -1,8 +1,8 @@
-# MomentumGroves Mobile 3.0
+# MomentumGroves Mobile 3.0.0
 
 ## Release overview
 
-Mobile 3.0 brings single items and mixed meals into one diary workflow. You can copy past meals, edit individual ingredients and see when your weight trend could put you at your goal. The Foods page separates logging what you ate from managing foods, recipes and servings you want to reuse. Mobile also restores your saved Supabase session after in-place updates and restarts.
+Mobile 3.0.0 brings single items and mixed meals into one diary workflow. You can copy past meals, edit individual ingredients and see when your weight trend could put you at your goal. The Foods page separates logging what you ate from managing foods, recipes and servings you want to reuse. Mobile also restores your saved Supabase session after in-place updates and restarts.
 
 ## Register intake
 
@@ -42,4 +42,4 @@ Mobile 3.0 brings single items and mixed meals into one diary workflow. You can 
 
 ## Supabase setup
 
-Administrators should apply the [library migration](../Web/docs/sql/momentum-groves-mobile-library.sql) after the [nutrition prerequisites](../Web/docs/mobile-nutrition-integration.md) before distributing Mobile 3.0. The migration checks the serving creation function and its permissions. Mobile now distinguishes missing functions, incompatible schemas and invalid serving data.
+Administrators should apply the [library migration](../Web/docs/sql/momentum-groves-mobile-library.sql) after the [nutrition prerequisites](../Web/docs/mobile-nutrition-integration.md) before distributing Mobile 3.0.0. The migration checks the serving creation function and its permissions. Mobile now distinguishes missing functions, incompatible schemas and invalid serving data.

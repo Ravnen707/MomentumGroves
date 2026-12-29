@@ -4,9 +4,10 @@
 
 In standalone mode, recipes and their servings stay on this phone. Adding a pending food to a recipe captures its ID, unit and nutrition. PC acknowledgement removes pending foods and their attached food servings without removing the retained recipe ingredients or sending them again. Editing a recipe updates its linked servings. Deleting the recipe leaves those servings unavailable until you choose another recipe.
 
-**[Mobile release notes](CURRENT_RELEASE.md)** · **[Mobile patch notes](CURRENT_PATCH.md)**
+- **Last release** · [Mobile 3.0.0](CURRENT_MAJOR.md)
+- **Last release of** · [Major Release Notes](CURRENT_MAJOR.md) · [Minor Release Notes](CURRENT_MINOR.md) · [Patch Notes](CURRENT_PATCH.md)
 
-Current published major release · [Mobile 2.0 original release notes](docs/releases/Release_Mobile_V2_notes.md)
+Previous major release · [Mobile 2.0.0 — No longer current](docs/releases/Release_Mobile_V2_notes.md)
 
 Mobile starts in dark mode independently of Android. Choose **More → Themes** to switch between Dark and Light. The app remembers your choice on this device.
 

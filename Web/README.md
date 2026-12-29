@@ -1,8 +1,9 @@
 # MomentumGroves
 
-**[Web release notes](CURRENT_RELEASE.md)** · **[Web patch notes](CURRENT_PATCH.md)**
+- **Last release** · [Web 2.0.1](CURRENT_PATCH.md)
+- **Last release of** · [Major Release Notes](CURRENT_MAJOR.md) · [Minor Release Notes](CURRENT_MINOR.md) · [Patch Notes](CURRENT_PATCH.md)
 
-Current published major release · [Web 1.0 original release notes](docs/releases/Release_Web_V1_notes.md)
+Previous major release · [Web 1.0.0 — No longer current](docs/releases/Release_Web_V1_notes.md)
 
 [Standalone Windows publication, installation and data transfer](docs/Windows.md)
 

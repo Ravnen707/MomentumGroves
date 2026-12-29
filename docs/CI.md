@@ -4,7 +4,7 @@
 
 Title and description edits and label additions or removals run only **CI / Required** in a separate concurrency group. They leave active builds running. The check waits for the latest full CI run for the same PR number, target branch and head SHA. Missing, cancelled or incomplete validation blocks the check. If there is no matching build, reopen the PR to start one.
 
-Every PR check reads the current [release labels](../Automation/Releases/README.md) and compares the selected files against the PR merge base. Regular and major releases require changes to each selected application's `CURRENT_RELEASE.md`. Patches require `CURRENT_PATCH.md`. Conflicting increments for one application fail. A corrected label selection can resolve a documentation-only failure after successful Web and Android validation. Other required failures need a successful full validation.
+Every PR check reads the current [release labels](../Automation/Releases/README.md) and compares the selected files against the PR merge base. Minor releases require `CURRENT_MINOR.md`. Major releases require `CURRENT_MAJOR.md`. Patches require `CURRENT_PATCH.md`. Conflicting increments for one application fail. A corrected label selection can resolve a documentation-only failure after successful Web and Android validation. Other required failures need a successful full validation.
 
 Full builds run two required build jobs and an advisory Windows batch job in parallel on GitHub-hosted runners with read-only repository access, no persisted checkout credentials, environments or secret inputs. Review workflow changes before approving fork runs. Never use a personal runner or supply production configuration.
 
