@@ -24,7 +24,7 @@ Before answering any git text request (including recognizable variants/misspelli
 - For Web/shared patches, verify Web 1.8 updater compatibility release has shipped. If any selected history or prerequisite is unverifiable, leave all selected files unchanged and report the gap; never guess.
 - Replace selected notes with one upcoming version entry, overview and all meaningful changes since that application's last production release. Merge relevant prepared notes once, without duplicates; never clear without replacement or append unrelated release history.
 - Patch heading uses verified M.m.p. Under Release overview identify bug-fix release and impact; under Bug Fixes use one bullet per meaningful correction, including compatibility/stability. Remove template comments and omit feature announcements.
-- Follow the [major release retention instructions](../Automation/Releases/README.md#major-release-retention) for the original major subsection in minor and patch notes. No minor or patch version expires the original documentation.
+- Follow the [major release retention instructions](../Automation/Releases/README.md#major-release-retention). For each major series, include its original notes in CURRENT_RELEASE.md through minor version 5 inclusive. Before omitting them for a higher minor or a new major, whichever comes first, verify that the original notes are preserved permanently in their own versioned Markdown file.
 - Verify each selected entry independently, follow existing commit-text format and identify applicable patch label separately. Shortcuts authorize only selected note edits and drafting commit text, never commits, pushes, merges, reservations, publication or release workflow execution.
 
 ### Permanent major release documentation

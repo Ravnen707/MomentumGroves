@@ -14,7 +14,7 @@ public sealed class JavaScriptModuleAssets
     private readonly PathString _versionPath;
 
     /// <summary>
-    /// Captures the published JavaScript files and derives a stable version from their paths and contents.
+    /// Versions the JavaScript modules together with the loader that selects the fingerprinted Browser assembly.
     /// </summary>
     /// <param name="environment">The host environment containing the web root.</param>
     public JavaScriptModuleAssets(IWebHostEnvironment environment)
@@ -29,6 +29,15 @@ public sealed class JavaScriptModuleAssets
             _files.Add(path, bytes);
             hash.AppendData(Encoding.UTF8.GetBytes(path + "\0"));
             hash.AppendData(SHA256.HashData(bytes));
+        }
+
+        const string loader = "nutrition-runtime/_framework/dotnet.js";
+        var bootstrap = environment.WebRootFileProvider.GetFileInfo(loader);
+        if (bootstrap.Exists)
+        {
+            using var stream = bootstrap.CreateReadStream();
+            hash.AppendData(Encoding.UTF8.GetBytes(loader + "\0"));
+            hash.AppendData(SHA256.HashData(stream));
         }
 
         _versionPath = new PathString("/" + Convert.ToHexStringLower(hash.GetHashAndReset()));

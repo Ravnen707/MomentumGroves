@@ -60,10 +60,17 @@ export function initializeNutritionRuntime() {
 
 async function loadRuntime() {
     const url = new URL('../../../nutrition-runtime/_framework/dotnet.js', import.meta.url);
+    // The parent of tracking/ is the module snapshot, which also fingerprints dotnet.js.
+    const version = new URL('../', import.meta.url).pathname.split('/').at(-2);
+    url.searchParams.set('v', version);
     const {dotnet} = await import(url);
     const runtime = await dotnet.withDiagnosticTracing(false).create();
     const assembly = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
-    exports = assembly.MomentumGroves.Browser.NutritionExports;
+    const nutrition = assembly.MomentumGroves.Browser.NutritionExports;
+    if (typeof nutrition?.NutritionTotals !== 'function') {
+        throw new Error('The Browser WASM assembly is missing NutritionTotals. Deploy matching Web and Browser files.');
+    }
+    exports = nutrition;
 }
 
 export function calculateNutrition(profile) {
