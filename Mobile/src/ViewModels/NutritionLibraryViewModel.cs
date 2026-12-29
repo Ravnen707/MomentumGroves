@@ -15,7 +15,7 @@ namespace MomentumGroves.Mobile.ViewModels;
 internal sealed partial class NutritionLibraryViewModel
 {
     private const int FoodBatchSize = 100;
-    private readonly Queue<NutritionChoice> _pending = new();
+    private readonly List<NutritionChoice> _pending = [];
     private readonly SupabaseNutritionStore? _store;
     private readonly IFoodStore _foods;
     private readonly DataProvider _provider;
@@ -28,7 +28,7 @@ internal sealed partial class NutritionLibraryViewModel
     public long? NextCursor { get; private set; }
     public bool Loaded { get; private set; }
     public bool HasMore => _pending.Count > 0 || NextCursor is not null;
-    public bool HasFullBrowserPage => _pending.Count >= PageSize;
+    public bool HasFullBrowserPage => _pending.Count >= PageSize && !NeedsServingSources();
     public bool Cached { get; private set; }
 
     /// <summary>
@@ -49,10 +49,10 @@ internal sealed partial class NutritionLibraryViewModel
         _localRevision = (foods as LocalFoodStore)?.SyncRevision ?? 0;
     }
 
-    /// <summary>Buffers enough rows for the next display page and checks ambiguous full food batches.</summary>
+    /// <summary>Buffers the next display page, resolves serving cards and checks ambiguous full food batches.</summary>
     /// <param name="token">Cancels a superseded library request.</param>
     /// <returns>The task that prepares the next page without consuming its rows.</returns>
-    /// <exception cref="DataStoreException">The provider returned a cursor that did not advance.</exception>
+    /// <exception cref="DataStoreException">A library or source read failed or the cursor did not advance.</exception>
     public async Task PrepareBrowserPageAsync(CancellationToken token)
     {
         // Only mobile_foods lacks an explicit continuation flag at its batch limit.
@@ -72,12 +72,13 @@ internal sealed partial class NutritionLibraryViewModel
                 throw new DataStoreException("The library cursor did not advance. Reopen the library.");
             }
 
-            foreach (var item in items)
-            {
-                _pending.Enqueue(item);
-            }
-
+            _pending.AddRange(items);
             Apply(cursor);
+        }
+
+        if (NeedsServingSources())
+        {
+            await PrepareServingCardsAsync(token);
         }
     }
 
@@ -85,12 +86,8 @@ internal sealed partial class NutritionLibraryViewModel
     /// <returns>The next buffered matches in provider order.</returns>
     public NutritionChoice[] TakeBrowserPage()
     {
-        var page = new NutritionChoice[Math.Min(PageSize, _pending.Count)];
-        for (var index = 0; index < page.Length; index++)
-        {
-            page[index] = _pending.Dequeue();
-        }
-
+        var page = _pending.Take(PageSize).ToArray();
+        _pending.RemoveRange(0, page.Length);
         return page;
     }
 

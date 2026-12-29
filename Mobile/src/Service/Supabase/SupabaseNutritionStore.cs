@@ -186,8 +186,10 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="cursor">The last food ID, if any.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <param name="cached">Optional notification when only cached rows were available.</param>
+    /// <param name="optional">Allow missing offline source data for serving cards.</param>
     /// <returns>The food page in cursor order.</returns>
-    public Task<List<NutritionFood>> ReadFoodsAsync(long? cursor, CancellationToken token, Action? cached = null)
+    public Task<List<NutritionFood>> ReadFoodsAsync(long? cursor, CancellationToken token, Action? cached = null,
+        bool optional = false)
     {
         return ReadWithCacheAsync($"foods-{cursor ?? 0}.json", async account =>
         {
@@ -198,7 +200,7 @@ internal sealed partial class SupabaseNutritionStore
         {
             cached?.Invoke();
             return rows;
-        });
+        }, optional ? () => new List<NutritionFood>() : null);
     }
 
     /// <summary>
@@ -207,13 +209,15 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="id">An exact recipe ID, when requested.</param>
     /// <param name="cursor">The previous page's cursor.</param>
     /// <param name="token">Cancels obsolete reads.</param>
+    /// <param name="optional">Allow missing offline source data for serving cards.</param>
     /// <returns>The recipe page and next cursor.</returns>
-    public Task<LibraryPage<NutritionRecipe>> ReadRecipesAsync(long? id, long? cursor, CancellationToken token)
+    public Task<LibraryPage<NutritionRecipe>> ReadRecipesAsync(long? id, long? cursor, CancellationToken token,
+        bool optional = false)
     {
         return ReadWithCacheAsync($"recipes-{id}-{cursor ?? 0}.json",
             account => _session.CallNutritionAsync<LibraryPage<NutritionRecipe>>("mobile_recipes",
                 new { recipe_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token,
-            page => page with { IsCached = true });
+            page => page with { IsCached = true }, optional ? () => new LibraryPage<NutritionRecipe>("missing", [], null, true) : null);
     }
 
     /// <summary>

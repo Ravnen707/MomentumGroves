@@ -118,11 +118,10 @@ internal sealed partial class NutritionLibraryViewModel
 
         if (source is NutritionFood { Unit: "g" or "ml" } food)
         {
-            var values = ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, weight);
             return serving with
             {
                 FoodId = food.Id, Unit = food.Unit, SourceName = food.Name,
-                Nutrition = new(serving.Name, weight, values.Kcal, values.Protein, values.Carbs, values.Fat, values.Fiber, food.Unit)
+                Nutrition = FoodServingBasis(serving, food)
             };
         }
 

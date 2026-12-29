@@ -2,6 +2,7 @@ using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Data.Supabase;
 using MomentumGroves.Mobile.DTO;
 using MomentumGroves.Mobile.DTO.Nutrition;
+using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Mobile.ViewModels;
 using MomentumGroves.Mobile.Infrastructure.Supabase;
@@ -12,6 +13,109 @@ namespace MomentumGroves.Mobile.Tests.Data;
 
 public partial class SupabaseProviderTests
 {
+    /// <summary>Checks list and search cards before any detail tap, including cached reads and missing sources.</summary>
+    /// <param name="search">Whether to use wrapped library search hits.</param>
+    /// <returns>Completion of the online and offline browser checks.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ServingCardsCalculateSavedPortionsFromDistinctSources(bool search)
+    {
+        string[] definitions =
+        [
+            """{"id":11,"name":"Cup","weight":125,"foodId":4,"unit":"ml","sourceName":"Milk"}""",
+            """{"id":12,"name":"Scoop","weight":25,"foodId":2,"unit":"g","sourceName":"Oats"}""",
+            """{"id":13,"name":"Bowl","weight":75,"recipeId":9,"unit":"g","sourceName":"Soup"}""",
+            """{"id":14,"name":"Small bowl","weight":30,"recipeId":9,"unit":"g","sourceName":"Soup"}""",
+            """{"id":15,"name":"Missing","weight":30,"recipeId":8,"unit":"g","sourceName":null}""",
+            """{"id":16,"name":"Changed unit","weight":100,"foodId":4,"unit":"g","sourceName":"Milk"}"""
+        ];
+        var rows = definitions.Select((row, index) => search
+            ? $$"""{"id":{{index + 11}},"name":"Match","source":{{row}}}"""
+            : row);
+        var listing = """{"status":"ok","items":[""" + string.Join(",", rows) + "]}";
+        const string foods = """
+            [{"id":2,"name":"Oats","unit":"g","kcal":93.125,"protein":8,"carbs":40,"fat":4,"fiber":6},
+             {"id":4,"name":"Milk","unit":"ml","kcal":42,"protein":4,"carbs":8,"fat":0,"fiber":null}]
+            """;
+        const string recipe = """
+            {"status":"ok","items":[{"id":9,"name":"Soup","finishedWeight":300,"ingredients":[
+              {"name":"Peas","unit":"g","amount":200,"kcal":80,"protein":6,"carbs":10,"fat":2,"fiber":4},
+              {"name":"Stock","unit":"ml","amount":100,"kcal":20,"protein":0,"carbs":4,"fat":0,"fiber":0}]}]}
+            """;
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var network = new TestConnectivity { NetworkAccess = NetworkAccess.Internet };
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn),
+            _ => ScriptedHttpHandler.Json(listing), _ => ScriptedHttpHandler.Json(foods),
+            _ => ScriptedHttpHandler.Json(recipe));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        foreach (var offline in new[] { false, true })
+        {
+            network.NetworkAccess = offline ? NetworkAccess.None : NetworkAccess.Internet;
+            var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+            var model = new NutritionLibraryViewModel(store, NutritionLibraryKind.Servings, new SupabaseFoodStore(session), new(true));
+            model.Reset(search ? "Cup" : "");
+            await model.PrepareBrowserPageAsync(default);
+            var cards = model.TakeBrowserPage();
+            Assert.That(cards.Select(card => card.Id), Is.EqualTo(new long[] { 11, 12, 13, 14, 15, 16 }));
+            var values = cards.Select(card => NutritionLibraryViewModel.DescribeSource(card.Source).Values).ToArray();
+            Assert.That(values[0], Is.EqualTo(new Nutrients(52.5, 5, 10, 0, null)));
+            Assert.That(values[1], Is.EqualTo(new Nutrients(23.28125, 2, 10, 1, 1.5)));
+            Assert.That(values[2], Is.EqualTo(new Nutrients(45, 3, 6, 1, 2)));
+            Assert.That(values[3]!.Kcal, Is.EqualTo(18));
+            Assert.That(values[4], Is.Null);
+            Assert.That(values[5], Is.Null);
+            Assert.That(model.Cached, Is.EqualTo(offline));
+            Assert.That(model.HasMore, Is.False);
+        }
+
+        Assert.That(handler.RpcBodies, Has.Count.EqualTo(3));
+        Assert.That(handler.Remaining, Is.Zero);
+    }
+
+    /// <summary>Defers later source reads and retains a saved row when only its summary is cached.</summary>
+    /// <returns>Completion of two display pages from a single provider page.</returns>
+    [Test]
+    public async Task ServingCardsResolveOnlyVisibleSourcesAndKeepUncachedPortionsUnknown()
+    {
+        var items = Enumerable.Range(1, 11).Select(id => new
+        {
+            id, name = $"Portion {id}", weight = 50, foodId = id <= 10 ? 2 : 900, unit = "g", sourceName = "Oats"
+        });
+        var listing = System.Text.Json.JsonSerializer.Serialize(new { status = "ok", items });
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var network = new TestConnectivity { NetworkAccess = NetworkAccess.Internet };
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn),
+            _ => ScriptedHttpHandler.Json(listing),
+            _ => ScriptedHttpHandler.Json("""[{"id":2,"name":"Oats","unit":"g","kcal":80,"protein":6,"carbs":4,"fat":2}]"""));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        var model = new NutritionLibraryViewModel(store, NutritionLibraryKind.Servings, new SupabaseFoodStore(session), new(true));
+        await model.PrepareBrowserPageAsync(default);
+        var first = model.TakeBrowserPage();
+        Assert.That(first, Has.Length.EqualTo(10));
+        Assert.That(first.Select(card => NutritionLibraryViewModel.DescribeSource(card.Source).Values),
+            Is.All.EqualTo(new Nutrients(40, 3, 2, 1, null)));
+        Assert.That(model.HasMore, Is.True);
+        Assert.That(model.Cached, Is.False);
+        network.NetworkAccess = NetworkAccess.None;
+        await model.PrepareBrowserPageAsync(default);
+        var last = model.TakeBrowserPage().Single();
+        Assert.That(last.Id, Is.EqualTo(11));
+        Assert.That(NutritionLibraryViewModel.DescribeSource(last.Source).Values, Is.Null);
+        Assert.That(model.Cached, Is.True);
+        Assert.That(model.HasMore, Is.False);
+        Assert.ThrowsAsync<DataStoreException>(() => store.ReadFoodsAsync(899, default));
+        Assert.That(handler.RpcBodies, Has.Count.EqualTo(2));
+    }
+
     /// <summary>Verifies stable identities and complete ordering across a full cursor page and a short page.</summary>
     /// <returns>The completed read of 101 distinct cloud foods.</returns>
     [Test]

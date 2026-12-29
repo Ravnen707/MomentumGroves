@@ -83,10 +83,11 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="fetch">The authenticated request.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <param name="markCached">An optional marker for a cached response.</param>
+    /// <param name="missing">Optional empty result for supplementary card data absent from the account cache.</param>
     /// <returns>The live or last confirmed cached response.</returns>
     /// <exception cref="DataStoreException">The account changed or no offline copy is available.</exception>
     private async Task<T> ReadWithCacheAsync<T>(string name, Func<string?, Task<T>> fetch, CancellationToken token,
-        Func<T, T>? markCached = null) where T : class
+        Func<T, T>? markCached = null, Func<T>? missing = null) where T : class
     {
         var account = await _offline.AccountAsync().ConfigureAwait(false);
         if (!IsOffline)
@@ -126,6 +127,13 @@ internal sealed partial class SupabaseNutritionStore
                 cached = (T)(object)await RestoreCalendarAsync(account, day, token).ConfigureAwait(false);
             }
             return markCached is null ? cached : markCached(cached);
+        }
+
+        token.ThrowIfCancellationRequested();
+        if (missing != null && account != null && account == await _offline.AccountAsync().ConfigureAwait(false))
+        {
+            var empty = missing();
+            return markCached is null ? empty : markCached(empty);
         }
 
         throw new DataStoreException("No offline copy is available for this request. Open this data online first.");
