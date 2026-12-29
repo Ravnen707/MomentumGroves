@@ -155,17 +155,36 @@ public sealed class HomePage : Shell
         }
 
         foods.Children.Add(NutritionLayout.Heading("Food library"));
-        foods.Children.Add(Text("Create reusable foods and servings, or browse saved items.", true));
-        foods.Children.Add(NutritionLayout.Row(
-            Tile("Scan barcode", NutritionSymbol.Barcode, OpenBarcodeAsync, compact: true),
-            Tile("Manual entry", NutritionSymbol.Plus, ChooseManualEntryAsync, compact: true)));
-        foods.Children.Add(
-            Link("Servings", NutritionSymbol.Serving, () => CreateLibrary(NutritionLibraryKind.Servings)));
-        foods.Children.Add(Link("Recipes", NutritionSymbol.Recipe, () => CreateLibrary(NutritionLibraryKind.Recipes)));
-
-        foods.Children.Add(Link("Food Database", NutritionSymbol.Search,
-            () => CreateLibrary(NutritionLibraryKind.Foods)));
+        foods.Children.Add(Text("Create and manage reusable items.", true));
+        foods.Children.Add(LibraryCard(NutritionLibraryKind.Foods, NutritionSymbol.Food, "Foods and drinks"));
+        foods.Children.Add(LibraryCard(NutritionLibraryKind.Recipes, NutritionSymbol.Recipe, "Reusable ingredient combinations"));
+        foods.Children.Add(LibraryCard(NutritionLibraryKind.Servings, NutritionSymbol.Serving, "Reusable portion sizes"));
         return new ScrollView { Content = foods };
+    }
+
+    /// <summary>Pairs a library destination with shortcuts to create records in that library.</summary>
+    /// <param name="kind">The destination library.</param>
+    /// <param name="symbol">The matching library icon.</param>
+    /// <param name="description">The type of reusable items.</param>
+    /// <returns>The themed navigation card.</returns>
+    private View LibraryCard(NutritionLibraryKind kind, NutritionSymbol symbol, string description)
+    {
+        var link = Link($"My {kind}", symbol, () => CreateLibrary(kind));
+        var actions = NutritionLibraryPage.CreationActions(kind, () => CreateItemAsync(kind), OpenBarcodeAsync);
+        return NutritionLayout.Surface(new VerticalStackLayout
+        {
+            Spacing = 8, Children = { link, Text(description, true), actions }
+        }, padding: 12);
+    }
+
+    /// <summary>Opens the appropriate creation form from either the menu or the current browser.</summary>
+    /// <param name="kind">The destination library.</param>
+    /// <returns>The guarded navigation task.</returns>
+    private Task CreateItemAsync(NutritionLibraryKind kind)
+    {
+        return OpenAsync(() => Task.FromResult<Page?>(kind == NutritionLibraryKind.Foods
+            ? FoodForm()
+            : NutritionLibraryPage.CreateDefinition(NewLibrary(kind))));
     }
 
     /// <summary>Opens meal registration for the selected diary date.</summary>
@@ -193,7 +212,7 @@ public sealed class HomePage : Shell
         var diary = _nutrition;
         return new NutritionLibraryPage(model,
             diary == null ? null : source => diary.CreateRegistration(NewLibrary, source),
-            _services.GetRequiredService<MainPage>);
+            _services.GetRequiredService<MainPage>, () => CreateItemAsync(kind), OpenBarcodeAsync);
     }
 
     /// <summary>Groups programme access and the dated calculator.</summary>
@@ -248,33 +267,6 @@ public sealed class HomePage : Shell
         button.MinimumHeightRequest = 56;
         button.FontSize = 16;
         return IconButton(button, symbol, navigation: true);
-    }
-
-    /// <summary>Offers reusable records and, when a diary is available, one-off intake.</summary>
-    /// <returns>The manual entry selection and navigation task.</returns>
-    private Task ChooseManualEntryAsync()
-    {
-        return OpenAsync(async () =>
-        {
-            var diary = _nutrition;
-            string[] options = diary == null
-                ? ["Create Food or Drink", "Create Serving"]
-                : ["Create Food or Drink", "Create Serving", "Log food", "Log drink"];
-            var choice = await DisplayActionSheet("Manual entry", "Cancel", null, options);
-            if (diary != _nutrition)
-            {
-                return null;
-            }
-
-            return choice switch
-            {
-                "Create Food or Drink" => FoodForm(),
-                "Create Serving" => _services.GetRequiredService<ServingCreationPage>(),
-                "Log food" or "Log drink" => diary?.CreateManualIntake(choice == "Log drink",
-                    NewLibrary(NutritionLibraryKind.Foods)),
-                _ => null
-            };
-        });
     }
 
     /// <summary>Retains the food draft across manual entry and barcode lookup.</summary>

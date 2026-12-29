@@ -272,6 +272,46 @@ internal static class NutritionLayout
         return row;
     }
 
+    /// <summary>Pairs a compact, outlined measurement with its fixed or selectable unit.</summary>
+    /// <param name="amount">The numeric entry.</param>
+    /// <param name="unit">The unit label or picker.</param>
+    /// <returns>The adjacent controls aligned on the same row.</returns>
+    public static Grid Quantity(Entry amount, View unit)
+    {
+        amount.MinimumHeightRequest = 44;
+        var field = Surface(amount, padding: 3);
+        field.StrokeThickness = 1.5;
+        field.SetDynamicResource(Border.StrokeProperty, "AccentBrush");
+        unit.HorizontalOptions = LayoutOptions.Start;
+        unit.VerticalOptions = LayoutOptions.Center;
+        var row = Row(field, unit);
+        row.ColumnDefinitions[0].Width = new GridLength(88);
+        row.ColumnSpacing = 4;
+        return row;
+    }
+
+    /// <summary>Places a search icon and input inside a themed outline.</summary>
+    /// <param name="query">The search entry retaining its own event handlers.</param>
+    /// <returns>The highlighted search field.</returns>
+    public static Border SearchField(Entry query)
+    {
+        query.MinimumHeightRequest = 44;
+        var row = Row(new NutritionIcon(NutritionSymbol.Search, 19), query);
+        row.ColumnDefinitions[0].Width = GridLength.Auto;
+        return Surface(row, highlight: true, padding: 7);
+    }
+
+    /// <summary>Gives the primary action twice the width of the cancellation button.</summary>
+    /// <param name="cancel">The action that returns without saving.</param>
+    /// <param name="save">The primary submission control.</param>
+    /// <returns>The responsive action row.</returns>
+    public static Grid FormActions(Button cancel, Button save)
+    {
+        var row = Row(cancel, save);
+        row.ColumnDefinitions[1].Width = new GridLength(2, GridUnitType.Star);
+        return row;
+    }
+
     /// <summary>
     /// Places related controls in equal-width columns without fixed screen dimensions.
     /// </summary>

@@ -272,4 +272,53 @@ public class LibraryManagementTests
         Assert.That(stored.Kcal, Is.EqualTo(1.234));
         Assert.That(stored.Fiber, Is.Zero);
     }
+
+    /// <summary>Checks that the unified form creates one pending serving in the reviewed food's unit.</summary>
+    /// <returns>Completion of the local food and serving writes.</returns>
+    [Test]
+    public async Task ServingEditorKeepsVolumeAndPendingFoodIdentity()
+    {
+        var milk = new FoodDto { Name = "Milk", Unit = "ml", Kcal = 42.125 };
+        await _store.SaveAsync(milk);
+        var editor = new NutritionLibraryViewModel(null, NutritionLibraryKind.Servings, _store, _provider);
+        var draft = NutritionLibraryViewModel.PrepareServing("Cup", 125, milk);
+        await editor.SubmitDefinitionAsync(null, draft, milk);
+        var food = (await _store.GetFoodsAsync()).Single();
+        var pending = (food, food.Servings!.Single());
+        var row = NutritionLibraryViewModel.DescribeSource(pending);
+        Assert.That(row.Caption, Does.Contain("125 ml"));
+        Assert.That(row.Values!.Kcal, Is.EqualTo(52.65625));
+        Assert.That(editor.SourceKinds(pending), Is.EqualTo(new[] { NutritionLibraryKind.Foods }));
+    }
+
+    /// <summary>Checks recipe card precision and the allowed source libraries for retained servings.</summary>
+    /// <returns>Completion of recipe and linked serving persistence.</returns>
+    [Test]
+    public async Task RecipeCardsAndServingEditorShareTheSavedBasis()
+    {
+        var ingredient = new RecipeIngredient(null, "Oats", "g", 50, 93.125, 5, 10, 2, 1);
+        var recipe = NutritionLibraryViewModel.PrepareRecipe("Porridge", 200, [ingredient]);
+        var editor = new NutritionLibraryViewModel(null, NutritionLibraryKind.Recipes, _store, _provider);
+        Assert.That(NutritionLibraryViewModel.Contribution(ingredient).Kcal, Is.EqualTo(recipe.Kcal));
+        await editor.SubmitDefinitionAsync(null, recipe, null);
+        var saved = (await _store.LibraryAsync(null)).Recipes.Single();
+        var servings = editor.Sources(NutritionLibraryKind.Servings, "");
+        var portion = NutritionLibraryViewModel.PrepareServing("Bowl", 100, saved);
+        await servings.SubmitDefinitionAsync(null, portion, saved);
+        var row = (await _store.LibraryAsync(null)).Servings.Single();
+        Assert.That(NutritionLibraryViewModel.DescribeSource(row).Values!.Kcal, Is.EqualTo(23.28125));
+        Assert.That(servings.SourceKinds(row), Is.EqualTo(new[] { NutritionLibraryKind.Recipes }));
+        Assert.That(servings.SourceKinds(null), Has.Length.EqualTo(2));
+    }
+
+    /// <summary>Guards the food-backed creation route when an editor outlives the signed-in account.</summary>
+    [Test]
+    public void ServingCreationRejectsAnAccountChange()
+    {
+        var editor = new NutritionLibraryViewModel(null, NutritionLibraryKind.Servings, _store, _provider);
+        var food = new FoodDto { Name = "Bread" };
+        var portion = NutritionLibraryViewModel.PrepareServing("Slice", 30, food);
+        _provider.AccountRevision++;
+        Assert.ThrowsAsync<DataStoreException>(() => editor.SubmitDefinitionAsync(null, portion, food));
+    }
 }

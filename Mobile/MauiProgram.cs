@@ -75,8 +75,6 @@ public static class MauiProgram
         builder.Services.AddSingleton<Service.TrainingSyncService>();
         builder.Services.AddSingleton(provider => new Service.OpenFoodFactsService());
         builder.Services.AddTransient<MainPage>();
-        builder.Services.AddTransient<ViewModels.ServingCreationViewModel>();
-        builder.Services.AddTransient<ServingCreationPage>();
         builder.Services.AddTransient<OfflineTrainingPage>();
         builder.Services.AddTransient<ViewModels.WeightProgressViewModel>();
         builder.Services.AddTransient<WeightProgressPage>();

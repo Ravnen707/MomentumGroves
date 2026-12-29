@@ -235,4 +235,59 @@ public class MealDraftTests
         Assert.That(meal.Totals()!.Kcal, Is.EqualTo(50));
         Assert.ThrowsAsync<OperationCanceledException>(() => meal.VerifyAsync(Date, new CancellationToken(true)));
     }
+
+    /// <summary>Checks that a one-off food keeps its own name and entered totals without library verification.</summary>
+    /// <returns>Completion of the source check for a manual-only meal.</returns>
+    [Test]
+    public async Task ManualFoodRetainsTotalsAndNeedsNoLibrary()
+    {
+        var meal = new MealDraftViewModel();
+        var values = new Nutrients(75.125, 3, 5, 1, 2);
+        var item = new MealItemViewModel(Date, "Bun", 1, "pc", values, false);
+        meal.Add(item);
+        item.Update(2, null);
+        Assert.That(await meal.VerifyAsync(Date, default), Is.False);
+        var entry = meal.Build(DiaryPortions.Create(Date, false, null), "Snack", "");
+        var ingredient = DiaryPortions.RegistrationIngredient(entry);
+        Assert.That(ingredient["name"]!.ToString(), Is.EqualTo("Bun"));
+        Assert.That(ingredient["foodId"], Is.Null);
+        Assert.That(DiaryPortions.ReadNutrients(entry), Is.EqualTo(values));
+        Assert.That(DiaryPortions.Number(ingredient["grams"]), Is.EqualTo(2));
+        var edited = DiaryPortions.Edit(entry, "Afternoon snack", "", 3, "pc", null);
+        Assert.That(DiaryPortions.RegistrationIngredient(edited)["name"]!.ToString(), Is.EqualTo("Bun"));
+    }
+
+    /// <summary>Checks drink scaling, overrides and cached library verification in a mixed meal.</summary>
+    /// <returns>Completion of the combined source verification.</returns>
+    [Test]
+    public async Task OneOffDrinkScalesBesideCachedFood()
+    {
+        var meal = new MealDraftViewModel();
+        meal.Add(Card(Food, true));
+        var drink = new MealItemViewModel(Date, "Juice", 250, "ml", new Nutrients(40, 0, 10, 0, 0), true);
+        meal.Add(drink);
+        Assert.That(meal.Totals()!.Kcal, Is.EqualTo(180));
+        var ingredient = DiaryPortions.RegistrationIngredient(drink.Portion!);
+        Assert.That(ingredient["source"]!.ToString(), Is.EqualTo("Manual entry"));
+        Assert.That(ingredient["foodId"], Is.Null);
+        drink.Update(125, new Nutrients(32, 0, 8, 0, 0));
+        Assert.That(await meal.VerifyAsync(Date, default), Is.True);
+        var entry = meal.Build(DiaryPortions.Create(Date, false, null), "Breakfast", "");
+        Assert.That(DiaryPortions.ReadNutrients(entry), Is.EqualTo(new Nutrients(120, 4, 18, 2, 1)));
+        meal.Remove(drink);
+        Assert.That(meal.Totals()!.Kcal, Is.EqualTo(80));
+    }
+
+    /// <summary>Rejects invalid one-off portions before they enter the meal.</summary>
+    /// <param name="amount">The attempted portion size.</param>
+    /// <param name="unit">The requested measurement unit.</param>
+    /// <param name="drink">Whether volume is required.</param>
+    [TestCase(0, "g", false)]
+    [TestCase(100, "g", true)]
+    [TestCase(100, "invalid", false)]
+    public void InvalidManualPortionsAreRejected(double amount, string unit, bool drink)
+    {
+        Assert.Throws<DataStoreException>(() => new MealItemViewModel(Date, "Item", amount, unit,
+            new Nutrients(10, 0, 0, 0, 0), drink));
+    }
 }

@@ -1,5 +1,4 @@
 using System.Globalization;
-using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.ViewModels;
@@ -7,7 +6,7 @@ using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
 namespace MomentumGroves.Mobile.Views.Nutrition;
 
-/// <summary>Displays a removable library selection with quantity and meal-local nutrition inputs.</summary>
+/// <summary>Displays a removable library or one-off item with quantity and meal-local nutrition inputs.</summary>
 public class MealItemCard : VerticalStackLayout
 {
     private readonly MealItemViewModel _item;
@@ -15,11 +14,7 @@ public class MealItemCard : VerticalStackLayout
     private readonly Entry _quantity = Field("Quantity", Keyboard.Numeric);
     private readonly Label _error = Text("", true);
     private readonly MealSummary _summary;
-    private readonly Entry[] _fields =
-    [
-        Field("Calories", Keyboard.Numeric), Field("Protein", Keyboard.Numeric), Field("Carbs", Keyboard.Numeric),
-        Field("Fat", Keyboard.Numeric), Field("Fibre", Keyboard.Numeric)
-    ];
+    private readonly NutrientInputs _fields;
 
     /// <summary>Requests removal of this card only.</summary>
     public event Action? Removed;
@@ -32,8 +27,9 @@ public class MealItemCard : VerticalStackLayout
         _item = item;
         _changed = changed;
         Spacing = 6;
-        _summary = new MealSummary(CreateQuantityRow());
-        _summary.Show(item.Basis);
+        _fields = new NutrientInputs(item.Basis);
+        _summary = new MealSummary(NutritionLayout.Quantity(_quantity, UnitControl()));
+        _summary.Show(DiaryPortions.ReadNutrients(item.Portion!));
         _quantity.Text = item.InitialAmount.ToString("R", CultureInfo.CurrentCulture);
         SemanticProperties.SetDescription(_quantity, $"{item.Name} quantity");
         Children.Add(CreateHeader());
@@ -42,23 +38,6 @@ public class MealItemCard : VerticalStackLayout
         Children.Add(_error);
         _quantity.TextChanged += (_, _) => Refresh();
         _error.IsVisible = false;
-    }
-
-    /// <summary>Keeps the unit next to the outlined quantity while leaving room for the calorie total.</summary>
-    /// <returns>The measured input and its compatible unit control.</returns>
-    private Grid CreateQuantityRow()
-    {
-        _quantity.MinimumHeightRequest = 44;
-        var field = NutritionLayout.Surface(_quantity, padding: 3);
-        field.StrokeThickness = 1.5;
-        field.SetDynamicResource(Border.StrokeProperty, "AccentBrush");
-        var unit = UnitControl();
-        unit.HorizontalOptions = LayoutOptions.Start;
-        unit.VerticalOptions = LayoutOptions.Center;
-        var row = NutritionLayout.Row(field, unit);
-        row.ColumnDefinitions[0].Width = new GridLength(88);
-        row.ColumnSpacing = 4;
-        return row;
     }
 
     /// <summary>Pairs the source identity with its own removal action.</summary>
@@ -128,8 +107,15 @@ public class MealItemCard : VerticalStackLayout
     /// <summary>Edits the source basis locally so future quantity changes scale the corrected values.</summary>
     private void AddEditor()
     {
-        BindMeasurements();
-        var editor = CreateNutritionFields();
+        _fields.Changed += Refresh;
+        var heading = _item.Kind switch
+        {
+            "Serving" => "Nutrition per serving",
+            "Recipe" => "Nutrition for whole recipe",
+            _ when _item.ManualTotals => "Total nutrition",
+            _ => $"Nutrition per 100 {_item.Measurement}"
+        };
+        var editor = NutritionLayout.Section(heading, _fields);
         editor.IsVisible = false;
         var toggle = new Button { Text = "Edit nutrition", CornerRadius = 11, MinimumHeightRequest = 48 };
         NutritionLayout.StyleAction(toggle);
@@ -140,37 +126,6 @@ public class MealItemCard : VerticalStackLayout
         };
         Children.Add(toggle);
         Children.Add(editor);
-    }
-
-    /// <summary>Retains full precision until a measurement is edited.</summary>
-    private void BindMeasurements()
-    {
-        var basis = _item.Basis;
-        double?[] values = [basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber];
-        for (var index = 0; index < _fields.Length; index++)
-        {
-            var field = _fields[index];
-            SetMeasurement(field, values[index]);
-            field.Unfocused += FormatMeasurement;
-            field.TextChanged += (_, _) => Refresh();
-        }
-    }
-
-    /// <summary>Labels the nutrition fields with the selected source's measurement basis.</summary>
-    /// <returns>The collapsible input panel.</returns>
-    private Border CreateNutritionFields()
-    {
-        var heading = _item.Kind switch
-        {
-            "Serving" => "Nutrition per serving",
-            "Recipe" => "Nutrition for whole recipe",
-            _ => $"Nutrition per 100 {_item.Measurement}"
-        };
-        return NutritionLayout.Section(heading, NutritionLayout.Input("Calories", _fields[0], "kcal"),
-            NutritionLayout.Row(NutritionLayout.Input("Protein", _fields[1], "g"),
-                NutritionLayout.Input("Carbs", _fields[2], "g")),
-            NutritionLayout.Row(NutritionLayout.Input("Fat", _fields[3], "g"),
-                NutritionLayout.Input("Fibre", _fields[4], "g")));
     }
 
     /// <summary>Shows validation feedback only while the card has an error.</summary>
@@ -186,8 +141,7 @@ public class MealItemCard : VerticalStackLayout
     {
         try
         {
-            var basis = new Nutrients(ReadNumber(_fields[0], true), ReadNumber(_fields[1], true),
-                ReadNumber(_fields[2], true), ReadNumber(_fields[3], true), ReadNumber(_fields[4], true));
+            var basis = _fields.Read();
             _item.Update(ReadNumber(_quantity)!.Value, basis == _item.Basis ? null : basis);
             _summary.Show(DiaryPortions.ReadNutrients(_item.Portion!));
             ShowError("");

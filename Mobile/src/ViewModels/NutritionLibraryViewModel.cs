@@ -184,7 +184,7 @@ internal sealed partial class NutritionLibraryViewModel
     {
         if (Kind != NutritionLibraryKind.Foods || !CurrentAccount)
         {
-            throw new DataStoreException("Reopen Food Database for the active account.");
+            throw new DataStoreException("Reopen My Foods for the active account.");
         }
 
         var foods = await _foods.GetFoodsAsync(token).ConfigureAwait(false);
@@ -198,13 +198,13 @@ internal sealed partial class NutritionLibraryViewModel
         };
         if (food == null || !CurrentAccount)
         {
-            throw new DataStoreException("This food is unavailable for editing. Refresh Food Database.");
+            throw new DataStoreException("This food is unavailable for editing. Refresh My Foods.");
         }
 
         var original = choice.Source is FoodDto saved ? Snapshot(choice.Id, saved) : choice.Source as NutritionFood;
         if (original != Snapshot(choice.Id, food))
         {
-            throw new DataStoreException("This food changed. Refresh Food Database before continuing.");
+            throw new DataStoreException("This food changed. Refresh My Foods before continuing.");
         }
 
         return food;
@@ -227,7 +227,7 @@ internal sealed partial class NutritionLibraryViewModel
     {
         if (!CurrentAccount)
         {
-            throw new DataStoreException("Reopen Food Database for the active account.");
+            throw new DataStoreException("Reopen My Foods for the active account.");
         }
 
         return _foods.DeleteAsync(food);

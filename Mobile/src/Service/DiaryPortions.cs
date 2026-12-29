@@ -141,6 +141,33 @@ internal static class DiaryPortions
         return entry;
     }
 
+    /// <summary>Builds a diary-only portion using food totals or a drink's per-volume basis.</summary>
+    /// <param name="date">The selected diary date.</param>
+    /// <param name="name">The manual item's name.</param>
+    /// <param name="amount">The consumed quantity.</param>
+    /// <param name="unit">The entered food unit or millilitres for a drink.</param>
+    /// <param name="values">Total food nutrition or nutrition per 100 ml.</param>
+    /// <param name="drink">Whether to scale the per-volume values.</param>
+    /// <returns>A single ingredient compatible with combined diary entries.</returns>
+    /// <exception cref="DataStoreException">The input or scaled portion is invalid.</exception>
+    public static JsonObject ManualPortion(DateOnly date, string name, double amount, string unit, Nutrients values,
+        bool drink)
+    {
+        var entry = Edit(Create(date, drink, null), name, "", amount, unit, values, registration: true);
+        if (!drink)
+        {
+            return entry;
+        }
+
+        var basis = entry[DrinkBasisKey]!.AsObject();
+        entry["type"] = "food";
+        // The diary uses the measured-food mode for volume scaling, even without a library ID.
+        AddIngredient(entry, "Manual entry", "search", amount, "ml", ReadNutrients(entry), basis);
+        entry.Remove("ml");
+        entry.Remove(DrinkBasisKey);
+        return entry;
+    }
+
     /// <summary>
     /// Validates editable fields without replacing absent historical nutrition.
     /// </summary>
@@ -422,7 +449,10 @@ internal static class DiaryPortions
         }
 
         item["entryMode"] = "manual";
-        item["name"] = name;
+        if (item["name"] == null || item["name"]?.ToString() == original["name"]?.ToString())
+        {
+            item["name"] = name;
+        }
         item["unit"] = measurement;
         item[GramsKey] = amount;
         item.Remove(FoodBasisKey);

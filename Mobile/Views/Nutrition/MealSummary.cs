@@ -57,11 +57,11 @@ public class MealSummary : VerticalStackLayout
     /// <param name="values">Unrounded contributions or null for incomplete input.</param>
     public void Show(Nutrients? values)
     {
-        _energy.Text = values == null ? "— kcal" : $"{NutritionPrecision.Field(values.Kcal):0.##} kcal";
+        _energy.Text = values?.Kcal is double kcal ? $"{NutritionPrecision.Field(kcal):0.##} kcal" : "— kcal";
         _protein.Text = FormatGrams(values?.Protein);
         _carbs.Text = FormatGrams(values?.Carbs);
         _fat.Text = FormatGrams(values?.Fat);
-        _fibre.Text = FormatGrams(values == null ? null : values.Fiber ?? 0);
+        _fibre.Text = FormatGrams(values?.Fiber);
     }
 
     /// <summary>Formats a measured contribution or marks an unfinished value.</summary>

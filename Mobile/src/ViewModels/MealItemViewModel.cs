@@ -10,7 +10,7 @@ namespace MomentumGroves.Mobile.ViewModels;
 public class MealItemViewModel
 {
     private readonly JsonObject _source;
-    private readonly Func<CancellationToken, Task<(object? Source, bool Cached)>> _reload;
+    private readonly Func<CancellationToken, Task<(object? Source, bool Cached)>>? _reload;
     private readonly double? _recipeSize;
     private double? _pieceSize;
     public string Name { get; }
@@ -20,7 +20,8 @@ public class MealItemViewModel
     public double InitialAmount { get; }
     public Nutrients Basis { get; }
     public JsonObject? Portion { get; private set; }
-    public bool CanConvert => Kind != "Serving" && Measurement != "pc";
+    public bool ManualTotals => _reload == null && Kind == "Food";
+    public bool CanConvert => _reload != null && Kind != "Serving" && Measurement != "pc";
 
     /// <summary>Retains the library snapshot independently of subsequent card edits.</summary>
     /// <param name="source">A new single-source diary template.</param>
@@ -43,6 +44,25 @@ public class MealItemViewModel
         InitialAmount = DiaryPortions.Number(item["servingQuantity"] ?? item["grams"])!.Value;
         Basis = DiaryPortions.ReadNutrients(item);
         Portion = source;
+    }
+
+    /// <summary>Creates a meal-only item with no library identity or verification request.</summary>
+    /// <param name="date">The captured diary date.</param>
+    /// <param name="name">The ingredient name.</param>
+    /// <param name="amount">The consumed quantity.</param>
+    /// <param name="unit">The selected unit.</param>
+    /// <param name="values">Food totals or drink measurements per 100 ml.</param>
+    /// <param name="drink">Whether the input represents a drink.</param>
+    /// <exception cref="DataStoreException">The entered portion is invalid.</exception>
+    public MealItemViewModel(DateOnly date, string name, double amount, string unit, Nutrients values, bool drink)
+    {
+        _source = DiaryPortions.ManualPortion(date, name, amount, unit, values, drink);
+        Name = name.Trim();
+        Kind = drink ? "Drink" : "Food";
+        Measurement = Unit = unit;
+        InitialAmount = amount;
+        Basis = NutrientValue.ResolveInput(values);
+        Portion = _source;
     }
 
     /// <summary>Switches between the original measurement and equivalent pieces.</summary>
@@ -77,6 +97,12 @@ public class MealItemViewModel
     public void Update(double amount, Nutrients? nutrition)
     {
         Portion = null;
+        if (ManualTotals)
+        {
+            Portion = DiaryPortions.Edit(_source, Name, "", amount, Unit, nutrition ?? Basis, registration: true);
+            return;
+        }
+
         var basis = nutrition == null ? _source : DiaryPortions.WithNutrition(_source, nutrition);
         Portion = DiaryPortions.Edit(basis, Name, "", amount, Unit, null, true, _pieceSize);
     }
@@ -90,6 +116,11 @@ public class MealItemViewModel
     public async Task<bool> VerifyAsync(DateOnly date, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (_reload == null)
+        {
+            return false;
+        }
+
         var (source, cached) = await _reload(token);
         token.ThrowIfCancellationRequested();
         if (source == null)

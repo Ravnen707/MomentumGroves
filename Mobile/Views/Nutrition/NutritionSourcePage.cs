@@ -1,5 +1,4 @@
 ﻿using MomentumGroves.Core.Models.Nutrition;
-using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
@@ -7,7 +6,6 @@ namespace MomentumGroves.Mobile.Views.Nutrition;
 
 internal sealed class NutritionSourcePage : ContentPage
 {
-    private const string UnknownValue = "unknown";
     private readonly object _source;
     private readonly Func<object, Page> _editor;
     private readonly Label _status = Text("", true);
@@ -23,49 +21,12 @@ internal sealed class NutritionSourcePage : ContentPage
         _source = source;
         _editor = editor;
         var layout = new VerticalStackLayout { Padding = 16, Spacing = 10 };
-        var canRegister = false;
-        if (source is NutritionRecipe recipe)
+        var canRegister = source switch
         {
-            Title = recipe.Name;
-            ShowNutrition(layout, new(recipe.Kcal, recipe.Protein, recipe.Carbs, recipe.Fat, recipe.Fiber));
-            if (recipe.FinishedWeight is > 0)
-            {
-                layout.Children.Add(Text($"Finished meal weight {recipe.FinishedWeight:0.###} g"));
-            }
-            else if (recipe.MealWeightInGrams is > 0)
-            {
-                layout.Children.Add(Text($"Ingredient weight {recipe.MealWeightInGrams:0.###} g"));
-            }
-
-            if (recipe.Ingredients is { Count: > 0 } ingredients)
-            {
-                layout.Children.Add(Text("Ingredients"));
-                layout.Children.Add(Text(
-                    string.Join("\n", ingredients.Select(item => $"{item.Name} · {item.Amount:0.###} {item.Unit}")),
-                    true));
-                canRegister = true;
-            }
-            else
-            {
-                layout.Children.Add(Text("No ingredients are available for this recipe.", true));
-            }
-        }
-        else if (source is NutritionServing serving)
-        {
-            Title = serving.Name;
-            layout.Children.Add(
-                Text(
-                    $"{serving.Weight:0.##} {(serving.SourceName == null ? "unit unknown" : serving.Unit)} per serving · {serving.SourceName ?? "Source unavailable"}"));
-            if (serving.Nutrition is { } basis)
-            {
-                ShowNutrition(layout, new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
-                canRegister = true;
-            }
-            else
-            {
-                layout.Children.Add(Text("This serving has no measurable source nutrition.", true));
-            }
-        }
+            NutritionRecipe recipe => ShowRecipe(layout, recipe),
+            NutritionServing serving => ShowServing(layout, serving),
+            _ => false
+        };
 
         if (canRegister)
         {
@@ -76,20 +37,55 @@ internal sealed class NutritionSourcePage : ContentPage
         Content = new ScrollView { Content = layout };
     }
 
-    /// <summary>
-    /// Shows the source's nutrition, keeping missing nutrients explicit.
-    /// </summary>
-    /// <param name="layout">The detail layout.</param>
-    /// <param name="nutrition">The source's total nutrition.</param>
-    private static void ShowNutrition(VerticalStackLayout layout, Nutrients nutrition)
+    /// <summary>Shows the recipe yield and ingredient quantities before registration.</summary>
+    /// <param name="layout">The detail panel.</param>
+    /// <param name="recipe">The resolved recipe.</param>
+    /// <returns>Whether the recipe has ingredients to register.</returns>
+    private bool ShowRecipe(VerticalStackLayout layout, NutritionRecipe recipe)
     {
-        nutrition = NutritionPrecision.DisplayValues(nutrition);
-        layout.Children.Add(Text($"{nutrition.Kcal?.ToString("0.##") ?? "Unknown"} kcal"));
-        layout.Children.Add(Text(
-            $"Protein {nutrition.Protein?.ToString("0.##") ?? UnknownValue} g · " +
-            $"Carbs {nutrition.Carbs?.ToString("0.##") ?? UnknownValue} g\n" +
-            $"Fat {nutrition.Fat?.ToString("0.##") ?? UnknownValue} g · " +
-            $"Fibre {nutrition.Fiber?.ToString("0.##") ?? UnknownValue} g"));
+        Title = recipe.Name;
+        var weight = recipe.FinishedWeight ?? recipe.MealWeightInGrams;
+        var basis = recipe.FinishedWeight > 0 ? "Finished weight" : "Ingredient weight";
+        ShowNutrition(layout, weight > 0 ? $"{basis} {weight:0.###} g" : "Whole recipe",
+            new(recipe.Kcal, recipe.Protein, recipe.Carbs, recipe.Fat, recipe.Fiber));
+        if (recipe.Ingredients is not { Count: > 0 } ingredients)
+        {
+            layout.Children.Add(Text("No ingredients are available for this recipe.", true));
+            return false;
+        }
+
+        var rows = ingredients.Select(item => Text($"{item.Name} · {item.Amount:0.###} {item.Unit}")).ToArray();
+        layout.Children.Add(NutritionLayout.Section("Ingredients", rows));
+        return true;
+    }
+
+    /// <summary>Checks that the serving still has a measurable source.</summary>
+    /// <param name="layout">The detail panel.</param>
+    /// <param name="serving">The resolved serving.</param>
+    /// <returns>Whether the serving can be registered.</returns>
+    private bool ShowServing(VerticalStackLayout layout, NutritionServing serving)
+    {
+        Title = serving.Name;
+        if (serving.Nutrition is not { } basis)
+        {
+            layout.Children.Add(Text("This serving has no measurable source nutrition.", true));
+            return false;
+        }
+
+        ShowNutrition(layout, $"{serving.Weight:0.##} {serving.Unit} · {serving.SourceName}",
+            new(basis.Kcal, basis.Protein, basis.Carbs, basis.Fat, basis.Fiber));
+        return true;
+    }
+
+    /// <summary>Uses the shared two-column grid for the measured source.</summary>
+    /// <param name="layout">The detail panel.</param>
+    /// <param name="caption">The measurement and source.</param>
+    /// <param name="nutrition">The source's total nutrition.</param>
+    private static void ShowNutrition(VerticalStackLayout layout, string caption, Nutrients nutrition)
+    {
+        var summary = new MealSummary(NutritionLayout.Heading(caption));
+        summary.Show(nutrition);
+        layout.Children.Add(NutritionLayout.Surface(summary, padding: 12));
     }
 
     /// <summary>

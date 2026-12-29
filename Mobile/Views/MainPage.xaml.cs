@@ -1,3 +1,4 @@
+using MomentumGroves.Mobile.Views.Nutrition;
 using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Mobile.Configuration;
@@ -26,6 +27,14 @@ public partial class MainPage : ContentPage
     private int _editRevision;
     private Guid _requestId = Guid.NewGuid();
     private bool _saving;
+    private readonly Entry _name = Field("Name");
+    private readonly NutrientInputs _nutrition = new();
+    private readonly Label _basis = Text("", true);
+    private readonly Button _food = new() { Text = "Food" };
+    private readonly Button _drink = new() { Text = "Drink" };
+    private readonly Button _save = new();
+    private readonly Button _reset = new() { Text = "Clear form" };
+    private string _unit = "g";
 
     /// <summary>
     /// Initializes the food entry screen.
@@ -39,12 +48,50 @@ public partial class MainPage : ContentPage
         _storage = storage;
         _provider = provider;
         _openFoodFacts = openFoodFacts;
-        UnitInput.SelectedIndex = 0;
         _accountRevision = provider.AccountRevision;
-        foreach (var input in new[] { KcalInput, ProteinInput, CarbsInput, FatInput, FiberInput })
+        BuildForm();
+    }
+
+    /// <summary>Shares the meal editor's labelled fields and unit spacing with barcode and library edits.</summary>
+    private void BuildForm()
+    {
+        _name.MaxLength = 200;
+        _food.Clicked += (_, _) => SelectUnit(false);
+        _drink.Clicked += (_, _) => SelectUnit(true);
+        _save.Clicked += SaveClicked;
+        _reset.Clicked += ClearClicked;
+        NutritionLayout.StyleAction(_save, true);
+        NutritionLayout.StyleAction(_reset);
+        SelectUnit(false);
+        CreatePanel.Children.Add(NutritionLayout.Section("Item details", NutritionLayout.Row(_food, _drink),
+            NutritionLayout.Input("Name", _name)));
+        CreatePanel.Children.Add(NutritionLayout.Section("Nutritional values", _basis, _nutrition,
+            Text("Blank values are saved as zero.", true)));
+        CreatePanel.Children.Add(NutritionLayout.FormActions(Action("Cancel", CancelAsync), _save));
+        CreatePanel.Children.Add(_reset);
+    }
+
+    /// <summary>Stops any pending lookup and discards the cancelled draft when no write is active.</summary>
+    /// <returns>The navigation task.</returns>
+    private async Task CancelAsync()
+    {
+        if (!_saving && !_openingScanner && _visible)
         {
-            input.Unfocused += FormatMeasurement;
+            _lookup?.Cancel();
+            ClearForm();
+            await Navigation.PopAsync();
         }
+    }
+
+    /// <summary>Keeps the selected product type, visible basis and saved unit aligned.</summary>
+    /// <param name="drink">Whether this item is measured in millilitres.</param>
+    private void SelectUnit(bool drink)
+    {
+        _unit = drink ? "ml" : "g";
+        NutritionLayout.StyleAction(_food, !drink);
+        NutritionLayout.StyleAction(_drink, drink);
+        _basis.Text = $"Enter nutritional values per 100 {_unit}.";
+        _save.Text = drink ? "Save drink" : "Save food";
     }
 
     /// <summary>Clears the draft if the active account changed.</summary>
@@ -249,8 +296,7 @@ public partial class MainPage : ContentPage
     /// <returns>Whether the user accepts replacement or the draft is empty.</returns>
     private async Task<bool> ConfirmReplacementAsync()
     {
-        Entry[] fields = [NameInput, KcalInput, ProteinInput, CarbsInput, FatInput, FiberInput];
-        if (fields.All(field => string.IsNullOrWhiteSpace(field.Text)))
+        if (string.IsNullOrWhiteSpace(_name.Text) && _nutrition.Empty)
         {
             return true;
         }
@@ -263,13 +309,9 @@ public partial class MainPage : ContentPage
     /// <param name="product">The reviewed barcode match.</param>
     private void ApplyProduct(ScannedFood product)
     {
-        NameInput.Text = product.Name;
-        UnitInput.SelectedIndex = product.Unit == "ml" ? 1 : 0;
-        SetMeasurement(KcalInput, product.Kcal);
-        SetMeasurement(ProteinInput, product.Protein);
-        SetMeasurement(CarbsInput, product.Carbs);
-        SetMeasurement(FatInput, product.Fat);
-        SetMeasurement(FiberInput, product.Fiber);
+        _name.Text = product.Name;
+        SelectUnit(product.Unit == "ml");
+        _nutrition.SetValues(new Nutrients(product.Kcal, product.Protein, product.Carbs, product.Fat, product.Fiber));
         FormStatus.Text = "Check the unit and values before saving. Blank nutrition fields are saved as zero.";
         FormStatus.IsVisible = true;
     }
@@ -286,15 +328,9 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(NameInput.Text))
+        if (string.IsNullOrWhiteSpace(_name.Text))
         {
             await DisplayAlert("Missing name", "Enter the food name.", "OK");
-            return;
-        }
-
-        if (UnitInput.SelectedIndex < 0)
-        {
-            await DisplayAlert("Missing unit", "Select 100 g or 100 ml.", "OK");
             return;
         }
 
@@ -318,8 +354,8 @@ public partial class MainPage : ContentPage
             Id = _editing?.Id ?? _requestId,
             CloudId = _editing?.CloudId,
             CloudVersion = _editing?.CloudVersion,
-            Name = NameInput.Text.Trim(),
-            Unit = UnitInput.SelectedIndex == 1 ? "ml" : "g",
+            Name = _name.Text.Trim(),
+            Unit = _unit,
             Kcal = values.Kcal!.Value, Protein = values.Protein!.Value, Carbs = values.Carbs!.Value,
             Fat = values.Fat!.Value, Fiber = values.Fiber
         };
@@ -330,8 +366,7 @@ public partial class MainPage : ContentPage
     /// <exception cref="DataStoreException">A supplied measurement is invalid.</exception>
     private Nutrients ReadFoodInput()
     {
-        var values = NutrientValue.ResolveInput(new(ReadNumber(KcalInput, true), ReadNumber(ProteinInput, true),
-            ReadNumber(CarbsInput, true), ReadNumber(FatInput, true), ReadNumber(FiberInput, true)));
+        var values = NutrientValue.ResolveInput(_nutrition.Read());
         if (!NutrientValue.IsValid(values))
         {
             throw new DataStoreException("Enter nonnegative nutrition values.");
@@ -433,17 +468,13 @@ public partial class MainPage : ContentPage
     /// </summary>
     private void ClearForm()
     {
-        Title = "Manual entry";
-        ResetButton.Text = "Clear form";
+        Title = "Create food or drink";
+        _reset.Text = "Clear form";
         _editing = null;
         _requestId = Guid.NewGuid();
-        NameInput.Text = string.Empty;
-        UnitInput.SelectedIndex = 0;
-        KcalInput.Text = string.Empty;
-        ProteinInput.Text = string.Empty;
-        CarbsInput.Text = string.Empty;
-        FatInput.Text = string.Empty;
-        FiberInput.Text = string.Empty;
+        _name.Text = string.Empty;
+        SelectUnit(false);
+        _nutrition.SetValues(null);
     }
 
     /// <summary>
@@ -453,7 +484,7 @@ public partial class MainPage : ContentPage
     public void EditFood(FoodDto food)
     {
         Title = "Edit food";
-        ResetButton.Text = "Reset changes";
+        _reset.Text = "Reset changes";
         _lookup?.Cancel();
         if (_editing == null && _storage is LocalFoodStore local)
         {
@@ -461,12 +492,8 @@ public partial class MainPage : ContentPage
         }
 
         _editing = food;
-        NameInput.Text = food.Name;
-        UnitInput.SelectedIndex = food.Unit == "ml" ? 1 : 0;
-        SetMeasurement(KcalInput, food.Kcal);
-        SetMeasurement(ProteinInput, food.Protein);
-        SetMeasurement(CarbsInput, food.Carbs);
-        SetMeasurement(FatInput, food.Fat);
-        SetMeasurement(FiberInput, food.Fiber);
+        _name.Text = food.Name;
+        SelectUnit(food.Unit == "ml");
+        _nutrition.SetValues(new Nutrients(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber));
     }
 }

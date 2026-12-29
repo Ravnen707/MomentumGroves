@@ -26,7 +26,7 @@ partial class DiaryEditorPage
     private bool _visible;
     private bool Current => _account?.CurrentAccount ?? true;
 
-    /// <summary>Hosts a library search, manual intake or historical edit on the existing editor route.</summary>
+    /// <summary>Hosts a searchable meal draft or historical edit on the existing editor route.</summary>
     /// <param name="store">The account-scoped diary store.</param>
     /// <param name="date">The immutable intake date.</param>
     /// <param name="entry">An existing snapshot or starting template.</param>
@@ -35,16 +35,15 @@ partial class DiaryEditorPage
     /// <param name="refreshed">Reconciles a refreshed day.</param>
     /// <param name="library">Creates independent search cursors for new registrations.</param>
     /// <param name="source">An initial selection from the existing library browser.</param>
-    /// <param name="account">Account guard for manual registration without search.</param>
     /// <exception cref="DataStoreException">The initial library selection is unsupported or invalid.</exception>
     public DiaryEditorPage(SupabaseNutritionStore store, DateOnly date, JsonObject entry, string? version,
         Action<DiaryEntry> confirmed, Action<DiaryDay> refreshed,
         Func<NutritionLibraryKind, NutritionLibraryViewModel>? library = null,
-        object? source = null, NutritionLibraryViewModel? account = null)
+        object? source = null)
     {
         _date = date;
         _library = library;
-        _account = account ?? library?.Invoke(NutritionLibraryKind.Foods);
+        _account = library?.Invoke(NutritionLibraryKind.Foods);
         Title = version == null ? "Register intake" : "Edit entry";
         _active = new IntakeForm(this, store, date, entry, version, confirmed, refreshed);
         if (library != null)
@@ -81,14 +80,30 @@ partial class DiaryEditorPage
     {
         _query.MaxLength = 200;
         _query.TextChanged += async (_, _) => await SearchAsync();
-        _search.Children.Add(NutritionLayout.Surface(_query, highlight: true, padding: 8));
+        _search.Children.Add(NutritionLayout.SearchField(_query));
         _search.Children.Add(_message);
         _search.Children.Add(_matches);
+        _search.Children.Add(NutritionLayout.Row(Action("+ One-off food", () => OpenManualAsync(false)),
+            Action("+ One-off drink", () => OpenManualAsync(true))));
         _body.Children.Add(new VerticalStackLayout
         {
             Margin = new Thickness(12, 10, 12, 0), Spacing = 6,
             Children = { Text($"Register for {_date:d}", true), _search }
         });
+    }
+
+    /// <summary>Opens a temporary portion form while retaining every card and the current search.</summary>
+    /// <param name="drink">Whether the user selected a drink.</param>
+    /// <returns>The guarded section navigation task.</returns>
+    private Task OpenManualAsync(bool drink)
+    {
+        if (!_visible || !Current || _active.Locked)
+        {
+            return Task.CompletedTask;
+        }
+
+        var page = new ManualMealPage(_date, drink, () => Current && !_active.Locked, _active.AddItem);
+        return HomePage.PushSectionAsync(this, page);
     }
 
     /// <summary>Prevents replacing an unconfirmed registration before reconciliation.</summary>

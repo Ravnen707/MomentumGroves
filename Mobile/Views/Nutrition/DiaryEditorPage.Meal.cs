@@ -22,7 +22,7 @@ partial class DiaryEditorPage
             _form.Children.Add(_cards);
             _form.Children.Add(NutritionLayout.Section("Meal details", NutritionLayout.Input("Meal name", _name),
                 NutritionLayout.Input("Notes (optional)", _notes)));
-            _form.Children.Add(NutritionLayout.Surface(_total, highlight: true, padding: 12));
+            _form.Children.Add(NutritionLayout.Surface(_total, padding: 12));
             RefreshMeal();
         }
 

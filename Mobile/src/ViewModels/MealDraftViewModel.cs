@@ -30,6 +30,11 @@ public class MealDraftViewModel
     /// <returns>Unrounded totals, or null while any card is invalid.</returns>
     public Nutrients? Totals()
     {
+        if (_items.Count == 0)
+        {
+            return new Nutrients(0, 0, 0, 0, 0);
+        }
+
         if (_items.Any(item => item.Portion == null))
         {
             return null;
