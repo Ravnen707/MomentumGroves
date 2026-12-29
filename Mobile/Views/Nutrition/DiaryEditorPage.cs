@@ -41,6 +41,8 @@ internal sealed partial class DiaryEditorPage : ContentPage
         private readonly Button _review;
         private bool _editableBasis;
         private bool _manualFood;
+        private readonly List<(Entry Quantity, CheckBox Remove, NutrientInputs Fields, Nutrients Original)> _ingredients = [];
+        private readonly CheckBox _individual = new();
         private CancellationTokenSource? _read;
         private readonly DiaryEditorPage _page;
         private bool _visible => _page._visible && _page.Current;
@@ -113,6 +115,11 @@ internal sealed partial class DiaryEditorPage : ContentPage
             _amount.Text = amount.ToString(CultureInfo.CurrentCulture);
             ConfigureUnit(entry, item, drink, servings, mixed);
             AddPortionDetails(entry, date, label, drink, mixed);
+            if (!drink && entry["ingredientItems"] is JsonArray { Count: > 1 } items && items.All(node => node is JsonObject))
+            {
+                AddIngredients(items);
+            }
+
             if (_editableBasis)
             {
                 AddNutritionFields(entry, item, drink, amount);
@@ -155,6 +162,50 @@ internal sealed partial class DiaryEditorPage : ContentPage
             _form.Children.Add(NutritionLayout.Section("Intake details", intake));
         }
 
+        /// <summary>Allows individual edits as an alternative to scaling the whole meal.</summary>
+        /// <param name="items">Original ingredients in stored order.</param>
+        private void AddIngredients(JsonArray items)
+        {
+            var fields = new VerticalStackLayout { Spacing = 6, IsVisible = false };
+            foreach (var item in items.OfType<JsonObject>())
+            {
+                var serving = item["servingBasis"] is JsonObject;
+                var quantity = Field("Quantity", Keyboard.Numeric);
+                var value = DiaryPortions.Number(item[serving ? "servingQuantity" : "grams"]);
+                quantity.Text = value?.ToString("R", CultureInfo.CurrentCulture);
+                var remove = new CheckBox();
+                var density = item["entryMode"]?.ToString() == "manual" ? null : item["per100g"] as JsonObject;
+                var basis = DiaryPortions.ReadNutrients(item["servingBasis"] as JsonObject ?? density ?? item);
+                var nutrition = new NutrientInputs(basis) { IsVisible = false };
+                var label = serving ? "per serving" : density != null ? $"per 100 {item["unit"]}" : "for original quantity";
+                var edit = new Button { Text = $"Edit nutrition {label}" };
+                NutritionLayout.StyleAction(edit);
+                edit.Clicked += (_, _) => nutrition.IsVisible = !nutrition.IsVisible;
+                nutrition.Changed += UpdatePreview;
+                _ingredients.Add((quantity, remove, nutrition, basis));
+                quantity.TextChanged += (_, _) => UpdatePreview();
+                remove.CheckedChanged += (_, args) =>
+                {
+                    quantity.IsEnabled = edit.IsEnabled = nutrition.IsEnabled = !args.Value;
+                    UpdatePreview();
+                };
+                fields.Children.Add(NutritionLayout.Input(item["name"]?.ToString() ?? "Ingredient", quantity,
+                    serving ? "servings" : item["unit"]?.ToString()));
+                fields.Children.Add(new HorizontalStackLayout { Children = { remove, Text("Remove") } });
+                fields.Children.Add(edit);
+                fields.Children.Add(nutrition);
+            }
+
+            _individual.CheckedChanged += (_, args) =>
+            {
+                fields.IsVisible = args.Value;
+                _amount.IsEnabled = !args.Value;
+                UpdatePreview();
+            };
+            _form.Children.Add(new HorizontalStackLayout { Children = { _individual, Text("Edit individual ingredients") } });
+            _form.Children.Add(fields);
+        }
+
         /// <summary>Tracks explicit basis changes separately from metadata and quantity edits.</summary>
         private void BindPortionPreview()
         {
@@ -167,6 +218,11 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 field.TextChanged += (_, _) =>
                 {
                     _basisEdited = true;
+                    if (_manualFood && _model.Version == null && TryReadNumber(_amount, out var reference) && reference > 0)
+                    {
+                        _manualReference = reference;
+                    }
+
                     UpdatePreview();
                 };
             }
@@ -175,6 +231,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
         }
 
         private bool _basisEdited;
+        private double? _manualReference;
 
         /// <summary>
         /// Selects the quantity prompt for the current entry.
@@ -288,7 +345,9 @@ internal sealed partial class DiaryEditorPage : ContentPage
             }
 
             var heading = drink ? "Nutrition per 100 ml" : "Nutrition per 100 units";
-            _form.Children.Add(NutritionLayout.Section(_manualFood ? "Total nutrition" : heading,
+            _manualReference = _manualFood && _model.Version != null ? amount : null;
+            var manualHeading = _model.Version == null ? "Total nutrition" : $"Nutrition for original quantity ({amount})";
+            _form.Children.Add(NutritionLayout.Section(_manualFood ? manualHeading : heading,
                 NutritionLayout.Input("Calories", _basis[0], "kcal"),
                 NutritionLayout.Row(NutritionLayout.Input("Protein", _basis[1], "g"),
                     NutritionLayout.Input("Carbohydrates", _basis[2], "g")),
@@ -363,12 +422,28 @@ internal sealed partial class DiaryEditorPage : ContentPage
                 return _page._meal.Build(original, _name.Text ?? "", _notes.Text ?? "");
             }
 
+            if (_individual.IsChecked)
+            {
+                var quantities = _ingredients.Select(row => row.Remove.IsChecked ? null : ReadNumber(row.Quantity)).ToArray();
+                var overrides = _ingredients.Select(row =>
+                {
+                    var values = row.Remove.IsChecked ? row.Original : row.Fields.Read();
+                    return values == row.Original ? null : values;
+                }).ToArray();
+                return DiaryPortions.EditIngredients(original, _name.Text ?? "", _notes.Text ?? "", quantities, overrides);
+            }
+
             var unit = _unit.IsVisible ? _unit.SelectedItem?.ToString() : original["unit"]?.ToString();
             Nutrients? nutrition = null;
             if (_editableBasis && (_model.Version is null || _basisEdited))
             {
                 nutrition = new(ReadNumber(_basis[0], true), ReadNumber(_basis[1], true), ReadNumber(_basis[2], true),
                     ReadNumber(_basis[3], true), ReadNumber(_basis[4], true));
+                if (_manualFood && _manualReference is double reference)
+                {
+                    nutrition = NutritionPortions.ManualTotals(NutrientValue.ResolveInput(nutrition),
+                        ReadNumber(_amount)!.Value, reference) ?? throw new DataStoreException("Check the manual nutrition values.");
+                }
             }
 
             return DiaryPortions.Edit(original, _name.Text ?? "", _notes.Text ?? "", ReadNumber(_amount)!.Value, unit,
@@ -588,7 +663,8 @@ internal sealed partial class DiaryEditorPage : ContentPage
         private async Task ReviewSavedEntryAsync(DiaryEntry entry)
         {
             var prior = _model.Original;
-            if (entry.Entry["type"]?.ToString() != prior["type"]?.ToString() ||
+            if (_ingredients.Count > 0 && !JsonNode.DeepEquals(entry.Entry["ingredientItems"], prior["ingredientItems"]) ||
+                entry.Entry["type"]?.ToString() != prior["type"]?.ToString() ||
                 entry.Entry["unit"]?.ToString() != prior["unit"]?.ToString() ||
                 DiaryPortions.IsManualFood(entry.Entry) != _manualFood ||
                 (FirstIngredient(entry.Entry)?["servingBasis"] is JsonObject) !=

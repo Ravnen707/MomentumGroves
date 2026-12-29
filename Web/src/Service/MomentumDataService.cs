@@ -115,6 +115,12 @@ public sealed partial class MomentumDataService
     public async Task SaveAsync(string key, JsonElement value, CancellationToken cancellationToken)
     {
         Validate(key, value);
+        ValidateProfileInput(key, value);
+        if (key == TrainingKey && JsonNode.Parse(value.GetRawText()) is JsonObject training)
+        {
+            ValidateExerciseWeights(training);
+        }
+
         if (_repository.UsesCloudStorage && (key is TrainingKey or LegacyTrainingKey))
         {
             throw new ArgumentException("Use the training endpoint to save programmes.");
@@ -174,6 +180,8 @@ public sealed partial class MomentumDataService
 
             Validate(key, change.Original);
             Validate(key, change.Value);
+            ValidateProfileInput(key, change.Value);
+
             if (diary)
             {
                 ValidateDiaryChanges(change);
@@ -181,6 +189,20 @@ public sealed partial class MomentumDataService
         }
 
         return await _repository.CompareAndSaveAsync(changes, token);
+    }
+
+    /// <summary>Rejects invalid body-fat measurements on proposed calculator profiles.</summary>
+    /// <param name="key">State document identifier.</param>
+    /// <param name="value">Replacement state.</param>
+    /// <exception cref="ArgumentException">A supplied percentage is malformed or out of range.</exception>
+    private static void ValidateProfileInput(string key, JsonElement value)
+    {
+        if (key == ProfileKey && value.ValueKind == JsonValueKind.Object &&
+            value.TryGetProperty("bodyFatPercent", out var fat) && fat.ValueKind != JsonValueKind.Null &&
+            (fat.ValueKind != JsonValueKind.Number || !fat.TryGetDouble(out var percent) || !NutritionCalculator.ValidBodyFat(percent)))
+        {
+            throw new ArgumentException("Invalid body-fat percentage.");
+        }
     }
 
     /// <summary>Checks changed diary entries without imposing current limits on untouched historical snapshots.</summary>

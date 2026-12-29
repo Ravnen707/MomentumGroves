@@ -18,8 +18,12 @@ function originalMeasurement(input) {
     return saved && saved.text === input.value ? saved.value : undefined;
 }
 
+export function nutritionField(form, key) {
+    return form.elements.namedItem((form.dataset.nutritionPrefix ?? '') + key);
+}
+
 export function bindNutritionInputs(form) {
-    const inputs = nutritionFields.map(key => form.elements.namedItem(key));
+    const inputs = nutritionFields.map(key => nutritionField(form, key));
     form.addEventListener('reset', () => inputs.forEach(input => measurements.delete(input)));
     for (const [index, input] of inputs.entries()) {
         input.addEventListener('input', () => measurements.delete(input));
@@ -33,11 +37,11 @@ export function bindNutritionInputs(form) {
 
 export function readNutrition(form, preserveUnknownFiber = false) {
     const fields = nutritionFields.map(key => {
-        const input = form.elements.namedItem(key);
+        const input = nutritionField(form, key);
         return String(originalMeasurement(input) ?? input.value);
     });
     const values = resolveNutrition(fields);
-    if (values && preserveUnknownFiber && originalMeasurement(form.elements.namedItem('fiber')) === null) {
+    if (values && preserveUnknownFiber && originalMeasurement(nutritionField(form, 'fiber')) === null) {
         values.fiber = null;
     }
     return values;

@@ -5,6 +5,28 @@ namespace MomentumGroves.Core.Nutrition;
 /// <summary>Calculates a whole recipe from its ordered ingredient list.</summary>
 public static class RecipeNutrition
 {
+    /// <summary>Preserves the finished-to-raw ratio for comparable custom ingredient amounts.</summary>
+    /// <param name="amount">Selected portion before customization.</param>
+    /// <param name="unit">Portion unit.</param>
+    /// <param name="raw">Original raw portion sum.</param>
+    /// <param name="parts">Adjusted ingredient quantities and units.</param>
+    /// <returns>Adjusted measurement, retaining the selected portion for mixed units.</returns>
+    public static double CustomAmount(double amount, string unit, double raw, IEnumerable<(double Amount, string Unit)> parts)
+    {
+        var sum = 0d;
+        foreach (var part in parts)
+        {
+            if (part.Unit != unit)
+            {
+                return amount;
+            }
+
+            sum += part.Amount;
+        }
+
+        return sum * (amount / raw);
+    }
+
     /// <summary>Resolves the recipe basis without combining quantities in different units.</summary>
     /// <param name="ingredients">The quantity and unit of every ingredient.</param>
     /// <param name="finishedGrams">The explicitly measured finished weight, if supplied.</param>

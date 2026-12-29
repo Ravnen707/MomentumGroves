@@ -236,10 +236,10 @@ public class MealDraftTests
         Assert.ThrowsAsync<OperationCanceledException>(() => meal.VerifyAsync(Date, new CancellationToken(true)));
     }
 
-    /// <summary>Checks that a one-off food keeps its own name and entered totals without library verification.</summary>
+    /// <summary>Checks that a one-off food keeps its own name and scales entered totals without library verification.</summary>
     /// <returns>Completion of the source check for a manual-only meal.</returns>
     [Test]
-    public async Task ManualFoodRetainsTotalsAndNeedsNoLibrary()
+    public async Task ManualFoodScalesTotalsAndNeedsNoLibrary()
     {
         var meal = new MealDraftViewModel();
         var values = new Nutrients(75.125, 3, 5, 1, 2);
@@ -251,7 +251,7 @@ public class MealDraftTests
         var ingredient = DiaryPortions.RegistrationIngredient(entry);
         Assert.That(ingredient["name"]!.ToString(), Is.EqualTo("Bun"));
         Assert.That(ingredient["foodId"], Is.Null);
-        Assert.That(DiaryPortions.ReadNutrients(entry), Is.EqualTo(values));
+        Assert.That(DiaryPortions.ReadNutrients(entry), Is.EqualTo(new Nutrients(150.25, 6, 10, 2, 4)));
         Assert.That(DiaryPortions.Number(ingredient["grams"]), Is.EqualTo(2));
         var edited = DiaryPortions.Edit(entry, "Afternoon snack", "", 3, "pc", null);
         Assert.That(DiaryPortions.RegistrationIngredient(edited)["name"]!.ToString(), Is.EqualTo("Bun"));
@@ -289,5 +289,88 @@ public class MealDraftTests
     {
         Assert.Throws<DataStoreException>(() => new MealItemViewModel(Date, "Item", amount, unit,
             new Nutrients(10, 0, 0, 0, 0), drink));
+    }
+
+    /// <summary>Verifies canonical drink storage, re-editing and mixed meal isolation.</summary>
+    [Test]
+    public void DrinkRetainsDensityWhenSavedAloneOrRemovedFromMixedMeal()
+    {
+        var meal = new MealDraftViewModel();
+        var template = DiaryPortions.Create(Date, false, null);
+        meal.Add(new MealItemViewModel(Date, "Juice", 250, "ml", new Nutrients(40, 0, 10, 0, 0), true));
+        var drink = meal.Build(template, "Juice", "Notes");
+        Assert.That(drink["type"]!.ToString(), Is.EqualTo("drink"));
+        Assert.That(drink["unit"]!.ToString(), Is.EqualTo("ml"));
+        Assert.That(DiaryPortions.Number(drink["ml"]), Is.EqualTo(250));
+        Assert.That(DiaryPortions.Number(drink["per100ml"]!["kcal"]), Is.EqualTo(40));
+        Assert.That(drink["ingredientItems"], Is.Null);
+        var edited = DiaryPortions.Edit(drink, "Juice", "Notes", 125, "ml", null);
+        Assert.That(DiaryPortions.Number(edited["kcal"]), Is.EqualTo(50));
+        meal.Add(Card(Food));
+        var mixed = meal.Build(template, "Lunch", "Notes");
+        Assert.That(mixed["type"]!.ToString(), Is.EqualTo("food"));
+        Assert.That(mixed["unit"], Is.Null);
+        var legacy = DiaryPortions.ManualPortion(Date, "Juice", 250, "ml", new Nutrients(40, 0, 10, 0, 0), true);
+        var converted = DiaryPortions.Edit(legacy, "Juice", "Notes", 125, "ml", null);
+        Assert.That(converted["type"]!.ToString(), Is.EqualTo("drink"));
+        Assert.That(DiaryPortions.Number(converted["kcal"]), Is.EqualTo(50));
+        Assert.That(legacy["type"]!.ToString(), Is.EqualTo("food"));
+        var remaining = DiaryPortions.EditIngredients(mixed, "Juice", "Notes", [250, null]);
+        Assert.That(JsonNode.DeepEquals(drink, remaining), Is.True);
+    }
+
+    /// <summary>Checks historical copy identity, removal, precision and rejection without source mutation.</summary>
+    [Test]
+    public void CopiedMealUsesIndependentIngredientSnapshots()
+    {
+        var meal = new MealDraftViewModel();
+        meal.Add(Card(Food));
+        meal.Add(Card(Drink));
+        var source = meal.Build(DiaryPortions.Create(Date, false, null), "Lunch", "Notes");
+        source["extension"] = "retain";
+        var copy = DiaryPortions.Copy(source, Date.AddDays(1));
+        Assert.That(copy["date"]!.ToString(), Is.EqualTo("2026-12-29"));
+        Assert.That(copy["id"]!.ToString(), Is.Not.EqualTo(source["id"]!.ToString()));
+        Assert.Throws<DataStoreException>(() => DiaryPortions.EditIngredients(copy, "Lunch", "", [null, null]));
+        Assert.Throws<DataStoreException>(() => DiaryPortions.EditIngredients(copy, "Lunch", "", [-1, 100]));
+        var corrected = DiaryPortions.EditIngredients(copy, "Lunch", "Notes", [50, 100],
+            [new Nutrients(90, 2, 4, 1, 0), null]);
+        Assert.That(DiaryPortions.Number(corrected["kcal"]), Is.EqualTo(85));
+        Assert.That(DiaryPortions.Number(corrected["ingredientItems"]![0]!["per100g"]!["kcal"]), Is.EqualTo(90));
+        Assert.Throws<DataStoreException>(() => DiaryPortions.EditIngredients(copy, "Lunch", "", [50]));
+        Assert.Throws<DataStoreException>(() => DiaryPortions.EditIngredients(copy, "Lunch", "", [50, 100],
+            [new Nutrients(-1, 0, 0, 0, 0), null]));
+        var edited = DiaryPortions.EditIngredients(copy, "Lunch", "Notes", [50.12349, null]);
+        Assert.That(edited["extension"]!.ToString(), Is.EqualTo("retain"));
+        Assert.That(edited["ingredients"]!.ToString(), Is.EqualTo("Oats (50.123 g)"));
+        Assert.That(DiaryPortions.Number(edited["grams"]), Is.EqualTo(50.12349));
+        Assert.That(DiaryPortions.Number(edited["kcal"]), Is.EqualTo(40.098792).Within(1e-12));
+        Assert.That(DiaryPortions.Number(copy["kcal"]), Is.EqualTo(120));
+        copy["ingredientItems"]![0]!["name"] = "Changed";
+        Assert.That(source["ingredientItems"]![0]!["name"]!.ToString(), Is.EqualTo("Oats"));
+    }
+
+    /// <summary>Checks custom intake scaling, recovery and verification against an unchanged recipe.</summary>
+    /// <returns>Completion of the source verification.</returns>
+    [Test]
+    public async Task CustomRecipeKeepsOriginalAndCanReturnToStandard()
+    {
+        var recipe = new NutritionRecipe(1, "Porridge", 200, null, 80, 4, 8, 2, 1,
+            [new(1, "Oats", "g", 100, 80, 4, 8, 2, 1)]);
+        var card = Card(recipe);
+        Assert.That(card.Ingredients(100).Single().Amount, Is.EqualTo(50));
+        Assert.Throws<DataStoreException>(() => card.Customize(100, []));
+        Assert.Throws<DataStoreException>(() => card.Customize(100, [0]));
+        Assert.That(card.Portion, Is.Null);
+        card.Customize(100, [75]);
+        var item = DiaryPortions.RegistrationIngredient(card.Portion!);
+        Assert.That(item["entryMode"]!.ToString(), Is.EqualTo("recipe-custom"));
+        Assert.That(DiaryPortions.Number(item["grams"]), Is.EqualTo(150));
+        Assert.That(DiaryPortions.Number(item["kcal"]), Is.EqualTo(60));
+        Assert.That(DiaryPortions.Number(item["ingredientItems"]![0]!["grams"]), Is.EqualTo(75));
+        Assert.That(DiaryPortions.Number(item["recipeIngredients"]![0]!["amount"]), Is.EqualTo(100));
+        Assert.That(await card.VerifyAsync(Date, default), Is.False);
+        card.Update(100, null);
+        Assert.That(DiaryPortions.Number(card.Portion!["kcal"]), Is.EqualTo(40));
     }
 }

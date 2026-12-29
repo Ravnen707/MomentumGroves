@@ -73,6 +73,13 @@ public partial class SupabaseProviderTests
         Assert.ThrowsAsync<DataStoreException>(() => store.SaveCompletionAsync("a", sunday, false));
         Assert.That((await store.SaveCompletionAsync("a", sunday, false)).Status, Is.EqualTo("missing"));
         Assert.That((await store.SaveCompletionAsync("a", sunday, false)).Completed, Is.False);
+        Assert.That(handler.RpcBodies, Has.Count.EqualTo(6));
+        foreach (var body in handler.RpcBodies)
+        {
+            using var request = System.Text.Json.JsonDocument.Parse(body);
+            Assert.That(request.RootElement.GetProperty("selected_date").GetString(), Is.EqualTo("2026-01-04"));
+        }
+
         Assert.That(handler.Remaining, Is.Zero);
     }
 

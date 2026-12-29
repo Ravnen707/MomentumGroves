@@ -29,6 +29,8 @@ public sealed class DiaryPortionsTests
         Assert.That(preview["id"]!.ToString(), Is.EqualTo(template["id"]!.ToString()));
     }
 
+    /// <summary>Checks proportional scaling with or without a legacy manual basis.</summary>
+    /// <param name="legacyMobile">Whether a stale basis accompanies the original totals.</param>
     [TestCase(false)]
     [TestCase(true)]
     public void WebAndLegacyMobileEntriesRoundTripThroughTheSharedDiaryJson(bool legacyMobile)
@@ -52,7 +54,8 @@ public sealed class DiaryPortionsTests
 
         Assert.That(DiaryPortions.IsManualFood(webEntry), Is.True);
         var amountOnlyEdit = DiaryPortions.Edit(webEntry, "Lunch", "", 600, "g", null);
-        Assert.That(ReadNutrition(amountOnlyEdit), Is.EqualTo(new Nutrients(1380, 75, 138, 56, 7)));
+        Assert.That(ReadNutrition(amountOnlyEdit), Is.EqualTo(new Nutrients(828000d / 554, 45000d / 554,
+            82800d / 554, 33600d / 554, 4200d / 554)));
 
         var edited = DiaryPortions.Edit(webEntry, "Lunch", "Updated", 554, "g", ManualTotals);
         var reopened = Reopen(edited);
@@ -62,11 +65,14 @@ public sealed class DiaryPortionsTests
         Assert.That(reopened["notes"]!.ToString(), Is.EqualTo("Updated"));
         Assert.That(JsonNode.DeepEquals(reopened, DiaryPortions.Edit(reopened, "Lunch", "Updated", 554, "g", null)),
             Is.True);
-        AssertManualPortion(DiaryPortions.Edit(reopened, "Lunch", "Updated", 600, "g", null), "g", 600);
+        var doubled = DiaryPortions.Edit(reopened, "Lunch", "Updated", 1108, "g", null);
+        Assert.That(ReadNutrition(doubled), Is.EqualTo(new Nutrients(2800, 152, 280, 116, 14.8)));
+        Assert.That(ReadNutrition(DiaryPortions.RegistrationIngredient(doubled)), Is.EqualTo(ReadNutrition(doubled)));
     }
 
+    /// <summary>Scales legacy totals while retaining absent fibre.</summary>
     [Test]
-    public void LegacyStandaloneManualEntryKeepsTotalsAndUnknownFibreWhenQuantityChanges()
+    public void LegacyStandaloneManualEntryScalesTotalsAndKeepsUnknownFibre()
     {
         var original = (JsonObject)JsonNode.Parse("""
                                                   {"type":"food","name":"Lunch","source":"Manuel registrering","unit":"g","grams":500,
@@ -74,7 +80,7 @@ public sealed class DiaryPortionsTests
                                                   """)!;
         var edited = DiaryPortions.Edit(original, "Lunch", "", 554, "g", null);
 
-        Assert.That(ReadNutrition(edited), Is.EqualTo(ManualTotals with { Fiber = null }));
+        Assert.That(ReadNutrition(edited), Is.EqualTo(new Nutrients(1551.2, 84.208, 155.12, 64.264, null)));
         Assert.That(DiaryPortions.Number(edited["grams"]), Is.EqualTo(554));
     }
 

@@ -13,6 +13,28 @@ public class MealItemViewModel
     private readonly Func<CancellationToken, Task<(object? Source, bool Cached)>>? _reload;
     private readonly double? _recipeSize;
     private double? _pieceSize;
+
+    /// <summary>Returns the original ingredient quantities scaled to the current portion.</summary>
+    /// <param name="amount">Selected recipe amount.</param>
+    /// <returns>Independent editor values in source order.</returns>
+    public (string Name, string Unit, double Amount)[] Ingredients(double amount)
+    {
+        var parts = DiaryPortions.RegistrationIngredient(_source)["recipeIngredients"]!.AsArray();
+        var factor = NutritionPortions.ConvertRecipeAmount(amount, Unit == "pc" ? 1 : InitialAmount, true)
+                     ?? throw new DataStoreException("Check the recipe portion.");
+        return parts.Select(part => (part!["name"]!.ToString(), part["unit"]!.ToString(),
+            DiaryPortions.Number(part["amount"])!.Value * factor)).ToArray();
+    }
+
+    /// <summary>Replaces only the draft portion with adjusted recipe ingredients.</summary>
+    /// <param name="amount">Selected portion before adjustment.</param>
+    /// <param name="amounts">New raw quantities.</param>
+    public void Customize(double amount, IReadOnlyList<double> amounts)
+    {
+        Portion = null;
+        Portion = DiaryPortions.Customize(_source, amount, Unit, amounts);
+    }
+
     public string Name { get; }
     public string Kind { get; }
     public string Measurement { get; }
@@ -97,12 +119,6 @@ public class MealItemViewModel
     public void Update(double amount, Nutrients? nutrition)
     {
         Portion = null;
-        if (ManualTotals)
-        {
-            Portion = DiaryPortions.Edit(_source, Name, "", amount, Unit, nutrition ?? Basis, registration: true);
-            return;
-        }
-
         var basis = nutrition == null ? _source : DiaryPortions.WithNutrition(_source, nutrition);
         Portion = DiaryPortions.Edit(basis, Name, "", amount, Unit, null, true, _pieceSize);
     }

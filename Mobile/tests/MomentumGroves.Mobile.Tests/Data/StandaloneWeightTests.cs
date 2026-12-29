@@ -12,6 +12,28 @@ public class StandaloneWeightTests
 {
     private static readonly DateOnly Day = new(2028, 2, 29);
 
+    /// <summary>Checks that measured history projects an enabled milestone and deletion removes the estimate.</summary>
+    /// <returns>Completion of the isolated history edits.</returns>
+    [Test]
+    public async Task ForecastTracksChangesToMeasuredHistory()
+    {
+        using var files = new TemporaryAppFiles();
+        var model = new WeightProgressViewModel(new WeightStore(null, files), new DataProvider(false));
+        await model.ApplyAsync("read", Day, null);
+        await model.ApplyAsync("milestone", Day, 75);
+        await model.ApplyAsync("enable", Day, null);
+        for (var index = 0; index < 6; index++)
+        {
+            await model.ApplyAsync("weighed", Day.AddDays(index * 3), 90 - index);
+        }
+
+        Assert.That(model.Forecast.Status, Is.EqualTo("estimated"));
+        Assert.That(model.Forecast.Date, Is.GreaterThan(Day.AddDays(15)));
+        Assert.That(model.Forecast.WeeklyRate, Is.LessThan(0));
+        await model.ApplyAsync("delete", Day, null);
+        Assert.That(model.Forecast.Date, Is.Null);
+    }
+
     /// <summary>Checks ordering, skipped dates, revisions, goal settings and deletion across independent editors.</summary>
     /// <returns>The completed sequence of local reads and writes.</returns>
     [Test]

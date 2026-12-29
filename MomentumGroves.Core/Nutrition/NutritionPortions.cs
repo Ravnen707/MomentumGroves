@@ -5,6 +5,48 @@ namespace MomentumGroves.Core.Nutrition;
 /// <summary>Quantity rules for nutrition measured in a single, consistent unit.</summary>
 public static class NutritionPortions
 {
+    /// <summary>Retains user-entered meal names when adding a source.</summary>
+    /// <param name="current">Current meal name.</param>
+    /// <param name="source">Suggested source name.</param>
+    /// <returns>The current name or the suggestion for a blank field.</returns>
+    public static string MealName(string? current, string source)
+    {
+        return string.IsNullOrWhiteSpace(current) ? source : current;
+    }
+
+    /// <summary>Identifies a standalone manual volume with a per-100 ml basis in a meal draft.</summary>
+    /// <param name="count">Number of ingredients.</param>
+    /// <param name="unit">Common unit or null for mixed measurements.</param>
+    /// <param name="source">First ingredient origin.</param>
+    /// <param name="mode">First ingredient measurement mode.</param>
+    /// <returns>Whether to persist a drink when a density is available.</returns>
+    public static bool ManualDrink(int count, string? unit, string? source, string? mode)
+    {
+        return count == 1 && unit == "ml" && (source is "Manual entry" or "Manuel registrering") && mode == "search";
+    }
+
+    /// <summary>Scales the entered nutrition from a fixed manual portion without display rounding.</summary>
+    /// <param name="basis">Totals entered at the reference quantity.</param>
+    /// <param name="amount">New quantity.</param>
+    /// <param name="reference">Original quantity.</param>
+    /// <returns>Proportional totals or null for an unusable result.</returns>
+    public static Nutrients? ManualTotals(Nutrients basis, double amount, double reference)
+    {
+        var scaled = new Nutrients(Scale(basis.Kcal, amount, reference), Scale(basis.Protein, amount, reference),
+            Scale(basis.Carbs, amount, reference), Scale(basis.Fat, amount, reference), Scale(basis.Fiber, amount, reference));
+        return NutrientValue.IsValid(scaled) && (basis.Fiber == null || scaled.Fiber != null) ? scaled : null;
+    }
+
+    /// <summary>Formats a diary description without changing the saved quantity.</summary>
+    /// <param name="name">Ingredient name.</param>
+    /// <param name="amount">Measured quantity.</param>
+    /// <param name="unit">Stored unit.</param>
+    /// <returns>Invariant ingredient caption.</returns>
+    public static string Describe(string name, double? amount, string unit)
+    {
+        return FormattableString.Invariant($"{name} ({amount:0.###} {unit})");
+    }
+
     /// <summary>Upper bound for top-level grams and nutrients in the Mobile diary save RPC.</summary>
     public const double MaximumDiaryValue = 1e100;
 

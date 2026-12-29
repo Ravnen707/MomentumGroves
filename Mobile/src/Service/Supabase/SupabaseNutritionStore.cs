@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MomentumGroves.Core.Dates;
 using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 
@@ -61,8 +62,14 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="profile">The calculator profile.</param>
     /// <param name="version">The settings version observed when editing began.</param>
     /// <returns>The confirmed settings and authoritative targets.</returns>
+    /// <exception cref="DataStoreException">An invalid body-fat percentage cannot be submitted or queued.</exception>
     public Task<NutritionSettings> SaveSettingsAsync(DateOnly date, NutritionProfile profile, string version)
     {
+        if (profile.BodyFatPercent is double percent && !NutritionCalculator.ValidBodyFat(percent))
+        {
+            throw new DataStoreException("Enter a valid body-fat percentage.");
+        }
+
         return WriteAsync<NutritionSettings>("mobile_save_nutrition_settings", "settings", date, "Save targets",
             new()
             {

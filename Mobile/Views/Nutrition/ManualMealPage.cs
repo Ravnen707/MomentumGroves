@@ -1,4 +1,6 @@
 using MomentumGroves.Mobile.Data;
+using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.ViewModels;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
@@ -17,6 +19,9 @@ public class ManualMealPage : ContentPage
     private readonly Action<MealItemViewModel> _add;
     private readonly Func<bool> _current;
     private bool _added;
+    private Nutrients? _basis;
+    private double _reference;
+    private bool _scaling;
 
     /// <summary>Creates a one-off food or drink for the calling meal.</summary>
     /// <param name="date">The selected diary date.</param>
@@ -33,6 +38,12 @@ public class ManualMealPage : ContentPage
         _name.MaxLength = 200;
         _quantity.Text = "100";
         _quantity.Unfocused += FormatMeasurement;
+        if (!drink)
+        {
+            _nutrition.Changed += CaptureTotals;
+            _quantity.TextChanged += (_, _) => ScaleTotals();
+        }
+
         _unit.SetDynamicResource(Picker.TextColorProperty, NutritionLayout.Ink);
         _status.IsVisible = false;
         var fields = new VerticalStackLayout { Padding = 12, Spacing = 12 };
@@ -44,6 +55,57 @@ public class ManualMealPage : ContentPage
         fields.Children.Add(NutritionLayout.FormActions(Action("Cancel", () => Navigation.PopAsync()),
             Action("Add to meal", AddAsync, true)));
         Content = new ScrollView { Content = fields };
+    }
+
+    /// <summary>Anchors revised totals to the quantity at which they were entered.</summary>
+    private void CaptureTotals()
+    {
+        if (_scaling)
+        {
+            return;
+        }
+
+        _basis = null;
+        if (TryReadNumber(_quantity, out _reference) && _reference > 0)
+        {
+            try
+            {
+                var values = NutrientValue.ResolveInput(_nutrition.Read());
+                _basis = NutrientValue.IsValid(values) ? values : null;
+            }
+            catch (DataStoreException error)
+            {
+                SetStatus(_status, error.Message, "ErrorColor");
+            }
+        }
+    }
+
+    /// <summary>Refreshes manual food totals from the unrounded reference portion.</summary>
+    private void ScaleTotals()
+    {
+        if (_basis == null || !TryReadNumber(_quantity, out var amount) || amount <= 0)
+        {
+            return;
+        }
+
+        var values = NutritionPortions.ManualTotals(_basis, amount, _reference);
+        if (values == null)
+        {
+            SetStatus(_status, "Check the portion size.", "ErrorColor");
+            _status.IsVisible = true;
+            return;
+        }
+
+        _scaling = true;
+        try
+        {
+            _nutrition.SetValues(values);
+            _status.IsVisible = false;
+        }
+        finally
+        {
+            _scaling = false;
+        }
     }
 
     /// <summary>Validates the portion and appends it once without submitting the diary.</summary>
@@ -58,8 +120,10 @@ public class ManualMealPage : ContentPage
         try
         {
             var unit = _drink ? "ml" : _unit.SelectedItem?.ToString() ?? "";
-            var item = new MealItemViewModel(_date, _name.Text ?? "", ReadNumber(_quantity)!.Value, unit,
-                _nutrition.Read(), _drink);
+            var amount = ReadNumber(_quantity)!.Value;
+            var values = _basis == null ? _nutrition.Read() : NutritionPortions.ManualTotals(_basis, amount, _reference)
+                ?? throw new DataStoreException("Check the portion size.");
+            var item = new MealItemViewModel(_date, _name.Text ?? "", amount, unit, values, _drink);
             _add(item);
             _added = true;
             await Navigation.PopAsync();

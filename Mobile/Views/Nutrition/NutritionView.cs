@@ -552,10 +552,13 @@ internal sealed class NutritionView : ContentView
             Action("Move", () => card.BindingContext is DiaryEntry entry ? OpenMoveAsync(entry) : Task.CompletedTask),
             Action("Delete", () => card.BindingContext is DiaryEntry entry ? DeleteAsync(entry) : Task.CompletedTask,
                 destructive: true)));
+        var copy = Action("Copy meal", () => card.BindingContext is DiaryEntry entry ? OpenCopyAsync(entry) : Task.CompletedTask);
+        card.Children.Add(copy);
         card.BindingContextChanged += (_, _) =>
         {
             if (card.BindingContext is DiaryEntry entry)
             {
+                copy.IsVisible = entry.Entry["type"]?.ToString() != "drink";
                 title.Text = entry.Entry["name"]?.ToString();
                 var quantity = EntryQuantity(entry);
                 var calories = NutritionPrecision.Field(DiaryPortions.Number(entry.Entry["kcal"]));
@@ -714,6 +717,37 @@ internal sealed class NutritionView : ContentView
                 _queueStatus.IsVisible = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Opens a destination picker with a stable registration identity across retries.
+    /// </summary>
+    /// <param name="entry">Displayed meal snapshot.</param>
+    /// <returns>The navigation task.</returns>
+    private Task OpenCopyAsync(DiaryEntry entry)
+    {
+        var date = Date;
+        var copy = DiaryPortions.Copy(entry.Entry, date);
+        return OpenAsync(() => new MoveDiaryEntryPage(entry.Entry["name"]?.ToString() ?? "Meal", date,
+            async destination =>
+            {
+                copy["date"] = CalendarDate.ToKey(destination);
+                try
+                {
+                    var saved = await _store.SaveEntryAsync(destination, copy, null);
+                    if (destination == date)
+                    {
+                        ApplyEntry(date, saved);
+                    }
+
+                    SetStatus(_status, $"Meal copied to {destination:d}.");
+                }
+                catch (NutritionQueuedException exception)
+                {
+                    SetStatus(_status, exception.Message, "ErrorColor");
+                    throw;
+                }
+            }, true));
     }
 
     /// <summary>

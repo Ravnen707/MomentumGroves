@@ -16,6 +16,35 @@ public partial class SupabaseProviderTests
     private const string EmptyDay = """{"status":"ok","date":"2026-06-15","entries":[],"fiberActive":true}""";
     private const string FlagsSaved = """{"status":"saved","sickDay":true,"cheatDay":false}""";
 
+    /// <summary>Checks that a copy survives restart as one independent insert for the destination date.</summary>
+    /// <returns>Completion of the isolated offline replay.</returns>
+    [Test]
+    public async Task CopiedMealReplaysAsNewRegistration()
+    {
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var network = new TestConnectivity();
+        var original = CreateBreakfast();
+        var destination = DiaryDate.AddDays(1);
+        var copy = DiaryPortions.Copy(original, destination);
+        var saved = """{"status":"saved","version":"copy","entry":""" + copy.ToJsonString() + "}";
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn),
+            _ => ScriptedHttpHandler.Json(saved));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        Assert.ThrowsAsync<NutritionQueuedException>(() => store.SaveEntryAsync(destination, copy, null));
+        var reopened = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files), network);
+        await VerifyBreakfastReplayAsync(reopened, network, handler, copy);
+        var request = JsonNode.Parse(handler.RpcBodies.Single())!;
+        Assert.That(request["selected_date"]!.ToString(), Is.EqualTo("2026-06-16"));
+        Assert.That(request["expected_version"], Is.Null);
+        Assert.That(copy["id"]!.ToString(), Is.Not.EqualTo(original["id"]!.ToString()));
+        Assert.That(original["date"]!.ToString(), Is.EqualTo("2026-06-15"));
+    }
+
     /// <summary>Verifies that a combined registration survives offline storage and replay as one write.</summary>
     /// <returns>The completed offline save, reopen and replay check.</returns>
     [Test]
@@ -382,6 +411,9 @@ public partial class SupabaseProviderTests
             new NutritionOfflineStorage(persistence, storage, Config, files), network);
         var before = await store.ReadSettingsAsync(DiaryDate, default);
         Assert.That(before.IsCached, Is.False);
+        Assert.ThrowsAsync<DataStoreException>(() => store.SaveSettingsAsync(DiaryDate,
+            new(82, 70, 180, 30, "male", true, false, 0, 0, 100, 2, 30), before.Version));
+        Assert.That(await store.PendingAsync(), Is.Empty);
         var result = await store.SaveSettingsAsync(DiaryDate,
             new(82, 70, 180, 30, "male", true, false, 0, 0, null, 2, 30), before.Version);
         Assert.That(result.Version, Is.EqualTo("updated"));

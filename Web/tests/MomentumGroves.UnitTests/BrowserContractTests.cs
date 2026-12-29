@@ -88,4 +88,44 @@ public class BrowserContractTests
     {
         Assert.That(NutritionExports.Calculate(85, 75, 180, age, "male", true, days, 500, 20, 2, 30), Is.Empty);
     }
+
+    /// <summary>Checks that only the missing measurement sentinel bypasses percentage validation.</summary>
+    /// <param name="fat">Optional measurement.</param>
+    /// <param name="valid">Whether targets should be available.</param>
+    [TestCase(double.NaN, true)]
+    [TestCase(0, false)]
+    [TestCase(0.1, true)]
+    [TestCase(99.9, true)]
+    [TestCase(100, false)]
+    public void BodyFatPreviewUsesSharedLimits(double fat, bool valid)
+    {
+        var result = NutritionExports.Calculate(85, 75, 180, 30, "male", true, 2, 500, fat, 2, 30);
+        Assert.That(result.Length > 0, Is.EqualTo(valid));
+    }
+
+    /// <summary>Checks browser adapters for meal metadata, classification and forecast serialization.</summary>
+    [Test]
+    public void AlignmentExportsPreserveSharedOutcomes()
+    {
+        Assert.That(NutritionExports.MealName("Lunch", "Soup"), Is.EqualTo("Lunch"));
+        Assert.That(NutritionExports.MealName(" ", "Soup"), Is.EqualTo("Soup"));
+        Assert.That(NutritionExports.ManualDrink(1, "ml", "Manual entry", "search"), Is.True);
+        Assert.That(NutritionExports.ManualDrink(2, "ml", "Manual entry", "search"), Is.False);
+        Assert.That(NutritionExports.ManualDrink(1, "ml", "Manual entry", "manual"), Is.False);
+        Assert.That(NutritionExports.ValidExerciseWeight("-1"), Is.False);
+        Assert.That(NutritionExports.ManualTotals([], 2, 1), Is.Empty);
+        Assert.That(NutritionExports.ManualTotals([10, 2, 4, 1, 1], 0, 1), Is.Empty);
+        var scaled = NutritionExports.ManualTotals([10, 2, 4, 1, double.NaN], 3, 2);
+        Assert.That(scaled[..4], Is.EqualTo(new[] { 15, 3, 6, 1.5 }));
+        Assert.That(scaled[4], Is.NaN);
+        Assert.That(NutritionExports.DescribeIngredient("Soup", 1.234567, "ml"), Is.EqualTo("Soup (1.235 ml)"));
+        Assert.That(NutritionExports.CustomAmount(150, "g", 100, [50, 30], ["g", "g"]), Is.EqualTo(120));
+        Assert.That(NutritionExports.Forecast([], [1], 80), Is.EqualTo("unavailable"));
+        Assert.That(NutritionExports.Forecast(["2026-02-31"], [85], 80), Is.EqualTo("unavailable"));
+        Assert.That(NutritionExports.Forecast([], [], 80), Is.EqualTo("insufficient"));
+        var result = NutritionExports.Forecast(
+            ["2026-01-01", "2026-01-05", "2026-01-09", "2026-01-13", "2026-01-17", "2026-01-21"],
+            [90, 89, 88, 87, 86, 85], 80);
+        Assert.That(result, Is.EqualTo("2026-02-10|-1.75"));
+    }
 }

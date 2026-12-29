@@ -1,3 +1,4 @@
+import {validExerciseWeight} from './nutrition-runtime.js';
 import {saveDialog} from "../modals/save-dialog.js";
 import {read, write, DONE_KEY, showDataError} from "../core/storage.js";
 import {esc, setText, localDate, shift, monday} from "../core/utils.js";
@@ -254,7 +255,15 @@ function renderTraining() {
     };
     const collect = () => {
         const group = currentGroup();
-        if (!group) return;
+        if (!group) return true;
+        for (const input of root.querySelectorAll('[data-field="kg"]')) {
+            if (!validExerciseWeight(input.value)) {
+                saveVersion++;
+                setText('#save-message', 'Enter a weight of zero or more kilograms.');
+                input.focus();
+                return false;
+            }
+        }
         root.querySelectorAll('[data-box-id]').forEach(section => {
             const box = group.programmes.find(x => x.id === section.dataset.boxId);
             if (!box) return;
@@ -266,10 +275,11 @@ function renderTraining() {
                 return {
                     ...old, name: get('name').trim(), description: get('description').trim(), type: get('type'),
                     sets: Math.max(0, Number(get('sets')) || 0), reps: get('reps').trim(),
-                    kg: Math.max(0, Number(get('kg')) || 0), minutes: Math.max(0, Number(get('minutes')) || 0)
+                    kg: Number(get('kg').replace(',', '.')), minutes: Math.max(0, Number(get('minutes')) || 0)
                 };
             });
         });
+        return true;
     };
     const imageDialog = document.querySelector('#training-image-dialog');
     const imageGallery = imageDialog.querySelector('[data-image-gallery]');
@@ -458,8 +468,8 @@ function renderTraining() {
                             step="1" value="${Number(x.sets) || 0}"></label>
                         <label class="training-strength-field">Reps<input data-field="reps" type="text" value="${esc(
                             String(x.reps ?? ''))}"></label>
-                        <label class="training-strength-field">Kg<input data-field="kg" type="number" min="0" step="0.5"
-                            value="${Number(x.kg) || 0}"></label>
+                        <label class="training-strength-field">Kg<input data-field="kg" type="number" min="0" step="any"
+                            value="${esc(String(x.kg ?? 0).replace(',', '.'))}"></label>
                         <label class="training-cardio-field">Minutter<input data-field="minutes" type="number" min="0"
                             step="1" value="${Number(x.minutes) || 0}"></label></div></div></article>`;
             }).join('');
@@ -491,7 +501,7 @@ function renderTraining() {
             const id = section.dataset.boxId;
             const find = () => programmes.findIndex(box => String(box.id) === id);
             section.querySelector('[data-add-exercise]').addEventListener('click', () => {
-                collect();
+                if (!collect()) return;
                 programmes[find()].exercises.push({
                     ...exercise('New exercise'),
                     description: '',
@@ -503,7 +513,7 @@ function renderTraining() {
                 draw();
             });
             section.querySelectorAll('[data-exercise-move]').forEach(button => button.addEventListener('click', () => {
-                collect();
+                if (!collect()) return;
                 const list = programmes[find()].exercises;
                 const index = Number(button.closest('[data-exercise-index]').dataset.exerciseIndex);
                 const other = index + (button.dataset.exerciseMove === 'up' ? -1 : 1);
@@ -515,19 +525,19 @@ function renderTraining() {
             section.querySelectorAll('[data-field="type"]').forEach(input => input.addEventListener('change', () => {
                 const group = input.closest('.training-exercise-inputs');
                 group.classList.toggle('is-cardio', input.value === 'cardio');
-                collect();
+                if (!collect()) return;
                 persist();
             }));
             section.querySelectorAll('[data-remove-exercise]').forEach(button => button.addEventListener('click',
                 () => {
-                collect();
+                if (!collect()) return;
                 programmes[find()].exercises.splice(Number(button.closest('[data-exercise-index]')
                     .dataset.exerciseIndex), 1);
                 persist();
                 draw();
             }));
             section.querySelectorAll('[data-image-picker]').forEach(button => button.addEventListener('click', () => {
-                collect();
+                if (!collect()) return;
                 const index = Number(button.closest('[data-exercise-index]').dataset.exerciseIndex);
                 imageTarget = programmes[find()].exercises[index];
                 imageStatus.textContent = '';
@@ -538,7 +548,7 @@ function renderTraining() {
                 imageDialog.showModal();
             }));
             section.querySelectorAll('[data-image-remove]').forEach(button => button.addEventListener('click', () => {
-                collect();
+                if (!collect()) return;
                 const selectedExercise =
                     programmes[find()].exercises[Number(button.closest('[data-exercise-index]').dataset.exerciseIndex)];
                 selectedExercise.image = '';
@@ -548,13 +558,13 @@ function renderTraining() {
             }));
             section.querySelector('[data-remove-box]').addEventListener('click', () => {
                 if (!confirm('Delete this training programme and its exercises?')) return;
-                collect();
+                if (!collect()) return;
                 programmes.splice(find(), 1);
                 persist();
                 draw();
             });
             section.querySelectorAll('[data-move]').forEach(button => button.addEventListener('click', () => {
-                collect();
+                if (!collect()) return;
                 const index = find(), other = index + (button.dataset.move === 'up' ? -1 : 1);
                 if (other < 0 || other >= programmes.length) return;
                 [programmes[index], programmes[other]] = [programmes[other], programmes[index]];
@@ -563,7 +573,7 @@ function renderTraining() {
             }));
             section.querySelectorAll('[data-title],[data-subtitle],[data-field]').forEach(input =>
                 input.addEventListener('change', () => {
-                collect();
+                if (!collect()) return;
                 persist();
             }));
             section.querySelectorAll('[data-done]').forEach(input => {
@@ -575,7 +585,7 @@ function renderTraining() {
         const button = event.target.closest('[data-program]');
         if (!button || button.dataset.program === active) return;
         if (currentGroup()) {
-            collect();
+            if (!collect()) return;
         }
         active = button.dataset.program;
         draw();
@@ -583,7 +593,7 @@ function renderTraining() {
     });
 
     addBox.addEventListener('click', () => {
-        collect();
+        if (!collect()) return;
         currentGroup().programmes.push({
             id: crypto.randomUUID(),
             title: 'New programme',
@@ -600,6 +610,7 @@ function renderTraining() {
     const groupMessage = groupForm.querySelector('output');
     let groupToRename;
     const openGroupDialog = (group = null) => {
+        if (!collect()) return;
         groupToRename = group;
         groupDialog.querySelector('h2').textContent = group ? 'Rename programme group' : 'New programme group';
         groupName.value = group?.name ?? '';
@@ -622,7 +633,10 @@ function renderTraining() {
         }
         const submit = groupForm.querySelector('[type="submit"]');
         const saved = await saveDialog(groupDialog, submit, groupMessage, async report => {
-            collect();
+            if (!collect()) {
+                report('Check exercise weights before saving.');
+                return false;
+            }
             const group = groupToRename ?? {id: crypto.randomUUID(), programmes: []};
             const previousName = group.name;
             group.name = name;
@@ -640,7 +654,7 @@ function renderTraining() {
     });
 
     dashboardGroup.addEventListener('click', () => {
-        collect();
+        if (!collect()) return;
         const group = currentGroup();
         settings.dashboardGroupId = group.id;
         dashboardGroup.setAttribute('aria-pressed', 'true');
@@ -648,7 +662,7 @@ function renderTraining() {
         renderCompletion();
     });
     saveButton.addEventListener('click', () => {
-        collect();
+        if (!collect()) return;
         persist();
     });
     document.addEventListener('momentum-date-change', () => {

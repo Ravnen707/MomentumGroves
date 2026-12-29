@@ -10,6 +10,110 @@ namespace MomentumGroves.Browser;
 [SupportedOSPlatform("browser")]
 public static partial class NutritionExports
 {
+    /// <summary>Adapts custom recipe ingredient measurements to the shared calculation.</summary>
+    /// <param name="amount">Original portion.</param>
+    /// <param name="unit">Portion unit.</param>
+    /// <param name="raw">Original raw sum.</param>
+    /// <param name="amounts">Ingredient quantities.</param>
+    /// <param name="units">Ingredient units.</param>
+    /// <returns>Adjusted portion size.</returns>
+    [JSExport]
+    public static double CustomAmount(double amount, string unit, double raw, double[] amounts, string[] units)
+    {
+        return RecipeNutrition.CustomAmount(amount, unit, raw, amounts.Zip(units));
+    }
+
+    /// <summary>Chooses a meal name when a source is added.</summary>
+    /// <param name="current">Current heading.</param>
+    /// <param name="source">Suggested heading.</param>
+    /// <returns>The retained or suggested name.</returns>
+    [JSExport]
+    public static string MealName(string current, string source)
+    {
+        return NutritionPortions.MealName(current, source);
+    }
+
+    /// <summary>Classifies manual volume ingredients for storage.</summary>
+    /// <param name="count">Ingredient count.</param>
+    /// <param name="unit">Measurement unit.</param>
+    /// <param name="source">Source label.</param>
+    /// <param name="mode">Entry mode.</param>
+    /// <returns>Whether this is a standalone manual drink.</returns>
+    [JSExport]
+    public static bool ManualDrink(int count, string unit, string source, string mode)
+    {
+        return NutritionPortions.ManualDrink(count, unit, source, mode);
+    }
+
+    /// <summary>Scales manual food totals in the same order as diary snapshots.</summary>
+    /// <param name="values">Energy, protein, carbohydrate, fat and optional fibre.</param>
+    /// <param name="amount">Requested amount.</param>
+    /// <param name="reference">Quantity for the original totals.</param>
+    /// <returns>New totals or an empty array when scaling fails.</returns>
+    [JSExport]
+    public static double[] ManualTotals(double[] values, double amount, double reference)
+    {
+        if (values.Length != 5)
+        {
+            return [];
+        }
+
+        var totals = NutritionPortions.ManualTotals(new(values[0], values[1], values[2], values[3],
+            double.IsNaN(values[4]) ? null : values[4]), amount, reference);
+        return totals == null ? [] : [totals.Kcal!.Value, totals.Protein!.Value, totals.Carbs!.Value,
+            totals.Fat!.Value, totals.Fiber ?? double.NaN];
+    }
+
+    /// <summary>Validates exercise editor input before submission.</summary>
+    /// <param name="text">Unmodified field text.</param>
+    /// <returns>Whether the field contains a nonnegative decimal.</returns>
+    [JSExport]
+    public static bool ValidExerciseWeight(string text)
+    {
+        return Core.Training.ExerciseWeight.TryParse(text, out _);
+    }
+
+    /// <summary>Formats a measured item for diary storage.</summary>
+    /// <param name="name">Ingredient name.</param>
+    /// <param name="amount">Measured quantity.</param>
+    /// <param name="unit">Stored unit.</param>
+    /// <returns>Shared caption.</returns>
+    [JSExport]
+    public static string DescribeIngredient(string name, double amount, string unit)
+    {
+        return NutritionPortions.Describe(name, amount, unit);
+    }
+
+    /// <summary>Projects the active goal using chronological trend points.</summary>
+    /// <param name="dates">ISO measurement dates.</param>
+    /// <param name="trends">Smoothed weights.</param>
+    /// <param name="target">Active goal.</param>
+    /// <returns>Status or ISO date followed by the weekly rate.</returns>
+    [JSExport]
+    public static string Forecast(string[] dates, double[] trends, double target)
+    {
+        if (dates.Length != trends.Length)
+        {
+            return "unavailable";
+        }
+
+        var points = new (DateOnly Date, double Trend)[dates.Length];
+        for (var index = 0; index < dates.Length; index++)
+        {
+            if (!DateOnly.TryParseExact(dates[index], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var date))
+            {
+                return "unavailable";
+            }
+
+            points[index] = (date, trends[index]);
+        }
+
+        var result = WeightProgress.Forecast(points, target);
+        return result.Date == null ? result.Status :
+            FormattableString.Invariant($"{result.Date:yyyy-MM-dd}|{result.WeeklyRate:R}");
+    }
+
     /// <summary>Checks a weight or milestone against the shared supported range.</summary>
     /// <param name="kilograms">Entered weight in kilograms.</param>
     /// <returns>Whether the value can be stored.</returns>
@@ -87,8 +191,7 @@ public static partial class NutritionExports
             return [];
         }
 
-        // The browser has always calculated targets even when optional body fat is out of range.
-        double? optionalBodyFat = bodyFat is >= .1 and <= 99.9 ? bodyFat : null;
+        double? optionalBodyFat = double.IsNaN(bodyFat) ? null : bodyFat;
         var profile = new NutritionProfile(weight, targetWeight, height, (int)age, sex, false, includeTraining,
             (int)trainingDays, deficit, optionalBodyFat, proteinFactor, fatPercent);
         try

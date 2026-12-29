@@ -40,6 +40,28 @@ public sealed class NutritionStateTests : DatabaseServiceTests
     }
 
     /// <summary>
+    /// Verifies that an invalid optional percentage rejects both calculator documents.
+    /// </summary>
+    /// <param name="fat">Raw JSON percentage.</param>
+    /// <returns>The isolated read following rejection.</returns>
+    [TestCase("0")]
+    [TestCase("100")]
+    [TestCase("\"bad\"")]
+    public async Task InvalidBodyFatDoesNotCommitTargets(string fat)
+    {
+        var changes = new Dictionary<string, NutritionStateChange>
+        {
+            [Profile] = new(Json("null"), Json("{\"bodyFatPercent\":" + fat + "}")),
+            [Targets] = new(Json("null"), Json("{}"))
+        };
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveNutritionAsync(changes, default));
+        Assert.That(error!.Message, Does.Contain("body-fat"));
+        var saved = await _service.ReadAllAsync(default);
+        Assert.That(saved.ContainsKey(Profile), Is.False);
+        Assert.That(saved.ContainsKey(Targets), Is.False);
+    }
+
+    /// <summary>
     /// Checks that a stale target prevents both calculator writes, even when the profile still matches.
     /// </summary>
     /// <returns>A task that completes after the committed profile and targets are checked.</returns>

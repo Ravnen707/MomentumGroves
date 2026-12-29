@@ -1,7 +1,7 @@
-import {nutritionTotals, portion, portionNutrition} from "../tracking/nutrition-runtime.js";
+import {describeIngredient, nutritionTotals, portion, portionNutrition} from "../tracking/nutrition-runtime.js";
 import {saveDialog} from "../modals/save-dialog.js";
 import {parseDecimal} from "../core/utils.js";
-import {ingredientRow, nutritionSummary, roundFoodAmount} from "./ingredient-row.js?v=meal-edit";
+import {ingredientRow, nutritionSummary} from "./ingredient-row.js?v=meal-edit";
 import {bindNutritionInputs, readNutrition, showMeasurement} from "./nutrition-inputs.js";
 
 export const openEntryEditor = (() => {
@@ -56,8 +56,7 @@ export const openEntryEditor = (() => {
         editingIngredients = true;
         const totals = ingredientTotals();
         showTotals(totals);
-        input('ingredients').value = ingredientItems.map(item =>
-            `${item.name} (${roundFoodAmount(item.grams)} ${item.unit || 'g'})`).join(', ');
+        input('ingredients').value = ingredientItems.map(describeIngredient).join(', ');
         message.textContent = '';
     }
 
@@ -119,6 +118,7 @@ export const openEntryEditor = (() => {
     }
 
     function open(item, callback) {
+        if (item.type === 'drink') item = {...item, grams: item.ml ?? item.grams, unit: 'ml'};
         original = item;
         save = callback;
         editingIngredients = false;
@@ -171,7 +171,7 @@ export const openEntryEditor = (() => {
         };
         const drink = original.type === 'drink';
         const basisKey = drink ? 'per100ml' : 'per100g';
-        if (drink) updated.ml = values.grams;
+        if (drink) Object.assign(updated, {ml: values.grams, unit: 'ml'});
         if (values.grams !== original.grams || nutrientKeys.some(key => values[key] !== (original[key] ?? null))) {
             const basis = portionNutrition(values, 100, values.grams);
             for (const key of nutrientKeys) {

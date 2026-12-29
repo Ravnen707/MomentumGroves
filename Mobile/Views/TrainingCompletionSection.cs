@@ -21,6 +21,9 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
     private CancellationTokenSource? _read;
     private Task? _readTask;
     private DateOnly _weekStart;
+    private DateOnly _requestedDate;
+    public DateOnly? SelectedDate { get; set; }
+    public DateOnly Day => SelectedDate ?? DateOnly.FromDateTime(DateTime.Today);
     private bool _visible, _saving, _refreshAfterSave;
     private bool _changeNeedsRetry;
 
@@ -33,7 +36,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         _store = store;
         IsVisible = false;
         Spacing = 6;
-        var label = Nutrition.NutritionControls.Text("Completed this week");
+        var label = Nutrition.NutritionControls.Text("Completed in selected week");
         label.VerticalOptions = LayoutOptions.Center;
         SemanticProperties.SetDescription(_check, label.Text);
         _check.CheckedChanged += OnCheckedChanged;
@@ -73,13 +76,12 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
     }
 
     /// <summary>
-    /// Refreshes the section if the displayed week has rolled over.
+    /// Refreshes completion when the selected date changes or the live date rolls over.
     /// </summary>
-    /// <returns>The refresh task if the local week changed.</returns>
+    /// <returns>The refresh task if the displayed date changed.</returns>
     public Task RefreshIfWeekChangedAsync()
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        return TrainingWeek.Start(today) != _weekStart ? RefreshAsync() : Task.CompletedTask;
+        return Day != _requestedDate ? RefreshAsync() : Task.CompletedTask;
     }
 
     /// <summary>
@@ -94,10 +96,11 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
             return Task.CompletedTask;
         }
 
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        var start = TrainingWeek.Start(today);
-        if (start != _weekStart)
+        var selectedDate = Day;
+        var start = TrainingWeek.Start(selectedDate);
+        if (selectedDate != _requestedDate)
         {
+            _requestedDate = selectedDate;
             _check.IsEnabled = false;
             _read?.Cancel();
             _weekStart = start;
@@ -116,7 +119,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
             return _readTask;
         }
 
-        _readTask = ReadWeekAsync(_store, today, notice);
+        _readTask = ReadWeekAsync(_store, selectedDate, notice);
         return _readTask;
     }
 
@@ -124,10 +127,10 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
     /// Loads and displays the requested week while the read owns the checkbox state.
     /// </summary>
     /// <param name="store">The active cloud training store.</param>
-    /// <param name="today">The local date sent to the completion RPC.</param>
+    /// <param name="selectedDate">The local date sent to the completion RPC.</param>
     /// <param name="notice">An optional save outcome to display after reconciliation.</param>
     /// <returns>The task that finishes after the read and its UI update.</returns>
-    private async Task ReadWeekAsync(SupabaseTrainingStore store, DateOnly today, string? notice)
+    private async Task ReadWeekAsync(SupabaseTrainingStore store, DateOnly selectedDate, string? notice)
     {
         using var request = new CancellationTokenSource();
         _read = request;
@@ -135,7 +138,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         SetStatus(notice ?? "Loading weekly completion…");
         try
         {
-            var result = await store.ReadCompletionAsync(today, request.Token);
+            var result = await store.ReadCompletionAsync(selectedDate, request.Token);
             if (request.IsCancellationRequested)
             {
                 return;
@@ -187,7 +190,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
 
     /// <summary>Reads the confirmed checkmark without changing completion.</summary>
     /// <param name="id">The stable programme ID.</param>
-    /// <returns>Whether the current week contains a completion.</returns>
+    /// <returns>Whether the selected week contains a completion.</returns>
     public bool IsCompleted(string id)
     {
         return !string.IsNullOrWhiteSpace(id) && _confirmed.GetValueOrDefault(id);
@@ -255,10 +258,10 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         }
 
         _changeNeedsRetry = false;
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        if (TrainingWeek.Start(today) != weekStart)
+        var selectedDate = Day;
+        if (TrainingWeek.Start(selectedDate) != weekStart)
         {
-            await RefreshAsync("The week changed. Try the change again for the current week.");
+            await RefreshAsync("The week changed. Try the change again for the selected week.");
             return;
         }
 
@@ -268,7 +271,7 @@ internal sealed class TrainingCompletionSection : VerticalStackLayout
         string? notice = null;
         try
         {
-            var result = await _store.SaveCompletionAsync(programmeId, today, completed);
+            var result = await _store.SaveCompletionAsync(programmeId, selectedDate, completed);
             if (result.Status == "missing")
             {
                 notice = "This programme is no longer in the dashboard group.";

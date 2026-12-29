@@ -155,7 +155,7 @@ function setupDrinks(picker, refresh) {
             id: crypto.randomUUID(),
             date: picker.value,
             name,
-            type: 'drink',
+            type: 'drink', unit: 'ml',
             grams: ml,
             ml,
             notes: 'Drink', ...totals, per100ml: values

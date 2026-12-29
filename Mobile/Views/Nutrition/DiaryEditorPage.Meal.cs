@@ -1,4 +1,5 @@
 using MomentumGroves.Mobile.ViewModels;
+using MomentumGroves.Core.Nutrition;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
 namespace MomentumGroves.Mobile.Views.Nutrition;
@@ -50,10 +51,7 @@ partial class DiaryEditorPage
             };
             _page._meal.Add(item);
             _cards.Children.Add(surface);
-            if (string.IsNullOrWhiteSpace(_name.Text))
-            {
-                _name.Text = item.Name;
-            }
+            _name.Text = NutritionPortions.MealName(_name.Text, item.Name);
 
             RefreshMeal();
         }

@@ -155,4 +155,54 @@ public class SharedNutritionTests
     {
         Assert.Throws<ArgumentException>(() => RecipeNutrition.Validate("Soup", null, [null, foodId]));
     }
+
+    /// <summary>Checks parsing against the unsigned decimal editor contract.</summary>
+    /// <param name="text">Raw editor value.</param>
+    /// <param name="accepted">Whether the input represents a supported load.</param>
+    [TestCase("0", true)]
+    [TestCase(" 12,5 ", true)]
+    [TestCase("-1", false)]
+    [TestCase("1e2", false)]
+    [TestCase("", false)]
+    [TestCase(null, false)]
+    [TestCase("NaN", false)]
+    public void ExerciseWeightRejectsMalformedInput(string? text, bool accepted)
+    {
+        Assert.That(ExerciseWeight.TryParse(text, out var value), Is.EqualTo(accepted));
+        if (accepted)
+        {
+            Assert.That(value, Is.EqualTo(text == "0" ? 0m : 12.5m));
+        }
+    }
+
+    /// <summary>Checks time windows, goal direction, weekly rate and projected date.</summary>
+    [Test]
+    public void ForecastUsesRecentMeasuredTrend()
+    {
+        var start = new DateOnly(2026, 1, 1);
+        var points = Enumerable.Range(0, 6).Select(index => (start.AddDays(index * 4), 90d - index)).ToArray();
+        var result = WeightProgress.Forecast(points, 80);
+        Assert.That(result.Date, Is.EqualTo(new DateOnly(2026, 2, 10)));
+        Assert.That(result.WeeklyRate, Is.EqualTo(-1.75));
+        Assert.That(WeightProgress.Forecast(points, 85).Status, Is.EqualTo("reached"));
+        Assert.That(WeightProgress.Forecast(points, double.NaN).Date, Is.Null);
+        var shortSpan = points.Select((point, index) => (start.AddDays(index), point.Item2));
+        Assert.That(WeightProgress.Forecast(shortSpan, 80).Status, Is.EqualTo("insufficient"));
+        var slow = points.Select((point, index) => (point.Item1, 90 - index * 0.05));
+        Assert.That(WeightProgress.Forecast(slow, 70).Status, Is.EqualTo("unavailable"));
+        var late = points.Select((point, index) => (DateOnly.MaxValue.AddDays(index * 4 - 20), point.Item2));
+        Assert.That(WeightProgress.Forecast(late, 80).Status, Is.EqualTo("unavailable"));
+        Assert.That(WeightProgress.Forecast(points.Take(5), 80).Status, Is.EqualTo("insufficient"));
+        Assert.That(WeightProgress.Forecast(points.Append((start.AddDays(81), 84d)), 80).Status, Is.EqualTo("insufficient"));
+        Assert.That(WeightProgress.Forecast(points.Select(point => (point.Item1, 90d)), 80).Status, Is.EqualTo("stalled"));
+    }
+
+    /// <summary>Checks finished yield and preserves the portion for incomparable ingredient units.</summary>
+    [Test]
+    public void RecipeCustomizationUsesComparableUnitsOnly()
+    {
+        Assert.That(RecipeNutrition.CustomAmount(150, "g", 100, [(50, "g"), (30, "g")]), Is.EqualTo(120));
+        Assert.That(RecipeNutrition.CustomAmount(150, "g", 100, [(50, "g"), (30, "ml")]), Is.EqualTo(150));
+        Assert.That(NutritionPortions.Describe("Milk", 1.234567, "ml"), Is.EqualTo("Milk (1.235 ml)"));
+    }
 }

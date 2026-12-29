@@ -4,6 +4,14 @@ namespace MomentumGroves.Core.Nutrition;
 
 public static class NutritionCalculator
 {
+    /// <summary>Checks an explicitly supplied body-fat percentage.</summary>
+    /// <param name="percent">Body fat as a percentage.</param>
+    /// <returns>Whether the value is within the supported range.</returns>
+    public static bool ValidBodyFat(double percent)
+    {
+        return InRange(percent, 0.1, 99.9);
+    }
+
     private static readonly Nutrients UnknownNutrients = new(null, null, null, null, null);
 
     /// <summary>
@@ -38,7 +46,7 @@ public static class NutritionCalculator
     {
         return InRange(profile.Weight, 20, 500) && InRange(profile.Height, 100, 250) &&
                profile.Age is >= 18 and <= 110 && profile.Sex is "male" or "female" &&
-               (profile.BodyFatPercent is not double bodyFat || InRange(bodyFat, 0.1, 99.9));
+               (profile.BodyFatPercent is not double bodyFat || ValidBodyFat(bodyFat));
     }
 
     /// <summary>Checks the training schedule and inputs used to set daily targets.</summary>
@@ -116,7 +124,7 @@ public static class NutritionCalculator
     /// <returns>Estimated kilograms lost per week, or null when required inputs are unavailable.</returns>
     private static double? EstimateWeeklyLoss(NutritionProfile profile, Nutrients goals, double maintenance)
     {
-        if (profile.BodyFatPercent is not double percent || !InRange(percent, .1, 99.9) ||
+        if (profile.BodyFatPercent is not double percent || !ValidBodyFat(percent) ||
             goals.Kcal is not double kcal)
         {
             return null;

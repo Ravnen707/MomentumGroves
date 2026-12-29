@@ -1,5 +1,5 @@
 import {renderBmi} from "./bmi.js";
-import {initializeNutritionRuntime, validWeight, weightGoals, weightTrend} from './nutrition-runtime.js';
+import {initializeNutritionRuntime, forecast, validWeight, weightGoals, weightTrend} from './nutrition-runtime.js';
 import {selectDate, selectedDate} from '../core/selected-date.js';
 import {localDate} from '../core/utils.js';
 
@@ -38,27 +38,6 @@ import {localDate} from '../core/utils.js';
             previousDate = point.date;
             return {...point, trend};
         });
-    }
-
-    // Estimates a target month from a regression of the last 60 days of measured trend.
-    function forecast(points, target) {
-        if (points.length < 6 || !Number.isFinite(target)) return null;
-        const latest = points[points.length - 1];
-        const recent = points.filter(p => daysBetween(p.date, latest.date) <= 60);
-        if (recent.length < 6 || daysBetween(recent[0].date, latest.date) < 14) return null;
-        const xs = recent.map(p => daysBetween(recent[0].date, p.date));
-        const xm = xs.reduce((a, b) => a + b, 0) / xs.length;
-        const ym = recent.reduce((sum, p) => sum + p.trend, 0) / recent.length;
-        const denominator = xs.reduce((sum, x) => sum + (x - xm) ** 2, 0);
-        const slope = denominator ? xs.reduce((sum, x, i) => sum + (x - xm) * (recent[i].trend - ym),
-            0) / denominator : 0;
-        if (target >= latest.trend) return {reached: true};
-        if (slope >= -0.01) return {stalled: true};
-        const days = (target - latest.trend) / slope;
-        if (!Number.isFinite(days) || days < 0 || days > 730) return null;
-        const date = new Date(latest.date + 'T12:00:00');
-        date.setDate(date.getDate() + Math.ceil(days));
-        return {date, weeklyRate: slope * 7, days};
     }
 
     // Converts validated saved entries into chronological measured data points.

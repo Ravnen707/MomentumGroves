@@ -15,6 +15,8 @@ public class MealItemCard : VerticalStackLayout
     private readonly Label _error = Text("", true);
     private readonly MealSummary _summary;
     private readonly NutrientInputs _fields;
+    private readonly List<Entry> _parts = [];
+    private readonly Label _adjusted = Text("", true);
 
     /// <summary>Requests removal of this card only.</summary>
     public event Action? Removed;
@@ -34,7 +36,12 @@ public class MealItemCard : VerticalStackLayout
         SemanticProperties.SetDescription(_quantity, $"{item.Name} quantity");
         Children.Add(CreateHeader());
         Children.Add(_summary);
-        AddEditor();
+        var standard = AddEditor();
+        if (item.Kind == "Recipe")
+        {
+            AddCustomization(standard);
+        }
+
         Children.Add(_error);
         _quantity.TextChanged += (_, _) => Refresh();
         _error.IsVisible = false;
@@ -105,14 +112,15 @@ public class MealItemCard : VerticalStackLayout
     }
 
     /// <summary>Edits the source basis locally so future quantity changes scale the corrected values.</summary>
-    private void AddEditor()
+    /// <returns>The standard nutrition controls.</returns>
+    private View AddEditor()
     {
         _fields.Changed += Refresh;
         var heading = _item.Kind switch
         {
             "Serving" => "Nutrition per serving",
             "Recipe" => "Nutrition for whole recipe",
-            _ when _item.ManualTotals => "Total nutrition",
+            _ when _item.ManualTotals => $"Nutrition for {_item.InitialAmount} {_item.Unit}",
             _ => $"Nutrition per 100 {_item.Measurement}"
         };
         var editor = NutritionLayout.Section(heading, _fields);
@@ -124,8 +132,51 @@ public class MealItemCard : VerticalStackLayout
             editor.IsVisible = !editor.IsVisible;
             toggle.Text = editor.IsVisible ? "Hide nutrition editor" : "Edit nutrition";
         };
+        var standard = new VerticalStackLayout { Spacing = 6, Children = { toggle, editor } };
+        Children.Add(standard);
+        return standard;
+    }
+
+    /// <summary>Offers per-ingredient customization for this intake only.</summary>
+    /// <param name="standard">Whole-recipe nutrition controls.</param>
+    private void AddCustomization(View standard)
+    {
+        var fields = new VerticalStackLayout { Spacing = 6 };
+        var toggle = new Button { Text = "Adjust ingredients" };
+        NutritionLayout.StyleAction(toggle);
+        toggle.Clicked += (_, _) =>
+        {
+            if (_parts.Count == 0)
+            {
+                if (_item.Portion == null)
+                {
+                    ShowError("Check the portion before adjusting ingredients.");
+                    return;
+                }
+
+                foreach (var part in _item.Ingredients(ReadNumber(_quantity)!.Value))
+                {
+                    var input = Field("Quantity", Keyboard.Numeric);
+                    input.Text = part.Amount.ToString("R", CultureInfo.CurrentCulture);
+                    _parts.Add(input);
+                    fields.Children.Add(NutritionLayout.Input(part.Name, input, part.Unit));
+                    input.TextChanged += (_, _) => Refresh();
+                }
+            }
+            else
+            {
+                _parts.Clear();
+                fields.Children.Clear();
+            }
+
+            standard.IsVisible = _summary.IsEnabled = _parts.Count == 0;
+            toggle.Text = _parts.Count == 0 ? "Adjust ingredients" : "Use standard portion";
+            Refresh();
+        };
         Children.Add(toggle);
-        Children.Add(editor);
+        Children.Add(fields);
+        _adjusted.IsVisible = false;
+        Children.Add(_adjusted);
     }
 
     /// <summary>Shows validation feedback only while the card has an error.</summary>
@@ -141,13 +192,29 @@ public class MealItemCard : VerticalStackLayout
     {
         try
         {
-            var basis = _fields.Read();
-            _item.Update(ReadNumber(_quantity)!.Value, basis == _item.Basis ? null : basis);
+            var amount = ReadNumber(_quantity)!.Value;
+            if (_parts.Count > 0)
+            {
+                _item.Customize(amount, _parts.Select(input => ReadNumber(input)!.Value).ToArray());
+            }
+            else
+            {
+                var basis = _fields.Read();
+                _item.Update(amount, basis == _item.Basis ? null : basis);
+            }
+
+            _adjusted.IsVisible = _parts.Count > 0;
+            if (_adjusted.IsVisible)
+            {
+                _adjusted.Text = $"Adjusted portion {DiaryPortions.Number(_item.Portion!["grams"]):0.###} {_item.Unit}";
+            }
+
             _summary.Show(DiaryPortions.ReadNutrients(_item.Portion!));
             ShowError("");
         }
         catch (DataStoreException error)
         {
+            _adjusted.IsVisible = false;
             _item.Invalidate();
             _summary.Show(null);
             ShowError(error.Message);

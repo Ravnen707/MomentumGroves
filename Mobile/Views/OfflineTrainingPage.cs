@@ -83,10 +83,26 @@ public sealed class OfflineTrainingPage : ContentPage
         };
         _programmes.ItemsSource = _rows;
         _completion = new TrainingCompletionSection(store as SupabaseTrainingStore);
+        var date = new DatePicker { Date = DateTime.Today, MaximumDate = DateTime.Today, IsVisible = store is SupabaseTrainingStore };
+        SemanticProperties.SetDescription(date, "Training completion date");
+        date.DateSelected += async (_, _) =>
+        {
+            _completion.SelectedDate = date.Date == DateTime.Today ? null : DateOnly.FromDateTime(date.Date);
+            await UpdateWeekAsync();
+        };
         _completion.CompletionChanged += (_, _) => UpdateOptions();
         _completionWeekTimer = Dispatcher.CreateTimer();
         _completionWeekTimer.Interval = TimeSpan.FromMinutes(1);
-        _completionWeekTimer.Tick += async (_, _) => await UpdateWeekAsync();
+        _completionWeekTimer.Tick += async (_, _) =>
+        {
+            date.MaximumDate = DateTime.Today;
+            if (_completion.SelectedDate == null && date.Date != DateTime.Today)
+            {
+                date.Date = DateTime.Today;
+            }
+
+            await UpdateWeekAsync();
+        };
 
         _programmes.ItemTemplate = new DataTemplate(() => CreateProgrammeCell());
         _programmes.Scrolled += (_, args) => LoadVisibleImages(args.FirstVisibleItemIndex, args.LastVisibleItemIndex);
@@ -104,7 +120,7 @@ public sealed class OfflineTrainingPage : ContentPage
         _programmes.Header = new VerticalStackLayout
         {
             Spacing = 8, Margin = new Thickness(0, 0, 0, 12),
-            Children = { _week, _selector, _options, _completion, _status }
+            Children = { date, _week, _selector, _options, _completion, _status }
         };
         _programmes.Footer = new VerticalStackLayout { Spacing = 12, Children = { _discard, _editor } };
         Content = new Grid { Padding = 16, Children = { _programmes } };
@@ -265,7 +281,7 @@ public sealed class OfflineTrainingPage : ContentPage
     }
 
     /// <summary>
-    /// Refreshes the current week when the application returns to the foreground.
+    /// Refreshes the selected week when the application returns to the foreground.
     /// </summary>
     /// <param name="sender">The application window.</param>
     /// <param name="args">The resume event.</param>
@@ -278,11 +294,11 @@ public sealed class OfflineTrainingPage : ContentPage
     /// <summary>Displays the existing Monday to Sunday training interval.</summary>
     private void UpdateWeekLabel()
     {
-        var start = TrainingWeek.Start(DateOnly.FromDateTime(DateTime.Today));
+        var start = TrainingWeek.Start(_completion.Day);
         _week.Text = $"{start:ddd, d MMM} – {start.AddDays(6):ddd, d MMM}";
     }
 
-    /// <summary>Refreshes weekly state only when the local week changes.</summary>
+    /// <summary>Refreshes completion for the selected date and week.</summary>
     /// <returns>The completion read if required.</returns>
     private Task UpdateWeekAsync()
     {
@@ -816,8 +832,7 @@ public sealed class OfflineTrainingPage : ContentPage
             return;
         }
 
-        if (!decimal.TryParse(entry.Text?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture, out var kg))
+        if (!ExerciseWeight.TryParse(entry.Text, out var kg))
         {
             await DisplayAlert("Invalid weight", "Enter a weight of zero or more kilograms.", "OK");
             return;
