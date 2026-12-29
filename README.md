@@ -1,9 +1,16 @@
 # MomentumGroves
 
-## Release and patch notes
+## Release notes
 
-- **Web** · [Release notes](Web/CURRENT_RELEASE.md) · [Patch notes](Web/CURRENT_PATCH.md)
-- **Mobile** · [Release notes](Mobile/CURRENT_RELEASE.md) · [Patch notes](Mobile/CURRENT_PATCH.md)
+### Web
+
+- **Last release** · [Web 2.0.1](Web/CURRENT_PATCH.md)
+- **Last release of** · [Major Release Notes](Web/CURRENT_MAJOR.md) · [Minor Release Notes](Web/CURRENT_MINOR.md) · [Patch Notes](Web/CURRENT_PATCH.md)
+
+### Mobile
+
+- **Last release** · [Mobile 3.0.0](Mobile/CURRENT_MAJOR.md)
+- **Last release of** · [Major Release Notes](Mobile/CURRENT_MAJOR.md) · [Minor Release Notes](Mobile/CURRENT_MINOR.md) · [Patch Notes](Mobile/CURRENT_PATCH.md)
 
 <details>
 <summary>English</summary>

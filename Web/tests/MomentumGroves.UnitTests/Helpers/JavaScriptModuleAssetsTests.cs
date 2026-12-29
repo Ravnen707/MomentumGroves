@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.FileProviders;
 using MomentumGroves.Helper;
 using MomentumGroves.Tests.Services;
 
@@ -11,6 +12,21 @@ public sealed class JavaScriptModuleAssetsTests : DatabaseServiceTests
     private const string Entry = "import './nested/dependency.js';";
     private const string Dependency = "export const value = 42;";
     private JavaScriptModuleAssets _assets = null!;
+
+    /// <summary>Checks that changing only the WASM boot manifest invalidates the module snapshot.</summary>
+    [Test]
+    public void EntryUrl_BrowserAssemblyChanges_VersionsTheLoaderWithItsCallers()
+    {
+        var framework = Directory.CreateDirectory(Path.Combine(Environment.WebRootPath, "nutrition-runtime", "_framework"));
+        var loader = Path.Combine(framework.FullName, "dotnet.js");
+        using var provider = new PhysicalFileProvider(Environment.WebRootPath);
+        Environment.WebRootFileProvider = provider;
+        File.WriteAllText(loader, "MomentumGroves.Browser.first.wasm");
+        var original = new JavaScriptModuleAssets(Environment).EntryUrl("app.js");
+        Assert.That(new JavaScriptModuleAssets(Environment).EntryUrl("app.js"), Is.EqualTo(original));
+        File.WriteAllText(loader, "MomentumGroves.Browser.other.wasm");
+        Assert.That(new JavaScriptModuleAssets(Environment).EntryUrl("app.js"), Is.Not.EqualTo(original));
+    }
 
     /// <summary>
     /// Creates a module tree with a relative import and a non-JavaScript file.
