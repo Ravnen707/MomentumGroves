@@ -1,4 +1,3 @@
-using System.Globalization;
 using MomentumGroves.Core.Models.Nutrition;
 
 namespace MomentumGroves.Core.Nutrition;
@@ -11,22 +10,15 @@ public static class ServingRules
     /// <returns>The amount at the food editor's two-decimal precision.</returns>
     public static double? Field(double? value)
     {
-        if (value is double amount && decimal.TryParse(amount.ToString("R", CultureInfo.InvariantCulture),
-                NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-        {
-            return (double)Math.Round(number, 2, MidpointRounding.AwayFromZero);
-        }
-
-        return value;
+        return NutritionPrecision.Field(value);
     }
 
-    /// <summary>Prepares nutrient fields for review and storage without rounding the scaling factor.</summary>
+    /// <summary>Prepares nutrient fields for display without rounding the scaling factor.</summary>
     /// <param name="amounts">Values after applying the complete quantity ratio.</param>
     /// <returns>Two-decimal values with missing fields intact.</returns>
     public static Nutrients Fields(Nutrients amounts)
     {
-        return new Nutrients(Field(amounts.Kcal), Field(amounts.Protein), Field(amounts.Carbs),
-            Field(amounts.Fat), Field(amounts.Fiber));
+        return NutritionPrecision.DisplayValues(amounts);
     }
 
     /// <summary>Checks the serving definition before resolving its source.</summary>
@@ -36,7 +28,7 @@ public static class ServingRules
     /// <exception cref="ArgumentException">The definition cannot describe a serving.</exception>
     public static void Validate(string name, double weight, bool oneSource)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || !double.IsFinite(weight) || weight <= 0 || !oneSource)
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || !NutritionPortions.IsPositive(weight) || !oneSource)
         {
             throw new ArgumentException("Enter a serving name, a positive quantity in the source unit, and one available source.");
         }
@@ -50,16 +42,22 @@ public static class ServingRules
     /// <exception cref="ArgumentException">The source weight or resulting amounts are invalid.</exception>
     public static Nutrients Scale(Nutrients source, double referenceWeight, double weight)
     {
-        if (!double.IsFinite(referenceWeight) || referenceWeight <= 0)
-        {
-            throw new ArgumentException("The selected source must have a valid quantity in the source unit.");
-        }
-        var result = source.Scale(weight / referenceWeight);
-        if (!double.IsFinite(result.Kcal!.Value) || !double.IsFinite(result.Protein!.Value) || !double.IsFinite(result.Carbs!.Value) ||
-            !double.IsFinite(result.Fat!.Value) || result.Fiber is double fibre && !double.IsFinite(fibre))
+        return Fields(Calculate(source, referenceWeight, weight));
+    }
+
+    /// <summary>Calculates a serving from a reference expressed in the same unit, without display rounding.</summary>
+    /// <param name="source">Nutrition for the reference quantity.</param>
+    /// <param name="referenceWeight">The quantity represented by the source.</param>
+    /// <param name="weight">The desired serving quantity in the source unit.</param>
+    /// <returns>Unrounded nutrition with unknown fibre preserved.</returns>
+    /// <exception cref="ArgumentException">A quantity or nutrient is invalid or missing.</exception>
+    public static Nutrients Calculate(Nutrients source, double referenceWeight, double weight)
+    {
+        var result = NutritionPortions.FromBasis(source, weight, referenceWeight);
+        if (!NutrientValue.IsValid(source) || !NutrientValue.IsValid(result))
         {
             throw new ArgumentException("The weight produces nutrition values outside the supported range.");
         }
-        return Fields(result);
+        return result;
     }
 }

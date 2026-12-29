@@ -244,13 +244,13 @@ public sealed class MomentumDataRepository(PersonalDatabase database)
     /// <summary>
     /// Reads the training snapshot and commits an optional replacement in the same transaction.
     /// </summary>
-    /// <typeparam name="T">The result produced by the training operation.</typeparam>
+    /// <typeparam name="TResult">The result produced by the training operation.</typeparam>
     /// <param name="write">Whether the operation can change training state.</param>
     /// <param name="apply">Applies training rules and returns the result and any replacement document.</param>
     /// <param name="token">The token used to cancel the transaction.</param>
     /// <returns>The result after the transaction commits.</returns>
-    internal async Task<T> WithTrainingAsync<T>(bool write,
-        Func<JsonNode?, JsonNode?, (T Result, JsonObject? Replacement)> apply, CancellationToken token)
+    internal async Task<TResult> WithTrainingAsync<TResult>(bool write,
+        Func<JsonNode?, JsonNode?, (TResult Result, JsonObject? Replacement)> apply, CancellationToken token)
     {
         await using var connection = database.CreateConnection(PersonalDatabase.StateFile);
         await connection.OpenAsync(token);

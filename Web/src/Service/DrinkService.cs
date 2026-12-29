@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Models;
 
 namespace MomentumGroves.Service;
@@ -216,7 +217,7 @@ public sealed class DrinkService
     }
 
     /// <summary>
-    /// Maps an eligible provider product to a drink with available nutrition values.
+    /// Maps only explicit volume measurements, including provider fields labelled per 100 ml.
     /// </summary>
     /// <param name="product">The JSON object containing the provider product.</param>
     /// <returns>The parsed drink, or null for an unusable product.</returns>
@@ -240,21 +241,11 @@ public sealed class DrinkService
         var carbs = GetNumber(nutrients, "carbohydrates_100ml");
         var fat = GetNumber(nutrients, "fat_100ml");
 
-        var nutritionUnit = GetString(product, "nutrition_data_per");
-        var approximate = false;
-
-        if (string.Equals(nutritionUnit, "100ml", StringComparison.OrdinalIgnoreCase) || IsBeverage(product))
-        {
-            approximate = !string.Equals(nutritionUnit, "100ml", StringComparison.OrdinalIgnoreCase) &&
-                          UsesGramValues(nutrients, kcal, protein, carbs, fat);
-
-            kcal ??= GetNumber(nutrients, "energy-kcal_100g");
-            protein ??= GetNumber(nutrients, "proteins_100g");
-            carbs ??= GetNumber(nutrients, "carbohydrates_100g");
-            fat ??= GetNumber(nutrients, "fat_100g");
-        }
-
-        if (kcal is null && protein is null && carbs is null && fat is null)
+        var fiber = GetNumber(nutrients, "fiber_100ml");
+        var energy = GetNumber(nutrients, "energy-kj_100ml") ?? GetNumber(nutrients, "energy_100ml");
+        // Generic provider keys can represent volume only when the product declares that basis.
+        kcal ??= NutrientValue.Kilocalories(energy);
+        if (kcal is null && protein is null && carbs is null && fat is null && fiber is null)
         {
             return null;
         }
@@ -263,29 +254,7 @@ public sealed class DrinkService
 
         var source = danish ? "Open Food Facts (Danmark)" : "Open Food Facts";
 
-        if (approximate)
-        {
-            source += " (ca. pr. 100 ml, baseret på 100 g)";
-        }
-
-        return new DrinkResult(name, source, kcal, protein, carbs, fat, danish);
-    }
-
-    /// <summary>
-    /// Identifies missing volume values that will be filled from the provider's gram-based data.
-    /// </summary>
-    /// <param name="nutrients">The provider nutrient fields.</param>
-    /// <param name="kcal">Energy per 100 ml.</param>
-    /// <param name="protein">Protein per 100 ml.</param>
-    /// <param name="carbs">Carbohydrates per 100 ml.</param>
-    /// <param name="fat">Fat per 100 ml.</param>
-    /// <returns>True when at least one nutrient requires a gram-based fallback.</returns>
-    private static bool UsesGramValues(JsonElement nutrients, double? kcal, double? protein, double? carbs, double? fat)
-    {
-        return (kcal is null && GetNumber(nutrients, "energy-kcal_100g") is not null) ||
-               (protein is null && GetNumber(nutrients, "proteins_100g") is not null) ||
-               (carbs is null && GetNumber(nutrients, "carbohydrates_100g") is not null) ||
-               (fat is null && GetNumber(nutrients, "fat_100g") is not null);
+        return new DrinkResult(name, source, kcal, protein, carbs, fat, danish) { Fiber = fiber };
     }
 
     /// <summary>
@@ -366,23 +335,6 @@ public sealed class DrinkService
     }
 
     /// <summary>
-    /// Checks the provider categories and serving data for beverage indicators.
-    /// </summary>
-    /// <param name="product">The JSON object containing the provider product.</param>
-    /// <returns>True when the product is identified as a beverage.</returns>
-    private static bool IsBeverage(JsonElement product)
-    {
-        if (!product.TryGetProperty("categories_tags",
-                out var categories) || categories.ValueKind != JsonValueKind.Array)
-        {
-            return false;
-        }
-
-        return categories.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String
-                                                    && x.GetString() == "en:beverages");
-    }
-
-    /// <summary>
     /// Reads a finite nonnegative nutrition number from a JSON property.
     /// </summary>
     /// <param name="element">The JSON object containing the property.</param>
@@ -395,7 +347,7 @@ public sealed class DrinkService
             return null;
         }
 
-        return value.TryGetDouble(out var number) && double.IsFinite(number) && number >= 0 ? number : null;
+        return value.TryGetDouble(out var number) && NutrientValue.IsNonNegative(number) ? number : null;
     }
 
 

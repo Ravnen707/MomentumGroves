@@ -27,14 +27,14 @@ DROP POLICY IF EXISTS mobile_nutrition_servings ON servings;
 CREATE POLICY mobile_nutrition_servings ON servings FOR SELECT TO momentum_mobile_rpc USING (true);
 -- A serving inherits its unit. Changing that unit would reinterpret all linked quantities.
 CREATE OR REPLACE FUNCTION momentum_groves.guard_serving_unit()
-RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, momentum_groves AS $
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, momentum_groves AS $$
 BEGIN
     IF NEW.unit IS DISTINCT FROM OLD.unit AND EXISTS (SELECT FROM servings WHERE foodid = OLD.id) THEN
         RAISE EXCEPTION 'Keep the original unit for foods with servings' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
 END
-$;
+$$;
 REVOKE ALL ON FUNCTION momentum_groves.guard_serving_unit() FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS guard_serving_unit ON customfoods;
 CREATE TRIGGER guard_serving_unit BEFORE UPDATE OF unit ON customfoods

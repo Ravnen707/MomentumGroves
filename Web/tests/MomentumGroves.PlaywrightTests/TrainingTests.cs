@@ -31,6 +31,10 @@ public class TrainingTests : IsolatedPageTest
         await exercise.BlurAsync();
         await ExpectSavedAsync();
         var kilograms = Page.Locator("[data-field=kg]");
+        await kilograms.FillAsync("-3");
+        await kilograms.BlurAsync();
+        await Expect(Page.Locator("#save-message")).ToContainTextAsync("zero or more kilograms");
+        await Expect(kilograms).ToHaveValueAsync("-3");
         await kilograms.FillAsync("35");
         await kilograms.BlurAsync();
         await ExpectSavedAsync();

@@ -1,5 +1,7 @@
 # Optional Supabase setup
 
+For recipe and serving management, follow the [library deployment order](../../Web/docs/mobile-nutrition-integration.md#recipe-and-serving-management) after nutrition sync and before updating Mobile. The client uses authenticated RPCs without a running PC.
+
 Momentum Groves Mobile starts in standalone mode with private JSON files and manual PC synchronisation. Cloud mode uses the same personal PostgreSQL database as the web app through Supabase Auth and the Data API. Complete the web setup and the Supabase steps before switching the phone to cloud mode.
 
 ## 1. Configure the web project
@@ -58,7 +60,11 @@ dotnet workload restore .\MomentumGroves.Mobile.csproj
 dotnet build .\MomentumGroves.Mobile.csproj -c Debug
 ```
 
-Install or update the app with your usual deploy method. Open **More → Account Settings**, enter the project URL and publishable key, and tap **Use Supabase after restart**. Force stop the app from Android's **App info** screen, then reopen it. Confirm **Active data provider: Supabase** in Account Settings, then sign in with the email and password of the account from step 2. The phone saves the session in MAUI Secure Storage.
+For initial setup, open **More → Account Settings**, enter the project URL and publishable key, and tap **Use Supabase after restart**. Force stop the app from Android's **App info** screen, then reopen it. Confirm **Active data provider: Supabase** in Account Settings, then sign in with the email and password of the account from step 2.
+
+The phone keeps the project session in MAUI Secure Storage. After an in-place update or restart, unlock the phone and reopen the app. Mobile restores the saved account and renews expired access automatically. If the connection drops, reconnect and retry. Pending changes stay with the original account.
+
+Signing out removes this phone's session even if remote revocation is unavailable. Sign in again after logout, confirmed session expiry or loss of the stored credentials. Uninstalling the app or clearing its storage can also remove pending changes.
 
 - **Food** reads and updates the shared custom food library. Barcode lookup still reaches Open Food Facts.
 - **Training** reads shared programmes and saves weights. Explicit refresh and opening the screen fetch the latest cloud data. A conflict means another client changed the weight. Refresh to review the stored value before saving again.

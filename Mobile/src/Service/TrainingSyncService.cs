@@ -7,8 +7,26 @@ using static MomentumGroves.Mobile.DTO.TrainingData;
 
 namespace MomentumGroves.Mobile.Service;
 
-public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
+public sealed class TrainingSyncService : ITrainingStore
 {
+    private readonly SyncService _connection;
+    private readonly IFileSystem _files;
+
+    /// <summary>Uses the private application directories for standalone training progress.</summary>
+    /// <param name="connection">User-configured PC connection.</param>
+    public TrainingSyncService(SyncService connection) : this(connection, FileSystem.Current)
+    {
+    }
+
+    /// <summary>Scopes training history and cached images to the supplied device storage.</summary>
+    /// <param name="connection">User-configured PC connection.</param>
+    /// <param name="files">Application data and cache directories.</param>
+    public TrainingSyncService(SyncService connection, IFileSystem files)
+    {
+        _connection = connection;
+        _files = files;
+    }
+
     private readonly SemaphoreSlim _storageGate = new(1, 1);
     private readonly SemaphoreSlim _syncGate = new(1, 1);
     private readonly SemaphoreSlim _imageGate = new(1, 1);
@@ -18,10 +36,10 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
 
     private sealed record ServerResult(Programmes Programmes, List<WeightResult> Results);
 
-    internal string CacheAddress => connection.Address;
-    public bool IsConfigured => SyncService.IsHttpsAddress(connection.Address);
-    public bool UsesPrivateCertificate => connection.CertificateFingerprint.Length > 0;
-    public Uri EditorAddress => new(new Uri(connection.Address), "/Training/Phone");
+    internal string CacheAddress => _connection.Address;
+    public bool IsConfigured => SyncService.IsHttpsAddress(_connection.Address);
+    public bool UsesPrivateCertificate => _connection.CertificateFingerprint.Length > 0;
+    public Uri EditorAddress => new(new Uri(_connection.Address), "/Training/Phone");
 
     public async Task<TrainingState> ReadAsync(CancellationToken token = default)
     {
@@ -31,7 +49,7 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
         await _storageGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await ReadFileAsync(CachePath(connection.Address), token).ConfigureAwait(false);
+            return await ReadFileAsync(CachePath(_connection.Address), token).ConfigureAwait(false);
         }
         finally
         {
@@ -41,7 +59,7 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
 
     public async Task<WeightSave> SaveWeightAsync(string exerciseId, decimal kg, decimal baseline)
     {
-        var path = CachePath(connection.Address);
+        var path = CachePath(_connection.Address);
         await _storageGate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -70,7 +88,7 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
 
     public async Task<IReadOnlyList<WeightEdit>> DiscardConflictsAsync()
     {
-        var path = CachePath(connection.Address);
+        var path = CachePath(_connection.Address);
         await _storageGate.WaitAsync();
         try
         {
@@ -93,7 +111,7 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
     public async Task<int> SyncAsync(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        using var client = connection.CreateClient(TimeSpan.FromSeconds(12));
+        using var client = _connection.CreateClient(TimeSpan.FromSeconds(12));
         while (await SyncBatchAsync(client, token))
         {
             // The API accepts up to 100 queued edits per request.
@@ -132,7 +150,7 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
         await _syncGate.WaitAsync(token);
         try
         {
-            var address = connection.Address;
+            var address = _connection.Address;
             if (!SyncService.IsHttpsAddress(address))
             {
                 return false;
@@ -151,7 +169,7 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
             }
 
             var sent = snapshot.Pending.Where(edit => edit.Status is null).Take(100).ToList();
-            var key = await connection.GetSecretAsync();
+            var key = await _connection.GetSecretAsync();
             if (key.Length < 16)
             {
                 throw new InvalidOperationException("Save your PC address and sync key in Food settings.");
@@ -249,7 +267,7 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
 
     public string? CachedImage(string? image)
     {
-        var uri = ImageAddress(connection.Address, image);
+        var uri = ImageAddress(_connection.Address, image);
         if (uri is null)
             return null;
 
@@ -262,8 +280,8 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
         await _imageGate.WaitAsync(token);
         try
         {
-            var address = connection.Address;
-            var key = await connection.GetSecretAsync();
+            var address = _connection.Address;
+            var key = await _connection.GetSecretAsync();
             var images = programmes.Groups.SelectMany(group => group.Programmes)
                 .SelectMany(programme => programme.Exercises)
                 .Select(exercise => ImageAddress(address, exercise.Image)).OfType<Uri>().Distinct();
@@ -315,15 +333,23 @@ public sealed class TrainingSyncService(SyncService connection) : ITrainingStore
             : null;
     }
 
-    private static string ImagePath(Uri uri) => Path.Combine(FileSystem.CacheDirectory, "training-images",
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri))) +
-        Path.GetExtension(uri.AbsolutePath));
+    /// <summary>Separates cached images by their complete PC address.</summary>
+    /// <param name="uri">Validated PC image location.</param>
+    /// <returns>The cache path preserving the image extension.</returns>
+    private string ImagePath(Uri uri)
+    {
+        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
+        return Path.Combine(_files.CacheDirectory, "training-images", id + Path.GetExtension(uri.AbsolutePath));
+    }
 
-    private static string CachePath(string address)
+    /// <summary>Scopes standalone progress to the configured PC origin.</summary>
+    /// <param name="address">Configured PC address.</param>
+    /// <returns>The private training document path.</returns>
+    private string CachePath(string address)
     {
         var host = new Uri(address).GetLeftPart(UriPartial.Authority);
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(host)));
-        return Path.Combine(FileSystem.AppDataDirectory, $"training-{id}.json");
+        return Path.Combine(_files.AppDataDirectory, $"training-{id}.json");
     }
 
     private static async Task<TrainingState> ReadFileAsync(string path, CancellationToken token = default)

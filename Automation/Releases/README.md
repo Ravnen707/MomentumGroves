@@ -40,11 +40,11 @@ Prepare [Web release notes](../../Web/CURRENT_RELEASE.md) and [Mobile release no
 
 ### Major release retention
 
-For each application independently, keep the upcoming changes first. For M.1 through M.5 inclusive, include the full published M.0 notes once below them under `## Originally released in M.0`. Use the application's `CURRENT_RELEASE.md` at the published M.0 tag, omit its top-level heading and demote its remaining headings by one level. Preserve the original wording. Do not accumulate earlier minor releases or copy an older major.
+Follow the [permanent major release documentation policy](../../Architecture%20Design/Release-management.md#permanent-major-release-documentation) independently for Mobile and Web. Preserve every original published major in the application's release documentation structure. Only a verified newer production major changes that application's main release README link and supersedes the prior major. Mark the prior document **No longer current** without changing its original content.
 
-Patch releases never advance the retention counter. Include the same original notes for every patch of M.0 through M.5, including M.5.10. Use the published major tag as the source, without accumulating intervening patches.
+Keep upcoming changes first in rolling notes. For every subsequent minor and every patch in a published major series, include the full original M.0 notes once below the changes under `## Originally released in M.0`. Use the application's `CURRENT_RELEASE.md` at the verified published M.0 tag, omit its top-level heading and demote remaining headings by one level. Preserve the wording. There is no minor or patch cutoff, including for double-digit patch numbers.
 
-At M.6 and later, omit the retained section. A new major release starts a fresh cycle with only its own notes. If M.0 was never published, skip retention for that series. If the publication history or original notes cannot be verified, report the gap.
+Do not accumulate intervening minor or patch notes or copy a previous major into a new major's rolling entry. Preparing a new major leaves the published major's permanent documentation and current status intact. If M.0 was never published, skip its subsection. Report unverifiable history or missing originals without inventing content. Release-note shortcuts remain limited to the selected rolling files.
 
 ## Manual dispatch inputs
 

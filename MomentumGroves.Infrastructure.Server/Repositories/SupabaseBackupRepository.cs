@@ -69,10 +69,15 @@ public static class SupabaseBackupRepository
     /// Returns source counts observed in the same read-only transaction as the copy.
     /// Each count has also been checked against the destination before commit.
     /// </summary>
+    /// <param name="source">Unopened PostgreSQL connection.</param>
+    /// <param name="path">New temporary snapshot path.</param>
+    /// <param name="token">Cancellation for the snapshot.</param>
+    /// <returns>Verified counts by table.</returns>
+    /// <exception cref="InvalidDataException">A row or the resulting snapshot cannot be verified.</exception>
     public static async Task<Dictionary<string, long>> WriteCountedSnapshotAsync(
         NpgsqlConnection source, string path, CancellationToken token)
     {
-        var counts = new Dictionary<string, long>();
+        token.ThrowIfCancellationRequested();
         await source.OpenAsync(token);
         await using var snapshot = await source.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         await using var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY; SET LOCAL row_security = off", source, snapshot);
@@ -87,6 +92,22 @@ public static class SupabaseBackupRepository
         };
         await using var destination = new SqliteConnection(options.ToString());
         await destination.OpenAsync(token);
+        var counts = await CopySnapshotAsync(snapshot, destination, token);
+        await VerifySnapshotAsync(destination, token);
+        return counts;
+    }
+
+    /// <summary>
+    /// Copies all tables under one snapshot and commits the read transaction before the destination.
+    /// </summary>
+    /// <param name="snapshot">Read-only repeatable-read transaction.</param>
+    /// <param name="destination">Isolated SQLite destination.</param>
+    /// <param name="token">Cancellation for the snapshot.</param>
+    /// <returns>Verified source row counts.</returns>
+    private static async Task<Dictionary<string, long>> CopySnapshotAsync(NpgsqlTransaction snapshot,
+        SqliteConnection destination, CancellationToken token)
+    {
+        var counts = new Dictionary<string, long>();
         await using (var transaction = (SqliteTransaction)await destination.BeginTransactionAsync(token))
         {
             await using var create = destination.CreateCommand();
@@ -102,7 +123,18 @@ public static class SupabaseBackupRepository
             await snapshot.CommitAsync(token);
             await transaction.CommitAsync(token);
         }
+        return counts;
+    }
 
+    /// <summary>
+    /// Verifies structural integrity and relationships after commit.
+    /// </summary>
+    /// <param name="destination">Isolated SQLite destination.</param>
+    /// <param name="token">Cancellation for the snapshot.</param>
+    /// <returns>The integrity checks.</returns>
+    /// <exception cref="InvalidDataException">SQLite reports damage or missing relationships.</exception>
+    private static async Task VerifySnapshotAsync(SqliteConnection destination, CancellationToken token)
+    {
         await using var verify = destination.CreateCommand();
         verify.CommandText = "PRAGMA integrity_check";
         if (!string.Equals(await verify.ExecuteScalarAsync(token) as string, "ok", StringComparison.Ordinal))
@@ -115,7 +147,6 @@ public static class SupabaseBackupRepository
         {
             throw new InvalidDataException("SQLite backup foreign key check failed.");
         }
-        return counts;
     }
 
     /// <summary>
@@ -143,16 +174,7 @@ public static class SupabaseBackupRepository
         while (await rows.ReadAsync(token))
         {
             token.ThrowIfCancellationRequested();
-            for (var index = 0; index < parameters.Length; index++)
-            {
-                var value = rows.GetValue(index);
-                if (value is double number && double.IsNaN(number))
-                {
-                    throw new InvalidDataException($"SQLite cannot preserve a NaN value in {table}.");
-                }
-
-                parameters[index].Value = value;
-            }
+            BindRow(rows, parameters, table);
 
             await insert.ExecuteNonQueryAsync(token);
             rowCount++;
@@ -166,5 +188,26 @@ public static class SupabaseBackupRepository
             throw new InvalidDataException($"SQLite backup row count did not match the snapshot for {table}.");
         }
         return rowCount;
+    }
+
+    /// <summary>
+    /// Copies a row without letting SQLite silently turn NaN into a missing value.
+    /// </summary>
+    /// <param name="rows">Reader positioned on a source row.</param>
+    /// <param name="parameters">Prepared destination parameters in source order.</param>
+    /// <param name="table">Fixed application table name.</param>
+    /// <exception cref="InvalidDataException">A value cannot be represented faithfully.</exception>
+    private static void BindRow(NpgsqlDataReader rows, SqliteParameter[] parameters, string table)
+    {
+        for (var index = 0; index < parameters.Length; index++)
+        {
+            var value = rows.GetValue(index);
+            if (value is double number && double.IsNaN(number))
+            {
+                throw new InvalidDataException($"SQLite cannot preserve a NaN value in {table}.");
+            }
+
+            parameters[index].Value = value;
+        }
     }
 }

@@ -1,5 +1,4 @@
 using MomentumGroves.Mobile.Configuration;
-using MomentumGroves.Mobile.Models;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.ViewModels;
@@ -144,37 +143,51 @@ public sealed class HomePage : Shell
     /// <returns>The Foods menu for the current provider.</returns>
     private View BuildFoods()
     {
-        var foods = Menu("Foods", "Food management and consumption", NutritionSymbol.Food);
+        var foods = Menu("Foods", _nutrition == null ? "Manage your food library" : "Diary and food library",
+            NutritionSymbol.Food);
         if (_nutrition is { } diary)
         {
-            var log = Action("Log food or drink", ChooseConsumptionAsync, true);
+            var log = Action("Register intake", ChooseConsumptionAsync, true);
             log.MinimumHeightRequest = 64;
             log.FontSize = 18;
             foods.Children.Add(IconButton(log, NutritionSymbol.Plus));
-            foods.Children.Add(Link("Log", NutritionSymbol.Queue, diary.CreateLog));
+            foods.Children.Add(Link("View intake log", NutritionSymbol.Queue, diary.CreateLog));
         }
 
-        foods.Children.Add(NutritionLayout.Heading("Add Food"));
-        foods.Children.Add(Text("Create a reusable food or serving", true));
-        foods.Children.Add(NutritionLayout.Row(
-            Tile("Scan barcode", NutritionSymbol.Barcode, () => OpenFoodAsync(FoodScan.Barcode), compact: true),
-            Tile("Scan Nutrition Field", NutritionSymbol.Camera, () => OpenFoodAsync(FoodScan.Nutrition),
-                compact: true),
-            Tile("Manual entry", NutritionSymbol.Plus, ChooseManualEntryAsync, compact: true)));
-        foods.Children.Add(
-            Link("Servings", NutritionSymbol.Serving, () => CreateLibrary(NutritionLibraryKind.Servings)));
-        if (_nutrition != null)
-        {
-            foods.Children.Add(Link("Recipes", NutritionSymbol.Recipe,
-                () => CreateLibrary(NutritionLibraryKind.Recipes)));
-        }
-
-        foods.Children.Add(Link("Food Database", NutritionSymbol.Search,
-            () => CreateLibrary(NutritionLibraryKind.Foods)));
+        foods.Children.Add(NutritionLayout.Heading("Food library"));
+        foods.Children.Add(Text("Create and manage reusable items.", true));
+        foods.Children.Add(LibraryCard(NutritionLibraryKind.Foods, NutritionSymbol.Food, "Foods and drinks"));
+        foods.Children.Add(LibraryCard(NutritionLibraryKind.Recipes, NutritionSymbol.Recipe, "Reusable ingredient combinations"));
+        foods.Children.Add(LibraryCard(NutritionLibraryKind.Servings, NutritionSymbol.Serving, "Reusable portion sizes"));
         return new ScrollView { Content = foods };
     }
 
-    /// <summary>Opens library search and explicit manual intake for the selected date.</summary>
+    /// <summary>Pairs a library destination with shortcuts to create records in that library.</summary>
+    /// <param name="kind">The destination library.</param>
+    /// <param name="symbol">The matching library icon.</param>
+    /// <param name="description">The type of reusable items.</param>
+    /// <returns>The themed navigation card.</returns>
+    private View LibraryCard(NutritionLibraryKind kind, NutritionSymbol symbol, string description)
+    {
+        var link = Link($"My {kind}", symbol, () => CreateLibrary(kind));
+        var actions = NutritionLibraryPage.CreationActions(kind, () => CreateItemAsync(kind), OpenBarcodeAsync);
+        return NutritionLayout.Surface(new VerticalStackLayout
+        {
+            Spacing = 8, Children = { link, Text(description, true), actions }
+        }, padding: 12);
+    }
+
+    /// <summary>Opens the appropriate creation form from either the menu or the current browser.</summary>
+    /// <param name="kind">The destination library.</param>
+    /// <returns>The guarded navigation task.</returns>
+    private Task CreateItemAsync(NutritionLibraryKind kind)
+    {
+        return OpenAsync(() => Task.FromResult<Page?>(kind == NutritionLibraryKind.Foods
+            ? FoodForm()
+            : NutritionLibraryPage.CreateDefinition(NewLibrary(kind))));
+    }
+
+    /// <summary>Opens meal registration for the selected diary date.</summary>
     /// <returns>The registration navigation task.</returns>
     private Task ChooseConsumptionAsync()
     {
@@ -199,7 +212,7 @@ public sealed class HomePage : Shell
         var diary = _nutrition;
         return new NutritionLibraryPage(model,
             diary == null ? null : source => diary.CreateRegistration(NewLibrary, source),
-            _services.GetRequiredService<MainPage>);
+            _services.GetRequiredService<MainPage>, () => CreateItemAsync(kind), OpenBarcodeAsync);
     }
 
     /// <summary>Groups programme access and the dated calculator.</summary>
@@ -256,34 +269,7 @@ public sealed class HomePage : Shell
         return IconButton(button, symbol, navigation: true);
     }
 
-    /// <summary>Offers reusable records and, when a diary is available, one-off intake.</summary>
-    /// <returns>The manual entry selection and navigation task.</returns>
-    private Task ChooseManualEntryAsync()
-    {
-        return OpenAsync(async () =>
-        {
-            var diary = _nutrition;
-            string[] options = diary == null
-                ? ["Create Food or Drink", "Create Serving"]
-                : ["Create Food or Drink", "Create Serving", "Log food", "Log drink"];
-            var choice = await DisplayActionSheet("Manual entry", "Cancel", null, options);
-            if (diary != _nutrition)
-            {
-                return null;
-            }
-
-            return choice switch
-            {
-                "Create Food or Drink" => FoodForm(),
-                "Create Serving" => _services.GetRequiredService<ServingCreationPage>(),
-                "Log food" or "Log drink" => diary?.CreateManualIntake(choice == "Log drink",
-                    NewLibrary(NutritionLibraryKind.Foods)),
-                _ => null
-            };
-        });
-    }
-
-    /// <summary>Retains the complete draft, including the basis of any unsaved serving values.</summary>
+    /// <summary>Retains the food draft across manual entry and barcode lookup.</summary>
     /// <returns>The account's retained creation form.</returns>
     private MainPage FoodForm()
     {
@@ -291,10 +277,9 @@ public sealed class HomePage : Shell
         return _creation;
     }
 
-    /// <summary>Opens the reusable food creation form.</summary>
-    /// <param name="scan">The requested scan mode.</param>
-    /// <returns>The navigation task.</returns>
-    private async Task OpenFoodAsync(FoodScan scan)
+    /// <summary>Opens the retained food draft before requesting camera access.</summary>
+    /// <returns>The navigation and barcode lookup task.</returns>
+    private async Task OpenBarcodeAsync()
     {
         MainPage? food = null;
         await OpenAsync(() =>
@@ -304,33 +289,8 @@ public sealed class HomePage : Shell
         });
         if (food != null && CurrentPage == food)
         {
-            await food.ScanAsync(scan);
+            await food.ScanAsync();
         }
-    }
-
-    /// <summary>Allows a scanned serving to reference an explicitly selected existing food.</summary>
-    /// <param name="source">The scanning form on the Foods stack.</param>
-    /// <param name="portion">The printed portion heading and name.</param>
-    /// <param name="saved">Optional completion callback for a portion-only food draft.</param>
-    /// <returns>The section push task.</returns>
-    public Task OpenScannedServingAsync(MainPage source, LabelColumn portion, EventHandler? saved = null)
-    {
-        var page = _services.GetRequiredService<ServingCreationPage>();
-        page.PrefillScan(portion);
-        page.ServingSaved += saved;
-        return PushSectionAsync(source, page);
-    }
-
-    /// <summary>Continues an acknowledged food save on the existing Foods stack.</summary>
-    /// <param name="source">The creation form that owns this request.</param>
-    /// <param name="food">The acknowledged source food.</param>
-    /// <param name="quantity">The serving quantity, if known.</param>
-    /// <returns>The section push task.</returns>
-    public Task OpenServingAsync(MainPage source, DTO.FoodDto food, double? quantity)
-    {
-        var page = _services.GetRequiredService<ServingCreationPage>();
-        page.Prefill(food, quantity);
-        return PushSectionAsync(source, page);
     }
 
     /// <summary>Loads the target version for the selected nutrition date.</summary>

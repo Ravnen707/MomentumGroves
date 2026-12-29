@@ -1,5 +1,5 @@
 import {renderBmi} from "./bmi.js";
-import {initializeNutritionRuntime, weightGoals, weightTrend} from './nutrition-runtime.js';
+import {initializeNutritionRuntime, forecast, validWeight, weightGoals, weightTrend} from './nutrition-runtime.js';
 import {selectDate, selectedDate} from '../core/selected-date.js';
 import {localDate} from '../core/utils.js';
 
@@ -40,33 +40,12 @@ import {localDate} from '../core/utils.js';
         });
     }
 
-    // Estimates a target month from a regression of the last 60 days of measured trend.
-    function forecast(points, target) {
-        if (points.length < 6 || !Number.isFinite(target)) return null;
-        const latest = points[points.length - 1];
-        const recent = points.filter(p => daysBetween(p.date, latest.date) <= 60);
-        if (recent.length < 6 || daysBetween(recent[0].date, latest.date) < 14) return null;
-        const xs = recent.map(p => daysBetween(recent[0].date, p.date));
-        const xm = xs.reduce((a, b) => a + b, 0) / xs.length;
-        const ym = recent.reduce((sum, p) => sum + p.trend, 0) / recent.length;
-        const denominator = xs.reduce((sum, x) => sum + (x - xm) ** 2, 0);
-        const slope = denominator ? xs.reduce((sum, x, i) => sum + (x - xm) * (recent[i].trend - ym),
-            0) / denominator : 0;
-        if (target >= latest.trend) return {reached: true};
-        if (slope >= -0.01) return {stalled: true};
-        const days = (target - latest.trend) / slope;
-        if (!Number.isFinite(days) || days < 0 || days > 730) return null;
-        const date = new Date(latest.date + 'T12:00:00');
-        date.setDate(date.getDate() + Math.ceil(days));
-        return {date, weeklyRate: slope * 7, days};
-    }
-
     // Converts validated saved entries into chronological measured data points.
     function measuredPoints() {
-        return Object.entries(history).filter(([date,
-                                                   item]) => validDate(date) && item?.status === 'weighed' && Number.isFinite(Number(item.weight))
-            && Number(item.weight) >= 20 && Number(item.weight) <= 500)
-            .map(([date, item]) => ({date, weight: Number(item.weight)})).sort((a, b) => a.date.localeCompare(b.date));
+        return Object.entries(history)
+            .filter(([date, item]) => validDate(date) && item?.status === 'weighed' && validWeight(Number(item.weight)))
+            .map(([date, item]) => ({date, weight: Number(item.weight)}))
+            .sort((first, second) => first.date.localeCompare(second.date));
     }
 
     // Resolve both displayed and tracked goals from the same shared calculation.
@@ -416,7 +395,7 @@ import {localDate} from '../core/utils.js';
         if (!validDate(date)) return;
         const status = form.querySelector('input[name="status"]:checked').value;
         const weight = Number(form.elements.namedItem('weight').value.replace(',', '.'));
-        if (status === 'weighed' && (!Number.isFinite(weight) || weight < 20 || weight > 500)) return;
+        if (status === 'weighed' && !validWeight(weight)) return;
         byId('weight-message').textContent = 'Saving…';
         queueUpdate(() => updateEntry(date, status === 'weighed' ? {status, weight} : {status})).then(() => {
             byId('weight-message').textContent = '✓ Saved.';
@@ -442,7 +421,7 @@ import {localDate} from '../core/utils.js';
         event.preventDefault();
         const input = event.currentTarget.elements.namedItem('milestone');
         const value = Number(input.value.replace(',', '.'));
-        if (!Number.isFinite(value) || value < 20 || value > 500) return;
+        if (!validWeight(value)) return;
         updateGoals({milestones: [value], mode: 'milestone'});
     });
     byId('weight-period-prev').addEventListener('click', () => {

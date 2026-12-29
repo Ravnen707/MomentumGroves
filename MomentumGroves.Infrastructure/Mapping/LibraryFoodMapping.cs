@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Data.Common;
+using MomentumGroves.Core.Nutrition;
+using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO;
 using MomentumGroves.Models;
 
@@ -7,6 +9,20 @@ namespace MomentumGroves.Infrastructure.Mapping;
 
 public static class LibraryFoodMapping
 {
+    /// <summary>Validates an explicit device food write and resolves blank fibre without changing loaded records.</summary>
+    /// <param name="food">The draft being saved to the selected provider.</param>
+    /// <exception cref="DataStoreException">The draft has an invalid unit or nutrient amount.</exception>
+    public static void PrepareNutritionForSave(FoodDto food)
+    {
+        var values = NutrientValue.ResolveInput(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber));
+        if (!NutrientValue.IsValidFood(food.Unit, values))
+        {
+            throw new DataStoreException("Check the food unit and nutrition values.");
+        }
+
+        food.Fiber = values.Fiber;
+    }
+
     /// <summary>
     /// Maps the relational food projection to the shared library record.
     /// </summary>

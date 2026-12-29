@@ -1,0 +1,12 @@
+<dialog id="move-entry-dialog" class="drink-dialog" aria-labelledby="move-entry-heading">
+    <form class="dialog-inner">
+        <h2 id="move-entry-heading">Move diary entry</h2>
+        <p id="move-entry-name"></p>
+        <label>Destination date<input name="destination" type="date" min="0001-01-01" max="9999-12-31" required></label>
+        <output class="muted" data-status-message></output>
+        <div class="modal-actions">
+            <button type="button" class="btn secondary">Cancel</button>
+            <button type="submit" class="btn">Move entry</button>
+        </div>
+    </form>
+</dialog>

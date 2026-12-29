@@ -1,7 +1,8 @@
+import {describeIngredient, nutritionTotals, portion, portionNutrition} from "../tracking/nutrition-runtime.js";
 import {saveDialog} from "../modals/save-dialog.js";
 import {parseDecimal} from "../core/utils.js";
-import {ingredientRow, nutritionSummary, roundFoodAmount} from "./ingredient-row.js?v=meal-edit";
-import {formatNutritionInput, limitNutritionInputPrecision} from "./nutrition-inputs.js";
+import {ingredientRow, nutritionSummary} from "./ingredient-row.js?v=meal-edit";
+import {bindNutritionInputs, readNutrition, showMeasurement} from "./nutrition-inputs.js";
 
 export const openEntryEditor = (() => {
     'use strict';
@@ -12,20 +13,18 @@ export const openEntryEditor = (() => {
     }
 
     const form = document.querySelector('#edit-meal-form');
-    limitNutritionInputPrecision(form);
+    bindNutritionInputs(form);
     const ingredientList = document.querySelector('#edit-meal-ingredient-list');
     const message = document.querySelector('#edit-meal-message');
     const nutrientKeys = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
-    const requiredKeys = ['grams', 'kcal', 'protein', 'carbs', 'fat'];
-    const numericKeys = [...requiredKeys, 'fiber'];
-
-    const round = value => Number(Number(value).toFixed(3));
+    const numericKeys = ['grams', ...nutrientKeys];
     const input = key => form.elements.namedItem(key);
     let original = null;
     let save = null;
     let ingredientItems = [];
     let editingIngredients = false;
     let totalBasis = null;
+    const editedNutrients = new Set();
 
     const close = () => dialog.close();
     document.querySelector('#close-edit-meal').addEventListener('click', close);
@@ -39,35 +38,25 @@ export const openEntryEditor = (() => {
             return null;
         }
         const grams = Number(item.grams);
-        return grams > 0 ? Number(item[key]) * 100 / grams : null;
+        return grams > 0 ? portion(item[key], 100, grams) : null;
     }
 
     function ingredientTotals() {
         const grams = ingredientItems.reduce((sum, item) => sum + Number(item.grams) * (item.diaryWeightFactor ?? 1),
             0);
-        const totals = {grams};
-        for (const key of nutrientKeys) {
-            const known = ingredientItems.some(item => ingredientPer100(item, key) != null);
-            totals[key] = !known && key === 'fiber' ? null : round(ingredientItems.reduce((sum, item) => {
-                const per100 = ingredientPer100(item, key);
-                return sum + (per100 == null ? 0 : per100 * Number(item.grams) / 100);
-            }, 0));
-        }
-        return totals;
+        return {grams, ...nutritionTotals(ingredientItems.map(item => portionNutrition(item.per100g, item.grams)))};
     }
 
     function showTotals(totals) {
-        for (const key of numericKeys) {
-            input(key).value = formatNutritionInput(totals[key]);
-        }
+        input('grams').value = totals.grams;
+        for (const key of nutrientKeys) showMeasurement(input(key), totals[key] ?? null);
     }
 
     function updateFromIngredients() {
         editingIngredients = true;
         const totals = ingredientTotals();
         showTotals(totals);
-        input('ingredients').value = ingredientItems.map(item =>
-            `${item.name} (${roundFoodAmount(item.grams)} ${item.unit || 'g'})`).join(', ');
+        input('ingredients').value = ingredientItems.map(describeIngredient).join(', ');
         message.textContent = '';
     }
 
@@ -77,19 +66,16 @@ export const openEntryEditor = (() => {
             ...original, unit: original.type === 'drink' ? 'ml' : 'g'
         }];
         for (const [index, ingredient] of items.entries()) {
-            const nutritionFor = grams => Object.fromEntries(nutrientKeys.map(key => {
-                const per100 = ingredientPer100(ingredient, key);
-                return [key, per100 == null ? null : per100 * grams / 100];
-            }));
+            const nutritionFor = grams => portionNutrition(ingredient.per100g, grams);
             const remove = ingredientItems.length > 1 ? () => {
                 ingredientItems.splice(index, 1);
                 updateFromIngredients();
                 renderIngredients();
             } : null;
             const {row, amount, nutrition} = ingredientRow({
-                ...ingredient, ...(ingredientItems.length ? nutritionFor(ingredient.grams) : totalBasis)
+                ...ingredient, ...(ingredientItems.length ? nutritionFor(ingredient.grams) : {})
             }, remove);
-            amount.addEventListener('input', () => {
+            function updateAmount() {
                 const value = parseDecimal(amount.value);
                 const valid = Number.isFinite(value) && value > 0;
                 amount.setCustomValidity(valid ? '' : 'Enter an amount greater than 0.');
@@ -100,22 +86,30 @@ export const openEntryEditor = (() => {
                     updateFromIngredients();
                     nutrition.textContent = nutritionSummary(nutritionFor(value));
                 } else {
-                    input('grams').value = value;
-                    for (const key of nutrientKeys) {
-                        const baseline = totalBasis[key];
-                        input(key).value = formatNutritionInput(baseline == null ? null : baseline * value / totalBasis.grams);
+                    if (!totalBasis) {
+                        amount.setCustomValidity('Correct the nutrition values first.');
+                        return;
                     }
-                    nutrition.textContent = nutritionSummary(Object.fromEntries(nutrientKeys.map(key =>
-                        [key, input(key).value === '' ? null : parseDecimal(input(key).value)])));
+                    const totals = {grams: value, ...portionNutrition(totalBasis, value, totalBasis.grams)};
+                    for (const key of nutrientKeys) {
+                        if (!editedNutrients.has(key) && original.per100ml?.[key] != null) {
+                            totals[key] = portion(original.per100ml[key], value);
+                        }
+                    }
+                    showTotals(totals);
+                    nutrition.textContent = nutritionSummary(totals);
                 }
                 message.textContent = '';
-            });
+            }
+            amount.addEventListener('input', updateAmount);
             if (!ingredientItems.length) {
                 for (const key of nutrientKeys) {
                     input(key).oninput = () => {
-                        totalBasis = Object.fromEntries(numericKeys.map(field =>
-                            [field, input(field).value === '' ? null : parseDecimal(input(field).value)]));
-                        nutrition.textContent = nutritionSummary(totalBasis);
+                        editedNutrients.add(key);
+                        const values = readNutrition(form, true);
+                        totalBasis = values && {grams: Number(input('grams').value), ...values};
+                        nutrition.textContent = totalBasis ? nutritionSummary(totalBasis) : 'Check nutrition values.';
+                        if (totalBasis && amount.validity.customError) updateAmount();
                     };
                 }
             }
@@ -124,14 +118,14 @@ export const openEntryEditor = (() => {
     }
 
     function open(item, callback) {
+        if (item.type === 'drink') item = {...item, grams: item.ml ?? item.grams, unit: 'ml'};
         original = item;
         save = callback;
         editingIngredients = false;
+        editedNutrients.clear();
         form.reset();
-        for (const key of ['name', 'notes', 'ingredients', ...numericKeys]) {
-            const value = item[key];
-            input(key).value = value != null && numericKeys.includes(key) ? formatNutritionInput(value) : (value ?? '');
-        }
+        for (const key of ['name', 'notes', 'ingredients']) input(key).value = item[key] ?? '';
+        showTotals(item);
         for (const key of nutrientKeys) input(key).oninput = null;
         ingredientItems = item.type !== 'drink' && Array.isArray(item.ingredientItems)
             ? item.ingredientItems.map(entry => ({...entry, per100g: Object.fromEntries(nutrientKeys.map(key =>
@@ -148,29 +142,13 @@ export const openEntryEditor = (() => {
     }
 
     function readMealValues() {
-        const values = {};
-        for (const key of requiredKeys) {
-            const value = parseDecimal(input(key).value);
-            if (!Number.isFinite(value) || value < 0 || (key === 'grams' && value <= 0)) {
-                message.textContent = 'Check the amount and nutritional values.';
-                return null;
-            }
-            values[key] = value;
-        }
-        const fiberText = input('fiber').value.trim();
-        values.fiber = fiberText ? parseDecimal(fiberText) : null;
-        if (values.fiber != null && (!Number.isFinite(values.fiber) || values.fiber < 0)) {
-            message.textContent = 'Check fibre.';
+        const grams = Number(input('grams').value);
+        const nutrition = readNutrition(form, true);
+        if (!nutrition || !Number.isFinite(grams) || grams <= 0) {
+            message.textContent = 'Check the amount and nutritional values.';
             return null;
         }
-        if (!editingIngredients && values.grams === parseDecimal(formatNutritionInput(original.grams))) {
-            for (const key of numericKeys) {
-                if (original[key] != null && values[key] === parseDecimal(formatNutritionInput(original[key]))) {
-                    values[key] = Number(original[key]);
-                }
-            }
-        }
-        return values;
+        return {grams, ...nutrition};
     }
 
     form.addEventListener('submit', async event => {
@@ -191,22 +169,24 @@ export const openEntryEditor = (() => {
             notes: input('notes').value.trim(),
             ingredients: input('ingredients').value.trim()
         };
-        if (original.type === 'drink') {
-            updated.ml = values.grams;
-            updated.per100ml = Object.fromEntries(nutrientKeys.map(key => [key,
-                values[key] == null ? null : round(values[key] * 100 / values.grams)]));
-        } else {
-            updated.per100g = Object.fromEntries(nutrientKeys.map(key => [key,
-                values[key] == null ? null : round(values[key] * 100 / values.grams)]));
-            if (editingIngredients) {
-                updated.ingredientItems = ingredientItems.map(item => ({
-                    ...item,
-                    ...Object.fromEntries(nutrientKeys.map(key => {
-                        const per100 = ingredientPer100(item, key);
-                        return [key, per100 == null ? null : round(per100 * item.grams / 100)];
-                    }))
-                }));
+        const drink = original.type === 'drink';
+        const basisKey = drink ? 'per100ml' : 'per100g';
+        if (drink) Object.assign(updated, {ml: values.grams, unit: 'ml'});
+        if (values.grams !== original.grams || nutrientKeys.some(key => values[key] !== (original[key] ?? null))) {
+            const basis = portionNutrition(values, 100, values.grams);
+            for (const key of nutrientKeys) {
+                if (drink && original.per100ml?.[key] != null && !editedNutrients.has(key)) {
+                    basis[key] = original.per100ml[key];
+                }
             }
+            if (Object.values(basis).some(value => value != null && !Number.isFinite(value))) {
+                message.textContent = 'Check the amount and nutritional values.';
+                return;
+            }
+            updated[basisKey] = basis;
+        }
+        if (editingIngredients) {
+            updated.ingredientItems = ingredientItems.map(item => ({...item, ...portionNutrition(item.per100g, item.grams)}));
         }
         const submit = form.querySelector('[type="submit"]');
         await saveDialog(dialog, submit, message, report => save(updated, report));

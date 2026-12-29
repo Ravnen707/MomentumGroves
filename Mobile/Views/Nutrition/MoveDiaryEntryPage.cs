@@ -17,15 +17,16 @@ internal sealed class MoveDiaryEntryPage : ContentPage
     /// <param name="name">The entry being moved.</param>
     /// <param name="date">Its current date.</param>
     /// <param name="move">The versioned date-change operation.</param>
-    public MoveDiaryEntryPage(string name, DateOnly date, Func<DateOnly, Task> move)
+    /// <param name="copy">Whether the operation retains the source entry.</param>
+    public MoveDiaryEntryPage(string name, DateOnly date, Func<DateOnly, Task> move, bool copy = false)
     {
         _move = move;
-        Title = "Move diary entry";
+        Title = copy ? "Copy diary entry" : "Move diary entry";
         _destination.MinimumDate = DateTime.MinValue;
         _destination.MaximumDate = DateTime.MaxValue.Date;
         _destination.Date = date.ToDateTime(TimeOnly.MinValue);
         SemanticProperties.SetDescription(_destination, "Destination date");
-        _submit = Action("Move entry", SaveAsync, true);
+        _submit = Action(copy ? "Copy entry" : "Move entry", SaveAsync, true);
         var form = new VerticalStackLayout
         {
             Padding = 16, Spacing = 12,

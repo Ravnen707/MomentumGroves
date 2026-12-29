@@ -7,14 +7,23 @@ namespace MomentumGroves.Mobile.Data.Weight;
 public class WeightStore
 {
     private readonly SupabaseSessionService? _session;
+    private readonly IFileSystem _files;
     private string? _account;
     private static readonly SemaphoreSlim LocalGate = new(1, 1);
 
     /// <summary>Uses the configured provider for the lifetime of this page.</summary>
     /// <param name="session">Authenticated gateway, absent only in standalone mode.</param>
-    public WeightStore(SupabaseSessionService? session)
+    public WeightStore(SupabaseSessionService? session) : this(session, FileSystem.Current)
+    {
+    }
+
+    /// <summary>Uses the supplied private file system for standalone weight history.</summary>
+    /// <param name="session">Authenticated gateway, absent in standalone mode.</param>
+    /// <param name="files">Private storage provided by the application host.</param>
+    public WeightStore(SupabaseSessionService? session, IFileSystem files)
     {
         _session = session;
+        _files = files;
     }
 
     /// <summary>Reads or conditionally changes one registration or milestone setting.</summary>
@@ -44,9 +53,9 @@ public class WeightStore
     /// <param name="kg">Measurement or milestone.</param>
     /// <returns>The last committed phone snapshot.</returns>
     /// <exception cref="NutritionConflictException">Another editor saved first.</exception>
-    private static async Task<WeightSnapshot> LocalAsync(string operation, string version, string date, double? kg)
+    private async Task<WeightSnapshot> LocalAsync(string operation, string version, string date, double? kg)
     {
-        var path = Path.Combine(FileSystem.AppDataDirectory, "weight-progress.json");
+        var path = Path.Combine(_files.AppDataDirectory, "weight-progress.json");
         await LocalGate.WaitAsync();
         try
         {

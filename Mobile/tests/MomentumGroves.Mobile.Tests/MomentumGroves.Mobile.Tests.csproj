@@ -8,6 +8,10 @@
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.0" />
+        <PackageReference Include="coverlet.collector" Version="10.1.1">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
         <PackageReference Include="NUnit" Version="4.3.2" />
         <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
         <PackageReference Include="Microsoft.Maui.Essentials" Version="8.0.100" />
@@ -19,13 +23,24 @@
         <!-- Link production sources so these tests can run without Android. -->
         <ProjectReference Include="../../../MomentumGroves.Core/MomentumGroves.Core.csproj" />
         <ProjectReference Include="../../../MomentumGroves.Infrastructure/MomentumGroves.Infrastructure.csproj" />
-        <Compile Include="../../DTO/Nutrition/NutritionContracts.cs" LinkBase="Application/DTO/Nutrition" />
+        <Compile Include="../../DTO/UpdateRelease.cs" LinkBase="Application/DTO" />
+        <Compile Include="../../DTO/Nutrition/NutritionContracts.cs;../../DTO/Nutrition/NutritionBreaks.cs" LinkBase="Application/DTO/Nutrition" />
         <Compile Include="../../src/Configuration/*.cs" LinkBase="Application/Configuration" />
         <Compile Include="../../src/Data/*.cs" LinkBase="Application/Data" />
         <Compile Include="../../src/Data/Local/*.cs" LinkBase="Application/Data/Local" />
         <Compile Include="../../src/Data/Supabase/*.cs" LinkBase="Application/Data/Supabase" />
         <Compile Include="../../src/Infrastructure/Supabase/*.cs" LinkBase="Application/Infrastructure/Supabase" />
+        <Compile Include="../../src/Models/Weight*.cs;../../src/Models/ScannedFood.cs" LinkBase="Application/Models" />
+        <Compile Include="../../src/Data/Weight/WeightStore.cs" LinkBase="Application/Data/Weight" />
+        <Compile Include="../../src/ViewModels/WeightProgressViewModel.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/ViewModels/NutritionLibraryViewModel*.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/ViewModels/ServingCreationViewModel.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/Service/GitHubUpdateSource.cs;../../src/Service/SyncService.cs;../../src/Service/TrainingSyncService.cs" LinkBase="Application/Service" />
+        <Compile Include="../../src/Service/Supabase/NutritionBreakStore.cs" LinkBase="Application/Service/Supabase" />
+        <Compile Include="../../src/Service/OpenFoodFactsService.cs" LinkBase="Application/Service" />
         <Compile Include="../../src/Service/DiaryPortions.cs" LinkBase="Application/Service" />
+        <Compile Include="../../src/ViewModels/Meal*ViewModel.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/ViewModels/DiaryEditorViewModel.cs" LinkBase="Application/ViewModels" />
         <Compile Include="../../src/Service/Supabase/SupabaseNutritionStore*.cs;../../src/Service/Supabase/NutritionOfflineStorage.cs" LinkBase="Application/Service/Supabase" />
     </ItemGroup>
 </Project>

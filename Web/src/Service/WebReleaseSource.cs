@@ -11,12 +11,24 @@ internal sealed class WebReleaseSource : IDisposable
     private const string Releases = "https://api.github.com/repos/Ravnen707/MomentumGroves/releases";
     private const string Assets = Releases + "/assets/";
 
-    private readonly HttpClient _client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    private readonly HttpClient _client;
+
+    /// <summary>Keeps release requests anonymous and requires explicit redirect validation.</summary>
+    public WebReleaseSource() : this(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     {
-        Timeout = Timeout.InfiniteTimeSpan,
-        MaxResponseContentBufferSize = 8 * 1024 * 1024,
-        DefaultRequestHeaders = { { "User-Agent", "MomentumGroves-Web" } }
-    };
+    }
+
+    /// <summary>Creates a dedicated client that owns the supplied single-hop HTTP transport.</summary>
+    /// <param name="transport">Anonymous transport with automatic redirects disabled.</param>
+    public WebReleaseSource(HttpMessageHandler transport)
+    {
+        _client = new HttpClient(transport)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+            MaxResponseContentBufferSize = 8 * 1024 * 1024,
+            DefaultRequestHeaders = { { "User-Agent", "MomentumGroves-Web" } }
+        };
+    }
 
     /// <summary>
     /// Scans bounded pages without trusting pagination URLs or repository release order.

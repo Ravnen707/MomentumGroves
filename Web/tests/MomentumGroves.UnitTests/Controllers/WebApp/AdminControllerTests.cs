@@ -29,6 +29,7 @@ public sealed class AdminControllerTests : DatabaseServiceTests
         using var client = http.CreateClient("frida");
         using var controller = CreateController(database, client, address is null ? null : IPAddress.Parse(address));
 
+        Assert.That(await controller.SaveBreaks(new(Json("null"), Json("""{"dates":[]}""")), null!, default), Is.TypeOf<ForbidResult>());
         Assert.That(controller.Index(), Is.TypeOf<ForbidResult>());
         Assert.That(await controller.Status(default), Is.TypeOf<ForbidResult>());
         Assert.That(await controller.Test(default), Is.TypeOf<ForbidResult>());
@@ -108,5 +109,25 @@ public sealed class AdminControllerTests : DatabaseServiceTests
         {
             ControllerContext = new() { HttpContext = context }
         };
+    }
+
+    /// <summary>Checks local calendar validation, deduplication and stale editor protection.</summary>
+    /// <returns>The completed administration workflow and stored calendar check.</returns>
+    [Test]
+    public async Task LocalCalendarRejectsInvalidAndStaleReplacements()
+    {
+        using var database = new PersonalDatabase(DataPath(""));
+        using var http = new TestHttp(request => throw new AssertionException("Calendar edits must stay local."));
+        using var client = http.CreateClient("frida");
+        using var controller = CreateController(database, client, IPAddress.Loopback);
+        var data = new MomentumDataService(Environment, NullLogger<MomentumDataService>.Instance);
+        var invalid = new NutritionStateChange(Json("null"), Json("""{"dates":["04-31"]}"""));
+        Assert.That(await controller.SaveBreaks(invalid, data, default), Is.TypeOf<BadRequestObjectResult>());
+        var change = invalid with { Value = Json("""{"dates":["02-29","2028-02-29","02-29"]}""") };
+        Assert.That(await controller.SaveBreaks(change, data, default), Is.TypeOf<NoContentResult>());
+        var stale = change with { Value = Json("""{"dates":[]}""") };
+        Assert.That(await controller.SaveBreaks(stale, data, default), Is.TypeOf<ConflictResult>());
+        var stored = (await data.ReadAllAsync(default))["sunhed.nutrition-breaks.v1"];
+        Assert.That(JsonElement.DeepEquals(stored, Json("""{"dates":["02-29","2028-02-29"]}""")), Is.True);
     }
 }

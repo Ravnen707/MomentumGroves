@@ -69,46 +69,44 @@ internal sealed class Planner : IDisposable
     /// <summary>
     /// Claim before launch. Skip downtime, late ticks, and other due work during a run.
     /// </summary>
+    /// <param name="busy">Whether another operation is active.</param>
+    /// <returns>The persisted claim, or null when no action should start.</returns>
+    /// <exception cref="IOException">A due change could not be persisted.</exception>
     internal Schedule? Claim(bool busy)
     {
         var now = DateTimeOffset.UtcNow;
-        Schedule? claimed = null;
-        var rows = Current.Schedules.ToArray();
-        bool changed = false;
+        var (rows, claimed, changed) = Current.Advance(opened, now, busy);
+        if (!changed)
+        {
+            return null;
+        }
+
+        var previous = Current;
+        Save(Current with { Schedules = rows });
+        RecordSkipped(previous, rows, claimed, now);
+        return claimed;
+    }
+
+    /// <summary>
+    /// Records missed and overlapping slots only after the plan has been persisted.
+    /// </summary>
+    /// <param name="previous">State before the clock tick.</param>
+    /// <param name="rows">Persisted schedule rows.</param>
+    /// <param name="claimed">The row reserved for execution.</param>
+    /// <param name="now">Timestamp of the scheduling decision.</param>
+    private static void RecordSkipped(Plan previous, Schedule[] rows, Schedule? claimed, DateTimeOffset now)
+    {
         for (int i = 0; i < rows.Length; i++)
         {
             var row = rows[i];
-            if (!row.Enabled || row.Next is not { } due || due > now)
+            if (row != claimed && row != previous.Schedules[i])
             {
-                continue;
-            }
-            string result = due < opened || now - due >= TimeSpan.FromMinutes(1) ? "Missed" :
-                busy || claimed != null ? "Blocked · overlap" : "Claimed · check history if interrupted";
-            var next = row.Following(now);
-            rows[i] = row with { Next = next, Last = due, Enabled = next != null, Result = result };
-            if (result.StartsWith("Claimed", StringComparison.Ordinal))
-            {
-                claimed = rows[i];
-            }
-            changed = true;
-        }
-        if (changed)
-        {
-            var previous = Current;
-            Save(Current with { Schedules = rows });
-            for (int i = 0; i < rows.Length; i++)
-            {
-                var row = rows[i];
-                if (row != claimed && row != previous.Schedules[i])
-                {
-                    string id = Guid.NewGuid().ToString("N");
-                    var context = new RunContext(id, "Scheduled", [], null, 0, row.Id);
-                    new Journal(id).RecordLaunchFailure("live", now, 78,
-                        $"{row.Result} · due {Schedule.Local(row.Last)} · no catch-up", row.Action, context, "Blocked");
-                }
+                string id = Guid.NewGuid().ToString("N");
+                var context = new RunContext(id, "Scheduled", [], null, 0, row.Id);
+                new Journal(id).RecordLaunchFailure("live", now, 78,
+                    $"{row.Result} · due {Schedule.Local(row.Last)} · no catch-up", row.Action, context, "Blocked");
             }
         }
-        return claimed;
     }
 
     /// <summary>

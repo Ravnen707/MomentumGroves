@@ -40,6 +40,28 @@ public sealed class NutritionStateTests : DatabaseServiceTests
     }
 
     /// <summary>
+    /// Verifies that an invalid optional percentage rejects both calculator documents.
+    /// </summary>
+    /// <param name="fat">Raw JSON percentage.</param>
+    /// <returns>The isolated read following rejection.</returns>
+    [TestCase("0")]
+    [TestCase("100")]
+    [TestCase("\"bad\"")]
+    public async Task InvalidBodyFatDoesNotCommitTargets(string fat)
+    {
+        var changes = new Dictionary<string, NutritionStateChange>
+        {
+            [Profile] = new(Json("null"), Json("{\"bodyFatPercent\":" + fat + "}")),
+            [Targets] = new(Json("null"), Json("{}"))
+        };
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveNutritionAsync(changes, default));
+        Assert.That(error!.Message, Does.Contain("body-fat"));
+        var saved = await _service.ReadAllAsync(default);
+        Assert.That(saved.ContainsKey(Profile), Is.False);
+        Assert.That(saved.ContainsKey(Targets), Is.False);
+    }
+
+    /// <summary>
     /// Checks that a stale target prevents both calculator writes, even when the profile still matches.
     /// </summary>
     /// <returns>A task that completes after the committed profile and targets are checked.</returns>
@@ -141,5 +163,64 @@ public sealed class NutritionStateTests : DatabaseServiceTests
         await Assert.ThatAsync(() => _service.SaveNutritionAsync(changes, default), Throws.TypeOf<ArgumentException>());
         Assert.That((await _service.ReadAllAsync(default)).Keys,
             Is.EquivalentTo(new[] { MomentumDataService.TrainingKey }));
+    }
+
+    /// <summary>Checks nested diary measurements before a batch can change any existing snapshot.</summary>
+    /// <param name="invalid">Replacement entry containing one invalid field.</param>
+    /// <returns>The completed rejection and read-back check.</returns>
+    [TestCase("""{"kcal":-1}""")]
+    [TestCase("""{"protein":1e999}""")]
+    [TestCase("""{"carbs":"NaN"}""")]
+    [TestCase("""{"fat":false}""")]
+    [TestCase("""{"fiber":"-0.01"}""")]
+    [TestCase("""{"grams":"ten"}""")]
+    [TestCase("""{"per100ml":{"kcal":-1}}""")]
+    [TestCase("""{"per100g":{"fiber":[]}}""")]
+    [TestCase("""{"ingredientItems":[{"servingBasis":{"protein":"Infinity"}}]}""")]
+    [TestCase("""{"ingredientItems":[{"recipeIngredients":[{"fat":-1}]}]}""")]
+    [TestCase("""{"ingredientItems":[{"servingQuantity":1.5}]}""")]
+    [TestCase("""{"servingQuantity":0}""")]
+    [TestCase("""{"servingQuantity":"not a count"}""")]
+    public async Task RejectedMeasurementLeavesOriginalDiaryUntouched(string invalid)
+    {
+        var original = Json("""[{"id":"old","kcal":3.702,"fiber":null}]""");
+        await _service.SaveAsync(Diary, original, default);
+        var replacement = Json("""[{"id":"old","kcal":4},""" + invalid + "]");
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.SaveNutritionAsync(new() { [Diary] = new(original, replacement) }, default));
+        Assert.That(JsonElement.DeepEquals((await _service.ReadAllAsync(default))[Diary], original), Is.True);
+    }
+
+    /// <summary>Checks that appending a precise serving retains untouched historical entries and nullable fibre.</summary>
+    /// <returns>The completed append and read-back check.</returns>
+    [Test]
+    public async Task AppendRetainsUnchangedLegacyMeasurementsAndPreciseServingBasis()
+    {
+        var original = Json("""[{"id":"old","kcal":"unknown","fiber":null}]""");
+        await _service.SaveAsync(Diary, original, default);
+        var replacement = Json("""
+            [{"id":"old","kcal":"unknown","fiber":null},
+             {"id":"new","kcal":3.702,"protein":"1.20","fat":0,"carbs":0,"fiber":0,"grams":30,
+              "ingredientItems":[{"servingQuantity":3,"servingBasis":{"kcal":1.234,"grams":10},"per100g":{"kcal":12.34}}]}]
+            """);
+        var saved = await _service.SaveNutritionAsync(new() { [Diary] = new(original, replacement) }, default);
+        Assert.That(saved, Is.True);
+        Assert.That(JsonElement.DeepEquals((await _service.ReadAllAsync(default))[Diary], replacement), Is.True);
+    }
+
+    /// <summary>Rejects malformed calendar edits before creating any calendar document.</summary>
+    /// <param name="original">Observed calendar state.</param>
+    /// <param name="replacement">Proposed calendar state.</param>
+    /// <returns>The completed validation and read-back check.</returns>
+    [TestCase("[]", """{"dates":[]}""")]
+    [TestCase("null", "[]")]
+    [TestCase("null", "{}")]
+    [TestCase("null", """{"dates":null}""")]
+    [TestCase("null", """{"dates":[null]}""")]
+    [TestCase("null", """{"dates":["02-29","2027-02-29"]}""")]
+    public async Task MalformedCalendarIsRejectedAtomically(string original, string replacement)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveBreaksAsync(new(Json(original), Json(replacement)), default));
+        Assert.That((await _service.ReadAllAsync(default)).ContainsKey("sunhed.nutrition-breaks.v1"), Is.False);
     }
 }

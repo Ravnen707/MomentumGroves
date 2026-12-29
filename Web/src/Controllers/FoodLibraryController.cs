@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Service;
 
@@ -43,26 +44,27 @@ public sealed class FoodLibraryController : Controller
     /// <summary>
     /// Returns saved foods matching the search query.
     /// </summary>
-    /// <param name="q">The optional name fragment provided by the caller.</param>
+    /// <param name="searchQuery">The optional name fragment provided by the caller.</param>
     /// <param name="gramsOnly">Whether to include only foods measured in grams.</param>
     /// <returns>The matching foods in name order.</returns>
     [HttpGet("api/library/foods")]
-    public IActionResult ListFoods([FromQuery] string? q, [FromQuery] bool gramsOnly = false)
+    public IActionResult ListFoods([FromQuery(Name = "q")] string? searchQuery, [FromQuery] bool gramsOnly = false)
     {
-        return Ok(_library.Foods(q, gramsOnly));
+        return Ok(_library.Foods(searchQuery, gramsOnly));
     }
 
     /// <summary>
     /// Returns a paginated list for the saved foods screen.
     /// </summary>
-    /// <param name="q">The optional name fragment provided by the caller.</param>
+    /// <param name="searchQuery">The optional name fragment provided by the caller.</param>
     /// <param name="page">The requested one-based page number.</param>
     /// <param name="pageSize">The requested number of items per page.</param>
     /// <returns>The matching page and pagination details.</returns>
     [HttpGet("api/library/foods/paged")]
-    public IActionResult ListPagedFoods([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+    public IActionResult ListPagedFoods([FromQuery(Name = "q")] string? searchQuery,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = FoodLibraryRules.PageSize)
     {
-        return Ok(_library.PagedFoods(q, page, pageSize));
+        return Ok(_library.PagedFoods(searchQuery, page, pageSize));
     }
 
     /// <summary>
@@ -155,11 +157,12 @@ public sealed class FoodLibraryController : Controller
     /// Returns a page of the newest saved recipes.
     /// </summary>
     /// <param name="page">The one-based page number.</param>
+    /// <param name="searchQuery">The optional recipe name fragment.</param>
     /// <returns>The page of recipes and whether more are available.</returns>
     [HttpGet("api/library/recipes/paged")]
-    public IActionResult ListPagedRecipes([FromQuery] int page = 1)
+    public IActionResult ListPagedRecipes([FromQuery] int page = 1, [FromQuery(Name = "q")] string? searchQuery = null)
     {
-        return Ok(_library.PagedRecipes(page));
+        return Ok(_library.PagedRecipes(page, searchQuery));
     }
 
     /// <summary>
@@ -242,12 +245,22 @@ public sealed class FoodLibraryController : Controller
     /// <summary>
     /// Searches saved servings.
     /// </summary>
-    /// <param name="q">The optional serving name fragment.</param>
+    /// <param name="searchQuery">The optional serving name fragment.</param>
     /// <returns>The matching serving definitions.</returns>
     [HttpGet("api/library/servings")]
-    public IActionResult ListServings([FromQuery] string? q)
+    public IActionResult ListServings([FromQuery(Name = "q")] string? searchQuery)
     {
-        return Ok(_library.Servings(q));
+        return Ok(_library.Servings(searchQuery));
+    }
+
+    /// <summary>Returns a page of saved servings in name order.</summary>
+    /// <param name="page">The one-based page number.</param>
+    /// <param name="searchQuery">The optional serving name fragment.</param>
+    /// <returns>The matching servings and whether more are available.</returns>
+    [HttpGet("api/library/servings/paged")]
+    public IActionResult ListPagedServings([FromQuery] int page = 1, [FromQuery(Name = "q")] string? searchQuery = null)
+    {
+        return Ok(_library.PagedServings(page, searchQuery));
     }
 
     /// <summary>

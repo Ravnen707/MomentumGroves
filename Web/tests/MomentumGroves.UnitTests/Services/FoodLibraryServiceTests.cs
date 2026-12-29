@@ -69,7 +69,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
     }
 
     /// <summary>
-    /// Checks that updating a food retains its ID and replaces its values.
+    /// Checks that updating a food retains its ID and resolves omitted fibre to zero.
     /// </summary>
     [Test]
     public void SaveFood_Update_PreservesIdAndReplacesValues()
@@ -77,7 +77,7 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
         var id = _service.SaveFood(null, Food());
         Assert.That(_service.SaveFood(id, Food("Pear") with { Fiber = null }), Is.EqualTo(id));
         Assert.That(_service.Foods().Single().Name, Is.EqualTo("Pear"));
-        Assert.That(_service.Foods().Single().Fiber, Is.Null);
+        Assert.That(_service.Foods().Single().Fiber, Is.Zero);
     }
 
     /// <summary>
@@ -166,13 +166,14 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
     }
 
     /// <summary>
-    /// Checks that zero nutrition and unknown fiber can be saved.
+    /// Checks that zero nutrition and an omitted fibre input produce a confirmed zero.
     /// </summary>
     [Test]
     public void SaveFood_ZeroNutritionAndNullFiber_Accepted()
     {
         _service.SaveFood(null, new("Water", "ml", 0, 0, 0, 0, null));
         Assert.That(_service.Foods().Single().Kcal, Is.Zero);
+        Assert.That(_service.Foods().Single().Fiber, Is.Zero);
     }
 
     /// <summary>
@@ -315,15 +316,15 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
     }
 
     /// <summary>
-    /// Checks that fiber remains unknown when no ingredients provide a value.
+    /// Checks that new foods with blank fibre contribute a known zero to a recipe.
     /// </summary>
     [Test]
-    public void Recipes_UnknownFiber_IsNullInsteadOfZero()
+    public void Recipes_NewFoodWithBlankFiber_ContributesZero()
     {
         var id = _service.SaveFood(null, Food() with { Fiber = null });
         _service.SaveRecipe(null, Recipe(id) with { FinishedWeight = null });
         var recipe = _service.Recipes().Single();
-        Assert.That(recipe.Fiber, Is.Null);
+        Assert.That(recipe.Fiber, Is.Zero);
         Assert.That(recipe.FinishedWeight, Is.Null);
         Assert.That(recipe.Kcal, Is.EqualTo(50));
     }
@@ -469,5 +470,20 @@ public class FoodLibraryServiceTests : DatabaseServiceTests
         File.WriteAllText(DataPath("food_and_recipes.db"), "corrupt");
         var exception = Assert.Throws<SqliteException>(() => new FoodLibraryService(Environment, _logger));
         _logger.AssertError(exception!, "initialize");
+    }
+
+    /// <summary>Reads actual legacy SQLite nulls without converting an unknown contribution to a saved zero.</summary>
+    [Test]
+    public void HistoricalRecipeRetainsKnownSubtotalUntilAllFibreIsUnknown()
+    {
+        var apple = _service.SaveFood(null, Food());
+        var pear = _service.SaveFood(null, Food("Pear"));
+        _service.SaveRecipe(null, new("Fruit", null, [new(apple, 50), new(pear, 25)]));
+        Sql("food_and_recipes.db", $"UPDATE CustomFoods SET Fiber = NULL WHERE Id = {apple}");
+        var partial = _service.Recipes().Single();
+        Assert.That(partial.Fiber, Is.EqualTo(1));
+        Assert.That(partial.Ingredients.Single(item => item.FoodId == apple).Fiber, Is.Null);
+        Sql("food_and_recipes.db", $"UPDATE CustomFoods SET Fiber = NULL WHERE Id = {pear}");
+        Assert.That(_service.Recipes().Single().Fiber, Is.Null);
     }
 }

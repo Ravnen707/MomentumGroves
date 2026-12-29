@@ -90,12 +90,12 @@ public sealed partial class MomentumDataService
         }
 
         incoming = NormalizeTraining(incoming, null);
-
+        ValidateExerciseWeights(incoming);
+        var submitted = ExercisesById(incoming);
         return _repository.WithTrainingAsync(true, (currentDocument, legacyDocument) =>
         {
             var current = ExercisesById(
                 NormalizeTraining(currentDocument, legacyDocument));
-            var submitted = ExercisesById(incoming);
 
             if (_repository.UsesCloudStorage && save.OriginalWeights.Any(original =>
                     !submitted.ContainsKey(original.Key) &&
@@ -230,6 +230,38 @@ public sealed partial class MomentumDataService
             [TrainingGroupsKey] = groups,
             ["dashboardGroupId"] = groups.Count > 0 && groups[0]?["id"]?.ToString() == "full" ? "full" : null
         };
+    }
+
+    /// <summary>
+    /// Checks every submitted weight, including duplicate exercise identifiers.
+    /// </summary>
+    /// <param name="document">The proposed programme document.</param>
+    /// <exception cref="ArgumentException">A present weight is invalid.</exception>
+    private static void ValidateExerciseWeights(JsonObject document)
+    {
+        if (document[TrainingGroupsKey] is not JsonArray groups)
+        {
+            return;
+        }
+
+        var programmes = groups.OfType<JsonObject>().SelectMany(group =>
+            (group["programmes"] as JsonArray ?? []).OfType<JsonObject>());
+        var exercises = programmes.SelectMany(programme =>
+            (programme["exercises"] as JsonArray ?? []).OfType<JsonObject>());
+        foreach (var exercise in exercises)
+        {
+            if (!exercise.ContainsKey("kg"))
+            {
+                continue;
+            }
+
+            if (!Core.Training.ExerciseWeight.TryParse(exercise["kg"]?.ToString(), out var kg))
+            {
+                throw new ArgumentException("Enter a weight of zero or more kilograms.");
+            }
+
+            exercise["kg"] = kg;
+        }
     }
 
     /// <summary>

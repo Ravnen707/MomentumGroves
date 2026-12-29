@@ -66,4 +66,53 @@ public class WebReleaseVersionTests
             assets = new[] { asset }
         });
     }
+
+    /// <summary>Checks discovery across pages without relying on publication order or untrusted links.</summary>
+    /// <param name="duplicate">Whether a second page repeats a stable release.</param>
+    /// <returns>The completed release discovery check.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task DiscoveryChecksEveryPageForUniqueHighestVersion(bool duplicate)
+    {
+        var draft = JsonSerializer.SerializeToElement(new { draft = true });
+        var first = Enumerable.Repeat(draft, 99).Append(Release("web-v2.9", "2.9"));
+        var second = new[]
+        {
+            Release("web-v2.10", "2.10"), Release("web-v2.1", "2.1"),
+            duplicate ? Release("web-v2.9", "2.9") : JsonSerializer.SerializeToElement(new { draft = false, prerelease = true })
+        };
+        var http = new TestHttp(request => TestHttp.Response(request.RequestUri!.Query.EndsWith("page=1", StringComparison.Ordinal)
+            ? JsonSerializer.Serialize(first) : JsonSerializer.Serialize(second)));
+        using var source = new WebReleaseSource(http);
+        if (duplicate)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => source.LatestAsync(default));
+        }
+        else
+        {
+            var release = await source.LatestAsync(default);
+            Assert.That(release!.Version, Is.EqualTo(new Version(2, 10)));
+            Assert.That(release.AssetId, Is.EqualTo(42));
+        }
+
+        Assert.That(http.Requests.Select(request => request.Uri.Query), Is.EqualTo(new[] { "?per_page=100&page=1", "?per_page=100&page=2" }));
+    }
+
+    /// <summary>Rejects malformed release metadata before any download can be offered.</summary>
+    /// <param name="field">Asset field to invalidate.</param>
+    /// <param name="value">Invalid JSON value.</param>
+    [TestCase("size", "0")]
+    [TestCase("size", "536870913")]
+    [TestCase("id", "0")]
+    [TestCase("url", "\"https://other.invalid/42\"")]
+    [TestCase("name", "\"Other.zip\"")]
+    [TestCase("state", "\"pending\"")]
+    [TestCase("digest", "null")]
+    [TestCase("digest", "\"sha256:123\"")]
+    public void InvalidAssetMetadataCannotBecomeAnOffer(string field, string value)
+    {
+        var document = System.Text.Json.Nodes.JsonNode.Parse(Release("web-v2.1", "2.1").GetRawText())!;
+        document["assets"]![0]![field] = System.Text.Json.Nodes.JsonNode.Parse(value);
+        Assert.Throws<InvalidDataException>(() => WebReleaseSource.StableWebRelease(JsonSerializer.SerializeToElement(document)));
+    }
 }

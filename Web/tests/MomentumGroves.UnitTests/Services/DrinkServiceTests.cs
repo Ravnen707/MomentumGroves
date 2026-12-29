@@ -264,32 +264,30 @@ public class DrinkServiceTests
     }
 
     /// <summary>
-    /// Checks that using nutrition per 100 g to estimate beverage nutrition is labeled approximate.
+    /// Checks that beverage categories cannot establish a volume basis for gram measurements.
     /// </summary>
     /// <param name="nutrient">The nutrient field used by the provider fixture.</param>
-    /// <param name="property">The corresponding result property to check.</param>
     /// <returns>A task that completes after the assertions finish.</returns>
-    [TestCase("energy-kcal", "Kcal")]
-    [TestCase("proteins", "Protein")]
-    [TestCase("carbohydrates", "Carbs")]
-    [TestCase("fat", "Fat")]
-    public async Task Search_Beverage100gFallback_IsExplicitlyMarkedApproximate(string nutrient, string property)
+    [TestCase("energy-kcal")]
+    [TestCase("proteins")]
+    [TestCase("carbohydrates")]
+    [TestCase("fat")]
+    [TestCase("fiber")]
+    public async Task Search_GramOnlyBeverage_NoVolumeResult(string nutrient)
     {
         _http = new(_ =>
             TestHttp.Response(
                 "[{\"product_name\":\"Drink\",\"categories_tags\":[null,7,\"en:beverages\"],\"nutriments\":{\"" +
                 nutrient + "_100g\":5}}]"));
-        var drink = (await Create().SearchAsync("drink")).Drinks.Single();
-        Assert.That(typeof(MomentumGroves.Models.DrinkResult).GetProperty(property)!.GetValue(drink), Is.EqualTo(5d));
-        Assert.That(drink.Source, Does.Contain("100 g"));
+        Assert.That((await Create().SearchAsync("drink")).Drinks, Is.Empty);
     }
 
     /// <summary>
-    /// Checks that explicit nutrition per 100 ml takes priority and does not get an approximation label.
+    /// Checks that a volume declaration cannot turn mass measurements into volume values.
     /// </summary>
     /// <returns>A task that completes after the assertions finish.</returns>
     [Test]
-    public async Task Search_Explicit100ml_FallsBackWithoutApproximationLabel_AndPrefersExplicitValues()
+    public async Task Search_Explicit100ml_LeavesMassOnlyNutrientsUnknown()
     {
         _http = new(_ =>
             TestHttp.Response(
@@ -298,9 +296,9 @@ public class DrinkServiceTests
                 "\"carbohydrates_100g\":3,\"fat_100g\":4}}]"));
         var drink = (await Create().SearchAsync("drink")).Drinks.Single();
         Assert.That(drink.Kcal, Is.EqualTo(1));
-        Assert.That(drink.Protein, Is.EqualTo(2));
-        Assert.That(drink.Carbs, Is.EqualTo(3));
-        Assert.That(drink.Fat, Is.EqualTo(4));
+        Assert.That(drink.Protein, Is.Null);
+        Assert.That(drink.Carbs, Is.Null);
+        Assert.That(drink.Fat, Is.Null);
         Assert.That(drink.Source, Is.EqualTo("Open Food Facts"));
     }
 
@@ -402,5 +400,33 @@ public class DrinkServiceTests
         _http = new((_, _) => Task.FromException<HttpResponseMessage>(new TaskCanceledException("timeout")));
         Assert.That((await Create().SearchAsync("drink")).Success, Is.False);
         Assert.That(_logger.Entries.Single().Level, Is.EqualTo(LogLevel.Error));
+    }
+
+    /// <summary>Checks that only explicit volume values are used and gram-only drinks are omitted.</summary>
+    /// <returns>The completed provider mapping check.</returns>
+    [Test]
+    public async Task DeclaredVolumeRequiresExplicitVolumeMeasurements()
+    {
+        const string payload = """
+            [{"product_name":"Juice","nutrition_data_per":"100ml",
+              "nutriments":{"energy-kj_100ml":418.4,"energy-kj_100g":836.8,"proteins_100ml":0,"proteins_100g":9,
+                "carbohydrates_100ml":3.456,"carbohydrates_100g":6,"fat_100ml":0.001,"fat_100g":2,"fiber_100ml":1.25,"fiber_100g":5}},
+             {"product_name":"Soda","nutrition_data_per":"100ml","nutriments":{"energy_100g":209.2,"fiber_100g":1}},
+             {"product_name":"Tea","nutriments":{"energy_100ml":41.84,"fiber_100g":7}}]
+            """;
+        using var provider = new TestHttp(request => TestHttp.Response(payload));
+        var result = await new DrinkService(provider, _cache, _logger).SearchAsync("drinks");
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.Drinks, Has.Count.EqualTo(2));
+        var juice = result.Drinks.Single(drink => drink.Name == "Juice");
+        Assert.That(juice.Kcal, Is.EqualTo(100).Within(1e-12));
+        Assert.That(juice.Protein, Is.Zero);
+        Assert.That(juice.Carbs, Is.EqualTo(3.456));
+        Assert.That(juice.Fat, Is.EqualTo(.001));
+        Assert.That(juice.Fiber, Is.EqualTo(1.25));
+        Assert.That(result.Drinks.Any(drink => drink.Name == "Soda"), Is.False);
+        var tea = result.Drinks.Single(drink => drink.Name == "Tea");
+        Assert.That(tea.Kcal, Is.EqualTo(10).Within(1e-12));
+        Assert.That(tea.Fiber, Is.Null);
     }
 }

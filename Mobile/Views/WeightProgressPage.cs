@@ -289,6 +289,18 @@ public class WeightProgressPage : ContentPage
             _final.Text += $"\n{Kg(Math.Max(0, latest.Kg - goals.Final))} remaining to goal";
         }
 
+        var forecast = _model.Forecast;
+        if (double.IsFinite(goals.Target))
+        {
+            _latest.Text += "\n" + (forecast.Status switch
+            {
+                "estimated" => $"Estimated goal {forecast.Date:MMMM yyyy} · {NutritionPrecision.Field(forecast.WeeklyRate):0.##} kg/week",
+                "reached" => "Goal reached",
+                "stalled" => "No clear weight loss trend",
+                _ => "Cannot estimate yet"
+            });
+        }
+
         if (tracking)
         {
             _remaining.Text = $"{Kg(Math.Max(0, (latest?.Kg ?? goals.Next) - goals.Next))} remaining to milestone";

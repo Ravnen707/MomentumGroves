@@ -27,56 +27,117 @@ internal sealed record Workflow(string Category, string Name, string Description
     /// Requires matching controller and stage results for both current and archived runs.
     /// Older verification journals used publication preflight before selection.
     /// </summary>
+    /// <param name="events">Run events in journal order.</param>
+    /// <returns>Whether the journal confirms every required stage and check.</returns>
     internal static bool Succeeded(IReadOnlyList<Entry> events)
     {
-        if (events.Count < 2 || events[^1] is not { Job: "controller", State: "Successful", Code: 0, Ended: not null })
+        if (!ConsistentRun(events))
         {
             return false;
         }
+
         var first = events[0];
-        if (events.Any(e => e.Run != first.Run || e.Profile != first.Profile) ||
-            events.Skip(1).SkipLast(1).Any(e => e.Job == "controller") ||
-            (first.Context == null ? events[^1].Context != null : !first.Context.Matches(events[^1].Context)))
-        {
-            return false;
-        }
-        var stages = events.Where(e => e.Job != "controller" && e.State != "Running").ToArray();
-        var operation = Catalog.FirstOrDefault(w => w.Operation != null &&
-            (events[0].Detail == w.RunAction || events[0].Detail == w.ProbeAction));
+        var operation = Catalog.FirstOrDefault(workflow => workflow.Operation != null &&
+            (first.Detail == workflow.RunAction || first.Detail == workflow.ProbeAction));
         if ((operation != null || first.Context != null) &&
             first is not { Job: "controller", State: "Running", Code: null, Ended: null, Profile: "live" })
         {
             return false;
         }
-        string[] plan = events[0].Detail switch
+
+        var stages = events.Where(entry => entry.Job != "controller" && entry.State != "Running").ToArray();
+        if (!stages.Select(stage => stage.Job).SequenceEqual(ExpectedStages(first.Detail, operation, stages)) ||
+            !stages.All(stage => stage is { State: "Successful", Code: 0, Ended: not null }))
         {
-            _ when operation != null => events[0].Detail == operation.RunAction ? operation.Stages : operation.Prerequisites,
+            return false;
+        }
+
+        if (operation == null || first.Detail != operation.RunAction)
+        {
+            return true;
+        }
+
+        var checks = stages.LastOrDefault(stage => stage.Job == operation.Operation)?.Checks;
+        return ValidAssessment(checks, operation.Operation == "export");
+    }
+
+    /// <summary>
+    /// Checks controller boundaries and prevents mixing different runs, profiles or contexts.
+    /// </summary>
+    /// <param name="events">Events from the controller journal.</param>
+    /// <returns>Whether the run has a consistent identity and terminal report.</returns>
+    private static bool ConsistentRun(IReadOnlyList<Entry> events)
+    {
+        if (events.Count < 2 || events[^1] is not { Job: "controller", State: "Successful", Code: 0, Ended: not null } ||
+            events[^2] is not { Job: "report", State: "Successful" })
+        {
+            return false;
+        }
+
+        var first = events[0];
+        var last = events[^1];
+        return events.All(entry => entry.Run == first.Run && entry.Profile == first.Profile) &&
+               !events.Skip(1).SkipLast(1).Any(entry => entry.Job == "controller") &&
+               (first.Context == null ? last.Context == null : first.Context.Matches(last.Context));
+    }
+
+    /// <summary>
+    /// Resolves the stage sequence for live checks and current or historical snapshot workflows.
+    /// </summary>
+    /// <param name="action">Controller action.</param>
+    /// <param name="operation">Registered operational workflow, if applicable.</param>
+    /// <param name="stages">Completed stage records.</param>
+    /// <returns>Ordered job names including the report.</returns>
+    private static string[] ExpectedStages(string action, Workflow? operation, Entry[] stages)
+    {
+        return action switch
+        {
+            _ when operation != null => action == operation.RunAction ? operation.Stages : operation.Prerequisites,
             "restore" when stages.FirstOrDefault()?.Job == "preflight" => ["preflight", "select", "restore", "report"],
             "restore" => RestoreStages,
             "probe" => ProbeStages,
             "probe-restore" => RestoreProbeStages,
             "check" => IntegrityStages,
             "backup" => BackupStages,
-            _ => stages.Any(e => e.Job == "history") ? IntegrityStages : BackupStages
+            _ => stages.Any(stage => stage.Job == "history") ? IntegrityStages : BackupStages
         };
-        if (operation != null && events[0].Detail == operation.RunAction)
+    }
+
+    /// <summary>
+    /// Validates assessment totals, warning propagation and export publication counts.
+    /// </summary>
+    /// <param name="checks">Individual checks followed by the summary.</param>
+    /// <param name="export">Whether publication must be confirmed.</param>
+    /// <returns>Whether the result is complete and consistent.</returns>
+    private static bool ValidAssessment(CheckResult[]? checks, bool export)
+    {
+        if (checks == null || checks.Length < 2 || !checks.All(ValidCheck) ||
+            checks.Select(check => check.Name).Distinct().Count() != checks.Length)
         {
-            var checks = stages.LastOrDefault(stage => stage.Job == operation.Operation)?.Checks;
-            bool export = operation.Operation == "export";
-            if (checks == null || checks.Length < 2 ||
-                checks.Any(c => c == null || c.State is not ("Passed" or "Warning") || c.Name == null ||
-                    c.Detail == null || c.Count < 0 || c.Identifiers == null || c.Identifiers.Any(id => id == null)) ||
-                checks.Select(c => c.Name).Distinct().Count() != checks.Length ||
-                checks[^1].Name != (export ? "Published" : "Assessment") ||
-                checks[^1].State != (checks.SkipLast(1).Any(c => c.State == "Warning") ? "Warning" : "Passed") ||
-                (export && (checks[^1].State != "Passed" || checks[^1].Count != checks.Length - 1)))
-            {
-                return false;
-            }
+            return false;
         }
-        return events[^2].Job == "report" && events[^2].State == "Successful" &&
-               stages.Select(e => e.Job).SequenceEqual(plan) &&
-               stages.All(e => e is { State: "Successful", Code: 0, Ended: not null });
+
+        var summary = checks[^1];
+        var hasWarning = checks.SkipLast(1).Any(check => check.State == "Warning");
+        if (summary.State != (hasWarning ? "Warning" : "Passed"))
+        {
+            return false;
+        }
+
+        return export
+            ? summary is { Name: "Published", State: "Passed" } && summary.Count == checks.Length - 1
+            : summary.Name == "Assessment";
+    }
+
+    /// <summary>
+    /// Checks the fields required for a successful or warning result.
+    /// </summary>
+    /// <param name="check">Deserialized check result.</param>
+    /// <returns>Whether all required values are present and valid.</returns>
+    private static bool ValidCheck(CheckResult? check)
+    {
+        return check is { State: "Passed" or "Warning", Name: not null, Detail: not null, Count: >= 0, Identifiers: not null } &&
+               check.Identifiers.All(identifier => identifier != null);
     }
 
     /// <summary>
@@ -94,6 +155,39 @@ internal sealed record Workflow(string Category, string Name, string Description
     internal static string HistoryKey(string action)
     {
         return action == "restore" || Catalog.Any(w => w.Operation == action) ? action : "backup";
+    }
+
+    /// <summary>
+    /// Resolves dispatch failures before checking completed work and warnings.
+    /// </summary>
+    /// <param name="code">Controller or deadline exit code.</param>
+    /// <param name="events">Complete journal for the attempt.</param>
+    /// <param name="jobs">Final stage states shown to the operator.</param>
+    /// <returns>The final dashboard classification.</returns>
+    public static string Outcome(int code, IReadOnlyList<Entry> events, Entry[] jobs)
+    {
+        var failure = jobs.FirstOrDefault(job => job.State == "Failed");
+        if (code == 78)
+        {
+            return "Blocked";
+        }
+
+        if (code == 77 || failure?.Code == 77)
+        {
+            return "Timed out";
+        }
+
+        if (code == 76 || failure?.Code == 76)
+        {
+            return "Cancelled";
+        }
+
+        if (code != 0 || !Succeeded(events) || jobs.Any(job => job.State != "Successful"))
+        {
+            return "Failed";
+        }
+
+        return events.Any(entry => entry.Checks?.Any(check => check.State == "Warning") == true) ? "Warnings" : "Successful";
     }
 
     // Append registrations here. Stable ordering preserves registration order within each environment.
