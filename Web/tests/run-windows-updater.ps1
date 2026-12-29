@@ -205,6 +205,7 @@ try {
         if ($target -eq '8.3') {
             if ($status.installationSeverity -ne 'warning' -or !(Test-Path "$workspace/acknowledged") -or
                 !(Test-Path "$workspace/retiring")) { throw 'Incorrect cleanup failure state' }
+            if (Invoke-RestMethod "$origin/$route/acknowledge/$target" -Method Post -TimeoutSec 5) { throw 'Cleared a recovery warning' }
             Stop-Fixture
             [IO.File]::WriteAllText("$profilePath/fault", "")
             Start-Fixture
@@ -212,6 +213,11 @@ try {
         }
         if ($status.installationSeverity -ne 'success' -or (Test-Path $workspace) -or
             (Get-Content "$profilePath/personal") -ne 'unchanged') { throw ($status | ConvertTo-Json) }
+        if (Invoke-RestMethod "$origin/$route/acknowledge/0.0" -Method Post -TimeoutSec 5) { throw 'Accepted stale version' }
+        Invoke-UpdateCommand 'acknowledge' $target
+        if (Invoke-RestMethod "$origin/$route/acknowledge/$target" -Method Post -TimeoutSec 5) { throw 'Repeated installation notice' }
+        $acknowledged = Invoke-RestMethod "$origin/$route/update" -TimeoutSec 5
+        if ($acknowledged.installation -or $acknowledged.installationSeverity) { throw 'Installation notice still visible' }
         if ((Get-Content "$work/collision/personal") -ne 'untouched') { throw 'Unrelated data changed' }
         if ((Invoke-WebRequest $origin -UseBasicParsing).StatusCode -ne 200) { throw 'Server unavailable' }
         Write-Output "Verified $target"

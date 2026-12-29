@@ -1,6 +1,10 @@
 @{ ViewData["Title"] = "Dashboard"; }
+@section Styles {
+  <link rel="stylesheet" href="~/css/web-update.css" asp-append-version="true"/>
+}
 @if (Context.RequestServices.GetService<MomentumGroves.Service.WebUpdateService>() is not null)
 {
+  <form id="web-acknowledgement" hidden>@Html.AntiForgeryToken()</form>
   <a id="web-update-notice" class="btn" href="/Admin#web-update" hidden>View web update</a>
   <script src="~/js/admin/web-update.js" asp-append-version="true" defer></script>
 }

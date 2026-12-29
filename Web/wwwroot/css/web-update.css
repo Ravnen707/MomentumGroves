@@ -1,0 +1,24 @@
+#web-progress {
+    width: 100%;
+    accent-color: #4b9ce5;
+}
+
+#web-installation:empty {
+    display: none;
+}
+
+#web-installation-toast {
+    position: fixed;
+    inset: auto 1rem 1rem auto;
+    z-index: 1000;
+    max-width: min(26rem, calc(100vw - 2rem));
+    padding: .85rem 1.15rem;
+    border: 1px solid var(--accent, #a6da7e);
+    border-radius: .75rem;
+    background: var(--panel, #15212d);
+    color: var(--accent, #a6da7e);
+    box-shadow: 0 .4rem 1.5rem #0005;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
