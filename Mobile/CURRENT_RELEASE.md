@@ -1,65 +1,45 @@
-# MomentumGroves Mobile 2.2
+# MomentumGroves Mobile 3.0
 
 ## Release overview
 
-Mobile 2.2 adds Weight Progress to Training and lets you take days off from nutrition tracking. Record weigh-ins, see how far you are from your goals and explore your weight trend on a chart designed for smaller screens.
+Mobile 3.0 brings single items and mixed meals into one diary workflow. You can copy past meals, edit individual ingredients and see when your weight trend could put you at your goal. The Foods page separates logging what you ate from managing foods, recipes and servings you want to reuse. Mobile also restores your saved Supabase session after in-place updates and restarts.
 
-## Weight Progress
+## Register intake
 
-- Choose **Weighed** to enter a weight or **Not weighed** to mark a skipped day. Unregistered days stay distinct. Open **Log Entries** to browse older dates, edit a registration or select it for deletion.
-- See your latest weigh-in, set or disable a milestone and track the kilograms remaining to your milestone and final calculator goal.
-- With BMI enabled in the calculator, the gauge uses your latest weigh-in or your saved calculator weight if you have no measurements yet.
-- Pinch to zoom the chart, tap a point to compare recorded and estimated weight, or use **Today** to return to the current range. The chart follows your active milestone or final goal.
-- Supabase users share registrations, milestones and calculator settings with Web. Cloud saves require a connection and flag conflicting changes. Standalone registrations and milestones stay on the phone.
+- Search foods, drinks, recipes and servings together. Add results to the meal and keep earlier selections while you search for more.
+- Use **One-off food** or **One-off drink** without adding an item to your library. Enter totals for a food or values per 100 ml for a drink. Drinks retain their volume and per-100-ml values when you edit them, including in mixed meals.
+- Adjust quantities, change compatible units, edit nutrition for this meal or remove individual items. Changing a manual ingredient’s quantity scales its nutrients proportionally. The meal total updates as you work.
+- Customize individual recipe ingredients for this meal without changing the saved recipe. Adding a recipe preserves the meal name and notes you already entered.
+- Give the meal a name, add optional notes and choose **Save meal** to record one diary entry, even for a single item.
+- Use **Copy meal** to record an existing meal on another date. In a past meal, you can also change an ingredient’s quantity or remove it.
 
-## Nutrition days off and appearance
+## Food library
 
-- One-time and yearly days off keep meals in your diary while pausing assessments and excluding both intake and targets from the weekly balance. December 24, December 31 and January 1 repeat by default. You can remove any date.
-- **More** now opens **Themes** and, for Supabase diaries, **Nutrition days off** directly. Connection and sign-in options are under **Account Settings**.
-- Selecting Christmas Eve adds evergreen and red accents. New Year’s Eve and New Year’s Day use midnight blue and gold. Sick and Cheat day colours take precedence.
+- Open **My Foods**, **My Recipes** or **My Servings** directly from Foods. Each section has its own creation controls, replacing the Manual entry menu.
+- Search the entire selected library. Results appear ten at a time. **Load more** continues the current search, and changing the query clears older results.
+- Create, edit, clone and delete recipes. Search for ingredients, enter manual ingredients and optionally specify the finished weight. Use a recipe with a gram yield as a serving source.
+- Create and edit servings in one searchable form. Recipe and serving previews explain when a name is required. Library changes leave past diary entries intact.
+- **My Servings** cards show calories, protein, carbohydrates, fat and fibre for the saved portion of a food, drink or recipe. Unknown values stay marked as unavailable.
+- **Scan barcode** remains under **My Foods**. The experimental **Scan Nutrition Field** action has been removed. You can still enter label values by hand.
 
-## Training programmes
+## Nutrition and synchronization
 
-- The programme selector and heading display “Nyt program” as “New programme” without renaming the saved programme.
+- Blank nutrition inputs count as zero. Calculations retain full precision and display up to two decimal places. Ingredient descriptions use the same formatting as Web. Editing an unrelated field preserves the original measurements.
+- Barcode lookup rejects conflicting measurements and requires an explicit volume basis for values per 100 ml. The app no longer treats grams as millilitres.
+- Pending nutrition changes remain available for retry after incomplete sync confirmations. Supabase requests retain small measurements and large record identifiers.
+- In standalone mode, recipes and their servings stay on the phone after pending foods sync to the PC. Food servings sync with their source foods.
 
-## Android compatibility
+## Weight and training
 
-- Mobile now targets Android 16 (API 36) and updates the camera libraries for devices with 16 KB memory pages.
+- When your weight trend supports a forecast, weight progress shows the estimated target month and weekly rate of change.
+- Mark training complete for a past date. Completion counts toward the week containing the selected date.
 
-## Originally released in 2.0
+## Supabase sign-in
 
-### Release overview
+- After an app or device restart, Mobile restores your account from secure storage. If the phone is locked, unlock it and reopen the app.
+- Mobile automatically renews expiring access tokens. A temporary connection failure keeps your saved session available for retry when you reconnect.
+- Sign in again if you sign out, Supabase revokes or expires the session, or the phone can no longer recover the saved credentials.
 
-Mobile 2.0 opens on Nutrition and keeps your place as you switch sections. New features include on-device nutrition label scanning, serving creation and a single search across your saved foods, servings and recipes.
+## Supabase setup
 
-### Navigation and appearance
-
-- The bottom bar stays visible throughout ordinary pages. Nutrition, Foods, Training and More each retain their own navigation history, scroll position, selections and unfinished forms.
-- Charcoal and green is the default theme. Mobile remembers your choice of light or dark mode.
-- Sick days use blue and Cheat days use gold across cards, buttons, navigation and progress tracks, even at zero intake. When both flags are active, both buttons stay highlighted and blue takes precedence.
-- More now groups Settings, PC Settings and Application Updates.
-
-### Daily nutrition and diary
-
-- The Supabase overview has a larger calorie ring showing progress, calories consumed and the daily target. Four compact cards show protein, carbohydrates, fat and fibre against the targets in effect on the selected date.
-- Nutrient colours follow Web assessments. The overview flags incomplete fibre data, uses a minimum target for fibre and pauses assessment on Sick days.
-- Nutrition now includes day flags, refresh and pending changes. The dedicated Log under Foods shares the selected date and supports refreshing, editing, moving and deleting entries.
-
-### Logging food and drinks
-
-- Supabase search finds saved foods, drinks, servings and recipes together, even when the PC is off. Manual entry also supports one-off food and drink logging without creating a library item.
-- Nutrition previews update as quantities change. Depending on the item, portions can be measured by weight, volume, pieces, whole servings or fractions of a recipe.
-- Mobile checks for changed or deleted selections before saving, identifies cached results and distinguishes pending changes from confirmed saves. Historical entries retain their original nutritional values.
-
-### Food management and scanning
-
-- Food Database brings saved food search, editing and deletion together. Add Food now offers nutrition label scanning alongside barcode scanning and manual entry.
-- On-device recognition reads Danish and English labels per 100 g, per 100 ml or per serving. When both columns are selected, the printed standard values determine the food’s nutrition.
-- Servings can be created from existing foods measured in grams or after saving a scanned food. Cancelling a serving leaves the saved food intact.
-- Supabase supports saving servings directly from Mobile. Standalone sync transfers servings with their foods and keeps them pending until the PC confirms the import.
-
-### Training
-
-- My programmes displays one programme at a time and remembers the selection. The list refreshes when the page or dropdown opens and remains available if a refresh fails.
-- Eligible Supabase programmes have a single **Completed this week** checkbox. Checkmarks in the dropdown show confirmed completions independently of programme selection.
-- Calculator has moved to Training and uses the selected nutrition date in Supabase mode.
+Administrators should apply the [library migration](../Web/docs/sql/momentum-groves-mobile-library.sql) after the [nutrition prerequisites](../Web/docs/mobile-nutrition-integration.md) before distributing Mobile 3.0. The migration checks the serving creation function and its permissions. Mobile now distinguishes missing functions, incompatible schemas and invalid serving data.

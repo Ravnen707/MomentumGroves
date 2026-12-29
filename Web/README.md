@@ -2,6 +2,8 @@
 
 **[Web release notes](CURRENT_RELEASE.md)** · **[Web patch notes](CURRENT_PATCH.md)**
 
+Current published major release · [Web 1.0 original release notes](docs/releases/Release_Web_V1_notes.md)
+
 [Standalone Windows publication, installation and data transfer](docs/Windows.md)
 
 <details>

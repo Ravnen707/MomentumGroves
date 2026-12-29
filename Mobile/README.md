@@ -6,6 +6,8 @@ In standalone mode, recipes and their servings stay on this phone. Adding a pend
 
 **[Mobile release notes](CURRENT_RELEASE.md)** · **[Mobile patch notes](CURRENT_PATCH.md)**
 
+Current published major release · [Mobile 2.0 original release notes](docs/releases/Release_Mobile_V2_notes.md)
+
 Mobile starts in dark mode independently of Android. Choose **More → Themes** to switch between Dark and Light. The app remembers your choice on this device.
 
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
