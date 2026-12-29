@@ -11,7 +11,7 @@ Previous major release · [Mobile 2.0.0 — No longer current](docs/releases/Rel
 
 Mobile starts in dark mode independently of Android. Choose **More → Themes** to switch between Dark and Light. The app remembers your choice on this device.
 
-Tap the medal at the top right of **Nutrition**, **Foods** or **Training** to open **Achievements**. This page shows Momentum Points and completion summaries. Select a category to switch between **In progress** and **Unlocked**. Open **Rewards** to browse categories and filter by **Unlocked only**. Both collections are empty and points are not tracked yet.
+Tap the medal at the top right of **Nutrition**, **Foods** or **Training** to open **Achievements**. Select a category and switch between **In progress** and **Unlocked**. Tap a badge for its requirements and MP. Progress and MP update automatically while the app is in use, including after offline changes synchronize. Pull down for an additional check. **Rewards** shows the same MP total and an empty collection. See [achievement setup, data availability and badge rewards](docs/achievements.md) for the required Supabase migration, calculation rules and historical training limitations.
 
 [Mobile update guide · English / Dansk](../Automation/MobileUpdates/MobileUpdateGuide.md) — press **H** in `Mobile.cmd` to open it locally.
 
@@ -186,6 +186,8 @@ Se [monorepoets arkitekturoverblik](../ARCHITECTURE.md) for fælles projekter, g
 Momentum Groves Mobile er Android-appen til Momentum Groves-webappen. Brug den til at gemme madvarer væk fra din pc og tage dine træningsprogrammer med i træningscenteret. Du kan se downloadede programmer og ændre træningsvægte, mens pc’en er slukket. Når du er tilbage ved pc’en, kan du synkronisere begge områder med ét tryk.
 
 Brug bundmenuen til at skifte sektion og vende tilbage til den side, du forlod, med dine ikke-gemte indtastninger. Tilbage fører dig ét niveau op i sektionen. Luk stregkodescanneren for at vende tilbage til formularen og bundmenuen.
+
+Tryk på medaljen øverst til højre i **Nutrition**, **Foods** eller **Training** for at åbne **Achievements**. Tryk på et mærke for at se krav og point. Fremskridt og point opdateres automatisk, mens appen er i brug. Træk ned for at kontrollere igen. Se [opsætning, datagrundlag og point](docs/achievements.md) for den nødvendige Supabase-migrering og begrænsninger i træningshistorikken.
 
 | Startmenu | Funktion |
 | --- | --- |

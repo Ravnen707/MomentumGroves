@@ -1,3 +1,5 @@
+using MomentumGroves.Core.Models.Achievements;
+
 namespace MomentumGroves.Mobile.ViewModels;
 
 public class AchievementCollectionViewModel
@@ -6,6 +8,9 @@ public class AchievementCollectionViewModel
     public IReadOnlyList<string> Categories { get; }
     public string Category { get; private set; }
     public bool UnlockedOnly { get; set; }
+    public AchievementSummary? Summary { get; set; }
+    public IEnumerable<AchievementState> Visible => Summary?.Series.Where(item =>
+        item.Definition.Category == Category && item.Completed == UnlockedOnly) ?? [];
 
     public string EmptyMessage => (IsRewards, UnlockedOnly) switch
     {

@@ -1,3 +1,4 @@
+using MomentumGroves.Core.Models.Achievements;
 using MomentumGroves.Mobile.ViewModels;
 using MomentumGroves.Mobile.Views.Nutrition;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
@@ -10,17 +11,21 @@ public class AchievementCollectionView : VerticalStackLayout
     private readonly List<Button> _categories = [];
     private readonly Label _heading = NutritionLayout.Heading(string.Empty);
     private readonly Label _empty = Text(string.Empty, true);
+    private readonly VerticalStackLayout _cards = new() { Spacing = 8 };
+    private readonly Page? _owner;
 
     /// <summary>Builds a two-column category picker and its collection panel.</summary>
     /// <param name="isRewards">Whether to show a reward filter in place of achievement tabs.</param>
-    public AchievementCollectionView(bool isRewards)
+    /// <param name="owner">Page presenting achievement badge details.</param>
+    public AchievementCollectionView(bool isRewards, Page? owner = null)
     {
+        _owner = owner;
         _model = new AchievementCollectionViewModel(isRewards);
         Spacing = 12;
         Children.Add(NutritionLayout.Heading("Categories"));
         Children.Add(CategoryGrid());
         var filters = _model.IsRewards ? RewardFilter() : AchievementTabs();
-        Children.Add(NutritionLayout.Section(_heading, filters, _empty));
+        Children.Add(NutritionLayout.Section(_heading, filters, _empty, _cards));
         ShowCategory(_model.Category);
     }
 
@@ -67,7 +72,7 @@ public class AchievementCollectionView : VerticalStackLayout
         }
 
         _heading.Text = _model.Category;
-        _empty.Text = _model.EmptyMessage;
+        Render();
     }
 
     /// <summary>Pairs the achievement views with mutually exclusive selection styling.</summary>
@@ -92,7 +97,32 @@ public class AchievementCollectionView : VerticalStackLayout
         _model.UnlockedOnly = showUnlocked;
         MarkSelection(progress, !showUnlocked);
         MarkSelection(unlocked, showUnlocked);
+        Render();
+    }
+
+    /// <summary>Replaces all visible achievement data while retaining the category and filter.</summary>
+    /// <param name="summary">Committed summary, or null while reloading.</param>
+    public void Show(AchievementSummary? summary)
+    {
+        _model.Summary = summary;
+        Render();
+    }
+
+    /// <summary>Renders one card per series and shows the empty state only for an empty selection.</summary>
+    private void Render()
+    {
+        _cards.Children.Clear();
+        if (_owner != null)
+        {
+            foreach (var item in _model.Visible)
+            {
+                _cards.Children.Add(AchievementCard.Create(_owner, item));
+            }
+        }
+
         _empty.Text = _model.EmptyMessage;
+        _empty.IsVisible = _cards.Children.Count == 0;
+        _cards.IsVisible = !_empty.IsVisible;
     }
 
     /// <summary>Reflects active controls visually and in their spoken descriptions.</summary>

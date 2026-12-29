@@ -1,3 +1,5 @@
+using MomentumGroves.Core.Achievements;
+using MomentumGroves.Infrastructure.Repositories.Supabase;
 using Microsoft.Maui.Handlers;
 using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data;
@@ -19,7 +21,7 @@ namespace MomentumGroves.Mobile;
 public static class MauiProgram
 {
     /// <summary>
-    /// Creates the MAUI application.
+    /// Creates the MAUI application and wires achievement checks to the configured data provider.
     /// </summary>
     /// <returns>The configured application.</returns>
     public static MauiApp CreateMauiApp()
@@ -48,7 +50,13 @@ public static class MauiProgram
                 services.GetRequiredService<SupabaseSessionStorage>(),
                 services.GetRequiredService<HttpClient>()));
             builder.Services.AddSingleton<NutritionOfflineStorage>();
-            builder.Services.AddTransient<WeightStore>();
+            builder.Services.AddTransient(services =>
+            {
+                var weights = new WeightStore(services.GetRequiredService<SupabaseSessionService>());
+                weights.ContentChanged += services.GetRequiredService<AchievementMonitor>().RequestRefresh;
+                return weights;
+            });
+            builder.Services.AddSingleton<IAchievementStore, SupabaseAchievementStore>();
             builder.Services.AddSingleton<SupabaseNutritionStore>();
             builder.Services.AddSingleton<ITrainingImageCache>(services => new SupabaseTrainingImageCache(
                 services.GetRequiredService<SupabaseConfiguration>(),
@@ -59,7 +67,9 @@ public static class MauiProgram
         }
         else
         {
-            builder.Services.AddTransient(_ => new WeightStore(null));
+            builder.Services.AddSingleton(_ => new WeightStore(null));
+            builder.Services.AddSingleton<IAchievementStore>(services => new LocalAchievementStore(
+                services.GetRequiredService<LocalFoodStore>(), services.GetRequiredService<WeightStore>(), FileSystem.Current));
             builder.Services.AddSingleton<IFoodStore>(services =>
                 services.GetRequiredService<LocalFoodStore>());
             builder.Services.AddSingleton<ITrainingStore>(services =>
@@ -82,8 +92,28 @@ public static class MauiProgram
         builder.Services.AddTransient<AchievementsPage>();
         builder.Services.AddTransient<PcSyncPage>();
         App.RegisterUpdates(builder.Services);
+        builder.Services.AddSingleton(CreateAchievementMonitor);
         builder.Services.AddSingleton<HomePage>();
         return builder.Build();
+    }
+
+    /// <summary>Wires provider-specific commits to the shared foreground reconciliation queue.</summary>
+    /// <param name="services">The active provider registrations.</param>
+    /// <returns>One monitor for the lifetime of the app.</returns>
+    private static AchievementMonitor CreateAchievementMonitor(IServiceProvider services)
+    {
+        var store = services.GetRequiredService<IAchievementStore>();
+        var monitor = new AchievementMonitor(store, services.GetRequiredService<DataProvider>());
+        if (store is LocalAchievementStore local)
+        {
+            local.SourceChanged += monitor.RequestRefresh;
+        }
+        else
+        {
+            services.GetRequiredService<SupabaseSessionService>().RpcCompleted += monitor.OnRpcCompleted;
+        }
+
+        return monitor;
     }
 
     /// <summary>

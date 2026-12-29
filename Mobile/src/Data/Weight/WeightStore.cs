@@ -9,6 +9,8 @@ public class WeightStore
     private readonly SupabaseSessionService? _session;
     private readonly IFileSystem _files;
     private string? _account;
+
+    public event Action? ContentChanged;
     private static readonly SemaphoreSlim LocalGate = new(1, 1);
 
     /// <summary>Uses the configured provider for the lifetime of this page.</summary>
@@ -26,7 +28,7 @@ public class WeightStore
         _files = files;
     }
 
-    /// <summary>Reads or conditionally changes one registration or milestone setting.</summary>
+    /// <summary>Reads weight data and signals confirmed registration or milestone changes.</summary>
     /// <param name="operation">Weight operation selected by the form.</param>
     /// <param name="version">Last confirmed snapshot revision.</param>
     /// <param name="date">ISO calendar day for registration changes.</param>
@@ -35,14 +37,30 @@ public class WeightStore
     /// <exception cref="NutritionConflictException">The observed state has changed.</exception>
     public async Task<WeightSnapshot> ApplyAsync(string operation, string version, string date, double? kg)
     {
-        if (_session == null)
+        var snapshot = _session == null
+            ? await LocalAsync(operation, version, date, kg)
+            : await CloudAsync(_session, operation, version, date, kg);
+        if (operation != "read")
         {
-            return await LocalAsync(operation, version, date, kg);
+            ContentChanged?.Invoke();
         }
 
-        _account ??= (await _session.GetImageSessionAsync()).Account;
+        return snapshot;
+    }
+
+    /// <summary>Performs an authenticated weight operation for the original account.</summary>
+    /// <param name="session">The active cloud session.</param>
+    /// <param name="operation">Weight form operation.</param>
+    /// <param name="version">Expected history version.</param>
+    /// <param name="date">Selected local day key.</param>
+    /// <param name="kg">Measurement or goal, if applicable.</param>
+    /// <returns>The confirmed account snapshot.</returns>
+    private async Task<WeightSnapshot> CloudAsync(SupabaseSessionService session, string operation, string version,
+        string date, double? kg)
+    {
+        _account ??= (await session.GetImageSessionAsync()).Account;
         var arguments = new { operation, expected_version = version, day_key = date, kilograms = kg ?? 0 };
-        return await _session.CallNutritionAsync<WeightSnapshot>("mobile_weight_progress", arguments, "ok", default,
+        return await session.CallNutritionAsync<WeightSnapshot>("mobile_weight_progress", arguments, "ok", default,
             _account);
     }
 
