@@ -11,54 +11,130 @@ using System.Net.Http.Json;
 
 namespace MomentumGroves.Mobile.Service.Supabase;
 
-public sealed class SupabaseSessionService(
-    SupabaseConfiguration configuration, IGotrueSessionPersistence<Session> persistence, HttpClient http)
+/// <summary>Serializes access to one project's secure session and authorized Supabase requests.</summary>
+public sealed partial class SupabaseSessionService
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private global::Supabase.Client? _client;
+    private readonly SupabaseConfiguration _configuration;
+    private readonly IGotrueSessionPersistence<Session> _persistence;
+    private readonly HttpClient _http;
+    private readonly Api _auth;
 
-    public Task<string?> AccountAsync() => UseAsync(client =>
-        Task.FromResult(client.Auth.CurrentSession?.User?.Email));
+    /// <summary>Uses the SDK authentication endpoints without starting a competing refresh timer.</summary>
+    /// <param name="configuration">The validated project URL and publishable key.</param>
+    /// <param name="persistence">The project's secure session storage.</param>
+    /// <param name="http">The shared transport with redirects disabled.</param>
+    public SupabaseSessionService(SupabaseConfiguration configuration, IGotrueSessionPersistence<Session> persistence,
+        HttpClient http)
+    {
+        _configuration = configuration;
+        _persistence = persistence;
+        _http = http;
+        _auth = new Api($"{configuration.Url}/auth/v1", new Dictionary<string, string> { ["apikey"] = configuration.Key }, http);
+    }
 
-    public Task SignInAsync(string email, string password) =>
-        UseAsync(async client =>
+    /// <summary>Restores the project account and renews expired credentials when connected.</summary>
+    /// <returns>The stored email or account identifier, including during an outage, or null when signed out.</returns>
+    /// <exception cref="DataStoreException">Secure storage is unavailable or the session was revoked.</exception>
+    public Task<string?> AccountAsync()
+    {
+        return UseAsync(async () =>
         {
-            if (await client.Auth.SignIn(email.Trim(), password) is null)
-                throw new DataStoreException("Supabase did not return a session.");
+            var session = await LoadAsync().ConfigureAwait(false);
+            if (session != null && NeedsRefresh(session))
+            {
+                try
+                {
+                    session = await RefreshAsync(session).ConfigureAwait(false);
+                }
+                catch (NutritionConnectionException)
+                {
+                    // The owner remains known offline. No expired token is supplied to a request.
+                }
+            }
+
+            return session?.User?.Email ?? session?.User?.Id;
+        });
+    }
+
+    /// <summary>Publishes a new account only after secure storage accepts its complete session.</summary>
+    /// <param name="email">The account email.</param>
+    /// <param name="password">The password used only for this sign-in request.</param>
+    /// <returns>Completion of authentication and persistence.</returns>
+    /// <exception cref="DataStoreException">Authentication or secure persistence failed.</exception>
+    public Task SignInAsync(string email, string password)
+    {
+        return UseAsync(async () =>
+        {
+            var session = await _auth.SignInWithEmail(email.Trim(), password).ConfigureAwait(false);
+            if (session == null || !Complete(session) || NeedsRefresh(session, justIssued: true))
+            {
+                throw new DataStoreException("Supabase did not return a complete session.");
+            }
+
+            await _persistence.SaveSessionAsync(session).ConfigureAwait(false);
+            _pendingRotation = null;
             return true;
         });
+    }
 
-    public async Task SignOutAsync()
+    /// <summary>Removes the local session before attempting revocation on this device.</summary>
+    /// <returns>Completion of local logout and remote revocation.</returns>
+    /// <exception cref="DataStoreException">Local storage or remote revocation failed.</exception>
+    public Task SignOutAsync()
     {
-        await _gate.WaitAsync();
-        try
+        return UseAsync(async () =>
         {
+            Session? session;
             try
             {
-                if (_client?.Auth.CurrentSession is not null)
-                    await _client.Auth.SignOut(SignOutScope.Local);
-            }
-            catch (Exception exception) when (exception is GotrueException or HttpRequestException or OperationCanceledException)
-            {
-                throw new DataStoreException("Signed out on this phone. Supabase could not revoke the remote session.");
+                session = _pendingRotation ?? await _persistence.LoadSessionAsync().ConfigureAwait(false);
             }
             finally
             {
-                _client?.Auth.StopAutoRefresh();
-                _client = null;
-                await persistence.DestroySessionAsync();
+                _pendingRotation = null;
+                await _persistence.DestroySessionAsync().ConfigureAwait(false);
             }
-        }
-        finally
+
+            if (session?.AccessToken is { Length: > 0 } access)
+            {
+                await RevokeAsync(access).ConfigureAwait(false);
+            }
+
+            return true;
+        });
+    }
+
+    /// <summary>Revokes the captured device session without affecting other devices.</summary>
+    /// <param name="access">The previous session's access token.</param>
+    /// <returns>The Supabase logout request.</returns>
+    /// <exception cref="DataStoreException">Remote logout could not be confirmed.</exception>
+    private async Task RevokeAsync(string access)
+    {
+        try
         {
-            _gate.Release();
+            await _auth.SignOut(access, SignOutScope.Local).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is GotrueException or HttpRequestException or OperationCanceledException)
+        {
+            throw new DataStoreException("Signed out on this phone. Supabase could not revoke the remote session.");
         }
     }
 
-    public Task<(string Account, string Token)> GetImageSessionAsync(CancellationToken token = default) =>
-        UseAsync(client => client.Auth.CurrentSession is { User.Id: { } account, AccessToken: { } accessToken }
-            ? Task.FromResult((account, accessToken))
-            : throw new DataStoreException("Sign in to Supabase in Settings."), token);
+    /// <summary>Supplies a current credential and its owner for account-scoped operations.</summary>
+    /// <param name="token">Cancels waiting for the session.</param>
+    /// <returns>The verified session owner and access token.</returns>
+    /// <exception cref="DataStoreException">The session is missing or cannot be renewed.</exception>
+    /// <exception cref="OperationCanceledException">The requesting operation was cancelled.</exception>
+    public Task<(string Account, string Token)> GetImageSessionAsync(CancellationToken token = default)
+    {
+        return UseAsync(async () =>
+        {
+            var session = await RequireSessionAsync(null).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return (session.User!.Id!, session.AccessToken!);
+        }, token);
+    }
 
     /// <summary>Calls a Supabase function using the current authenticated session.</summary>
     /// <typeparam name="TResponse">The expected response type.</typeparam>
@@ -102,20 +178,14 @@ public sealed class SupabaseSessionService(
     /// <param name="nutrition">Whether connectivity failures can defer synchronization.</param>
     /// <returns>The response body for validation by the caller.</returns>
     /// <exception cref="DataStoreException">The session is missing or belongs to a different account.</exception>
+    /// <exception cref="NutritionConnectionException">The nutrition operation must be retried.</exception>
+    /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
     private Task<string> RequestAsync(string name, object parameters, CancellationToken token, string? expectedAccount, bool nutrition)
     {
-        return UseAsync(async client =>
+        return UseAsync(async () =>
         {
-            if (client.Auth.CurrentSession is not { } session)
-            {
-                throw new DataStoreException("Sign in to Supabase in Settings.");
-            }
-
-            if (expectedAccount is not null && session.User?.Id != expectedAccount)
-            {
-                throw new DataStoreException("The selected Supabase account changed before synchronization.");
-            }
-
+            var session = await RequireSessionAsync(expectedAccount).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
             return await SendRpcAsync(session, name, parameters, token).ConfigureAwait(false);
         }, token, classifyNutritionTransport: nutrition);
     }
@@ -130,7 +200,9 @@ public sealed class SupabaseSessionService(
     /// <param name="token">Cancels obsolete reads.</param>
     /// <returns>The confirmed JSON response.</returns>
     /// <exception cref="DataStoreException">The session or function name is invalid, or the server rejected a serving or library write.</exception>
+    /// <exception cref="NutritionConnectionException">Renewal could not be confirmed.</exception>
     /// <exception cref="HttpRequestException">The server or transport rejected the request.</exception>
+    /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
     private async Task<string> SendRpcAsync(Session session, string name, object parameters, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(session.AccessToken))
@@ -143,12 +215,69 @@ public sealed class SupabaseSessionService(
             throw new DataStoreException("Invalid Supabase function name.");
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{configuration.Url}/rest/v1/rpc/{name}");
-        request.Headers.Add("apikey", configuration.Key);
+        using var response = await PostRpcAsync(session, name, parameters, token).ConfigureAwait(false);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized &&
+            await ExpiredAccessAsync(response, token).ConfigureAwait(false))
+        {
+            token.ThrowIfCancellationRequested();
+            var renewed = await RefreshAsync(session).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            using var retry = await PostRpcAsync(renewed, name, parameters, token).ConfigureAwait(false);
+            return await ReadRpcAsync(retry, name, token).ConfigureAwait(false);
+        }
+
+        return await ReadRpcAsync(response, name, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Dispatches the original RPC arguments with the active project and bearer token.</summary>
+    /// <param name="session">The account-checked credentials.</param>
+    /// <param name="name">The validated function name.</param>
+    /// <param name="parameters">The original unrounded arguments.</param>
+    /// <param name="token">Cancels the HTTP request.</param>
+    /// <returns>The buffered response owned by the caller.</returns>
+    /// <exception cref="OperationCanceledException">The caller cancelled the request or the transport timed out.</exception>
+    /// <exception cref="HttpRequestException">The transport failed.</exception>
+    private async Task<HttpResponseMessage> PostRpcAsync(Session session, string name, object parameters, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{_configuration.Url}/rest/v1/rpc/{name}");
+        request.Headers.Add("apikey", _configuration.Key);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
         request.Headers.Add("Content-Profile", "momentum_groves");
         request.Content = JsonContent.Create(parameters, options: SupabaseJson.Options);
-        using var response = await http.SendAsync(request, token).ConfigureAwait(false);
+        return await _http.SendAsync(request, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Allows one retry only for a rejected JWT that expired before function execution.</summary>
+    /// <param name="response">The unauthorized PostgREST response.</param>
+    /// <param name="token">Cancels reading the diagnostic.</param>
+    /// <returns>Whether PostgREST explicitly reported access token expiry.</returns>
+    /// <exception cref="OperationCanceledException">The caller cancelled the diagnostic read.</exception>
+    private static async Task<bool> ExpiredAccessAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token).ConfigureAwait(false));
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("code", out var code) &&
+                   code.ToString() is ("PGRST301" or "PGRST303") && root.TryGetProperty("message", out var message) &&
+                   message.ToString().Contains("expired", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Validates an RPC response without replaying ambiguous writes or permission failures.</summary>
+    /// <param name="response">The final provider response.</param>
+    /// <param name="name">The requested function.</param>
+    /// <param name="token">Cancels obsolete reads.</param>
+    /// <returns>The confirmed response body.</returns>
+    /// <exception cref="OperationCanceledException">The caller cancelled the response read.</exception>
+    /// <exception cref="DataStoreException">A library operation was rejected.</exception>
+    /// <exception cref="HttpRequestException">The provider returned an unsuccessful status.</exception>
+    private static async Task<string> ReadRpcAsync(HttpResponseMessage response, string name, CancellationToken token)
+    {
         var status = (int)response.StatusCode;
         if (name is ("mobile_create_serving" or "mobile_manage_library") && status is (300 or >= 400 and < 500 and not 401 and not 403))
         {
@@ -241,54 +370,30 @@ public sealed class SupabaseSessionService(
     }
 
     /// <summary>
-    /// Runs one request while holding the shared authenticated client gate.
+    /// Serializes sign-in, restoration, rotation and dispatch under one session gate.
     /// </summary>
-    /// <param name="action">The operation using the initialized client.</param>
+    /// <param name="action">The operation holding exclusive access to session changes.</param>
     /// <param name="token">Cancels waiting or prevents dispatch.</param>
     /// <param name="classifyNutritionTransport">Whether transport failures should defer nutrition replay.</param>
     /// <returns>The operation result.</returns>
     /// <typeparam name="TResult">The operation result type.</typeparam>
-    private async Task<TResult> UseAsync<TResult>(Func<global::Supabase.Client, Task<TResult>> action,
+    /// <exception cref="OperationCanceledException">The caller cancelled while waiting or dispatching.</exception>
+    /// <exception cref="DataStoreException">Authentication, storage or dispatch failed.</exception>
+    /// <exception cref="NutritionConnectionException">A retryable nutrition request lost connectivity.</exception>
+    private async Task<TResult> UseAsync<TResult>(Func<Task<TResult>> action,
         CancellationToken token = default, bool classifyNutritionTransport = false)
     {
-        // The SDK exposes one mutable authenticated client.
-        // Leave the gate held until an in-flight call finishes, even if its reader leaves.
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            _client ??= await InitializeClientAsync().ConfigureAwait(false);
-
             token.ThrowIfCancellationRequested();
-            return await action(_client).ConfigureAwait(false);
+            return await action().ConfigureAwait(false);
         }
-        catch (GotrueException exception)
+        catch (Exception error) when (error is GotrueException or HttpRequestException or
+                                      OperationCanceledException or NutritionConnectionException)
         {
-            throw await AuthenticationFailureAsync(exception).ConfigureAwait(false);
-        }
-        catch (HttpRequestException exception) when (classifyNutritionTransport && (int?)exception.StatusCode >= 500)
-        {
-            throw new NutritionConnectionException();
-        }
-        catch (HttpRequestException exception) when (exception.StatusCode.HasValue)
-        {
-            throw new DataStoreException((int)exception.StatusCode.Value switch
-            {
-                401 => "Supabase requires a valid session. Review your sign-in in Settings.",
-                403 => "This account cannot access Momentum Groves in Supabase.",
-                _ => "Supabase could not complete the request. Check the configuration or try again."
-            });
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (classifyNutritionTransport && exception is (HttpRequestException or OperationCanceledException))
-        {
-            throw new NutritionConnectionException();
-        }
-        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
-        {
-            throw new DataStoreException("Supabase is unreachable. Check your connection and try again.");
+            token.ThrowIfCancellationRequested();
+            throw RequestFailure(error, classifyNutritionTransport);
         }
         finally
         {
@@ -296,42 +401,28 @@ public sealed class SupabaseSessionService(
         }
     }
 
-    /// <summary>
-    /// Initializes the account client under the session gate before publishing it.
-    /// </summary>
-    /// <returns>The initialized Supabase client.</returns>
-    private async Task<global::Supabase.Client> InitializeClientAsync()
+    /// <summary>Separates rejected operations from temporary outages eligible for nutrition replay.</summary>
+    /// <param name="error">The transport or authentication failure.</param>
+    /// <param name="nutrition">Whether the operation supports deferred nutrition synchronization.</param>
+    /// <returns>A safe failure suitable for the caller's retry policy.</returns>
+    private static Exception RequestFailure(Exception error, bool nutrition)
     {
-        var client = new global::Supabase.Client(configuration.Url, configuration.Key,
-            new global::Supabase.SupabaseOptions
+        if (error is GotrueException auth)
         {
-            Schema = "momentum_groves",
-            HttpClient = http,
-            SessionHandler = persistence,
-            AutoRefreshToken = true,
-            AutoConnectRealtime = false
-        });
-        await client.InitializeAsync().ConfigureAwait(false);
-        return client;
-    }
-
-    /// <summary>
-    /// Clears expired sessions and translates authentication failures into safe messages.
-    /// </summary>
-    /// <param name="exception">The SDK authentication failure.</param>
-    /// <returns>The error to present to the caller.</returns>
-    private async Task<DataStoreException> AuthenticationFailureAsync(GotrueException exception)
-    {
-        if (exception.ErrorCode is "refresh_token_not_found" or "refresh_token_already_used" or "session_not_found")
-        {
-            _client?.Auth.StopAutoRefresh();
-            _client = null;
-            await persistence.DestroySessionAsync();
-            return new DataStoreException("Your Supabase session expired. Sign in again.");
+            return AuthenticationFailure(auth);
         }
 
-        return new DataStoreException(exception.StatusCode is 400 or 401 or 403
-            ? "Supabase rejected the sign-in. Check your account details."
-            : "Supabase authentication is unavailable. Try again.");
+        if (error is HttpRequestException { StatusCode: { } status } && (!nutrition || (int)status < 500))
+        {
+            return new DataStoreException((int)status switch
+            {
+                401 => "Supabase rejected this session request. Retry or check the project settings.",
+                403 => "This account cannot access Momentum Groves in Supabase.",
+                _ => "Supabase could not complete the request. Check the configuration or try again."
+            });
+        }
+
+        return nutrition ? new NutritionConnectionException() :
+            new DataStoreException("Supabase is unreachable. Check your connection and try again.");
     }
 }

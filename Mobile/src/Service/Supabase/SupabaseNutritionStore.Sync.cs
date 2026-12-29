@@ -367,7 +367,7 @@ internal sealed partial class SupabaseNutritionStore
     }
 
     /// <summary>
-    /// Replays each pending operation against its original account and concurrency data.
+    /// Restores idle sessions on startup and reconnect. Queued operations renew through their own account checks.
     /// </summary>
     /// <param name="token">Cancels queue acquisition and reads, then stops between operations so acknowledgements can be persisted.</param>
     /// <returns>The synchronization task.</returns>
@@ -384,15 +384,12 @@ internal sealed partial class SupabaseNutritionStore
         {
             await _queueGate.WaitAsync(token).ConfigureAwait(false);
             queueLocked = true;
-            var account = await _offline.AccountAsync().ConfigureAwait(false);
-            if (account is null)
+            var (account, queue) = await LoadReplayQueueAsync(token).ConfigureAwait(false);
+            if (account == null)
             {
                 return;
             }
 
-            var queue =
-                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName, token)
-                    .ConfigureAwait(false) ?? [];
             foreach (var operation in queue.ToArray())
             {
                 if (IsOffline || account != await _offline.AccountAsync().ConfigureAwait(false) ||
@@ -427,6 +424,30 @@ internal sealed partial class SupabaseNutritionStore
         {
             FinishReplay(queueLocked, changed);
         }
+    }
+
+    /// <summary>Restores an idle account when no queued operation will request a fresh token.</summary>
+    /// <param name="token">Cancels obsolete queue reads before renewal.</param>
+    /// <returns>The original owner and pending changes, or an empty queue when signed out.</returns>
+    /// <exception cref="DataStoreException">The session is invalid or secure storage is unavailable.</exception>
+    /// <exception cref="OperationCanceledException">The scheduled synchronization stopped.</exception>
+    private async Task<(string? Account, List<PendingNutritionChange> Queue)> LoadReplayQueueAsync(CancellationToken token)
+    {
+        var account = await _offline.AccountAsync().ConfigureAwait(false);
+        if (account == null)
+        {
+            return (null, []);
+        }
+
+        var queue = await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName, token)
+            .ConfigureAwait(false) ?? [];
+        if (!queue.Any(operation => operation.State is "Pending" or SendingState))
+        {
+            token.ThrowIfCancellationRequested();
+            await _session.AccountAsync().ConfigureAwait(false);
+        }
+
+        return (account, queue);
     }
 
     /// <summary>

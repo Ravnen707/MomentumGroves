@@ -107,16 +107,24 @@ public sealed class DataSettingsPage : ContentPage
         await RunAsync(UpdateAccountAsync);
     }
 
+    /// <summary>Allows project changes only after confirming the local session is absent.</summary>
+    /// <returns>Completion of the secure account lookup.</returns>
+    /// <exception cref="DataStoreException">The account could not be restored.</exception>
     private async Task UpdateAccountAsync()
     {
         if (_session() is { } auth)
         {
+            _signedOut = false;
+            _account.Text = "Account status unavailable";
             var email = await auth.AccountAsync();
             _signedOut = email is null;
             _account.Text = email is null ? "Signed out" : $"Signed in as {email}";
         }
     }
 
+    /// <summary>Rechecks device credentials even if the remote logout could not be confirmed.</summary>
+    /// <returns>Completion of sign-out and local account verification.</returns>
+    /// <exception cref="DataStoreException">Local removal or remote revocation failed.</exception>
     private async Task SignOutAsync()
     {
         try
@@ -126,8 +134,7 @@ public sealed class DataSettingsPage : ContentPage
         finally
         {
             _provider.AccountRevision++;
-            _signedOut = true;
-            _account.Text = "Signed out";
+            await UpdateAccountAsync();
         }
     }
 
