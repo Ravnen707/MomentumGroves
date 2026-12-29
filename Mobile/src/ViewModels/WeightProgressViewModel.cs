@@ -24,6 +24,7 @@ public class WeightProgressViewModel
     public List<WeightMeasurement> Points { get; } = [];
     public WeightMeasurement? Latest => Points.LastOrDefault();
     public (double Next, double Lowest, double Final, double Target) Goals { get; private set; }
+    public (string Status, DateOnly? Date, double? WeeklyRate) Forecast { get; private set; }
     public DateOnly[] Days { get; private set; } = [];
 
     /// <summary>Scopes the editor to one provider session.</summary>
@@ -102,6 +103,7 @@ public class WeightProgressViewModel
         var profile = _state.Profile;
         Goals = WeightProgress.Goals(Latest?.Kg ?? double.NaN, profile?.TargetWeight ?? double.NaN, Enabled,
             _state.Goals.Milestones ?? []);
+        Forecast = WeightProgress.Forecast(Points.Select(point => (point.Date, point.Trend)), Goals.Target);
         var source = Latest?.Kg ?? profile?.Weight ?? double.NaN;
         Bmi = profile is { IncludeBmi: true, Height: >= 100 and <= 250 } && WeightProgress.Valid(source)
             ? NutritionCalculator.BodyMassIndex(source, profile.Height)

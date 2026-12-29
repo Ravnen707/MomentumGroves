@@ -10,8 +10,7 @@ internal sealed class NutritionOfflineStorage
 {
     private readonly SupabaseSessionStorage _session;
     private readonly ISecureStorage _secureStorage;
-    private readonly string _root;
-    private readonly string _libraryRoot;
+    private readonly IFileSystem _files;
     private readonly string _project;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -21,14 +20,14 @@ internal sealed class NutritionOfflineStorage
     /// <param name="session">The existing durable session storage.</param>
     /// <param name="secureStorage">The platform key store.</param>
     /// <param name="configuration">The active cloud project.</param>
+    /// <param name="files">App-private storage locations, defaulting to the current device.</param>
     public NutritionOfflineStorage(SupabaseSessionStorage session, ISecureStorage secureStorage,
-        SupabaseConfiguration configuration)
+        SupabaseConfiguration configuration, IFileSystem? files = null)
     {
         _session = session;
         _secureStorage = secureStorage;
         _project = configuration.Url;
-        _root = Path.Combine(FileSystem.AppDataDirectory, "nutrition-sync");
-        _libraryRoot = Path.Combine(FileSystem.CacheDirectory, "nutrition-library");
+        _files = files ?? FileSystem.Current;
     }
 
     /// <summary>
@@ -147,7 +146,9 @@ internal sealed class NutritionOfflineStorage
     /// <returns>The root for the selected document type.</returns>
     private string Root(string name)
     {
-        return name.StartsWith("mobile_", StringComparison.Ordinal) || name == "pending.json" ? _root : _libraryRoot;
+        return name.StartsWith("mobile_", StringComparison.Ordinal) || name == "pending.json"
+            ? Path.Combine(_files.AppDataDirectory, "nutrition-sync")
+            : Path.Combine(_files.CacheDirectory, "nutrition-library");
     }
 
     /// <summary>

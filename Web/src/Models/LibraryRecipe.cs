@@ -1,3 +1,5 @@
+using MomentumGroves.Core.Nutrition;
+
 namespace MomentumGroves.Models;
 
 /// <summary>
@@ -15,18 +17,17 @@ public sealed record LibraryRecipe(
     double? Fiber,
     DateTimeOffset CreatedUtc)
 {
+    private (double Size, string Unit)? Measurement { get; } = RecipeNutrition.Measurement(
+        Ingredients.Select(ingredient => (ingredient.Amount, ingredient.Unit)), FinishedWeight);
+
+    public double? MeasurementSize => Measurement?.Size;
+    public string? MeasurementUnit => Measurement?.Unit;
+
     public double? MealWeightInGrams
     {
         get
         {
-            if (FinishedWeight > 0)
-            {
-                return FinishedWeight;
-            }
-
-            return Ingredients.Count > 0 && Ingredients.All(ingredient => ingredient.Unit == "g")
-                ? Ingredients.Sum(ingredient => ingredient.Amount)
-                : null;
+            return MeasurementUnit == "g" ? MeasurementSize : null;
         }
     }
 }

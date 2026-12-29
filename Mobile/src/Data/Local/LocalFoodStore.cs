@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MomentumGroves.Core.Nutrition;
+using MomentumGroves.Infrastructure.Mapping;
 using MomentumGroves.Models;
 using MomentumGroves.Mobile.DTO;
 
@@ -8,7 +9,7 @@ namespace MomentumGroves.Mobile.Data.Local;
 /// <summary>
 /// Stores foods in the Android application's private data directory.
 /// </summary>
-public sealed class LocalFoodStore : IFoodStore
+public sealed partial class LocalFoodStore : IFoodStore
 {
     private readonly string _path;
 
@@ -45,8 +46,10 @@ public sealed class LocalFoodStore : IFoodStore
     /// </summary>
     /// <param name="food">The new or edited food.</param>
     /// <returns>The saved pending food including any attached servings.</returns>
+    /// <exception cref="DataStoreException">The nutrition or unit is invalid for the pending food.</exception>
     public async Task<FoodDto?> SaveAsync(FoodDto food)
     {
+        LibraryFoodMapping.PrepareNutritionForSave(food);
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -73,6 +76,7 @@ public sealed class LocalFoodStore : IFoodStore
             }
 
             await WriteAsync(foods).ConfigureAwait(false);
+            Interlocked.Increment(ref _syncRevision);
             return food;
         }
         finally
@@ -86,9 +90,21 @@ public sealed class LocalFoodStore : IFoodStore
     /// </summary>
     public Task DeleteAsync(FoodDto food) => DeleteAsync(food.Id);
 
-    public Task DeleteAsync(Guid id) => DeleteCoreAsync([id], fromSync: false);
+    /// <summary>Deletes a single pending food without bypassing serving checks.</summary>
+    /// <param name="id">Device food identity.</param>
+    /// <returns>Completion of the local removal.</returns>
+    public Task DeleteAsync(Guid id)
+    {
+        return DeleteCoreAsync([id]);
+    }
 
-    public Task DeleteBatchAsync(IEnumerable<Guid> ids) => DeleteCoreAsync(ids, fromSync: true);
+    /// <summary>Removes pending foods that do not require a serving acknowledgement.</summary>
+    /// <param name="ids">Device food identities.</param>
+    /// <returns>Completion of the guarded batch removal.</returns>
+    public Task DeleteBatchAsync(IEnumerable<Guid> ids)
+    {
+        return DeleteCoreAsync(ids);
+    }
 
     /// <summary>Attaches a serving to its pending food under the same atomic JSON write lock.</summary>
     /// <param name="source">The food reviewed on the serving form.</param>
@@ -137,7 +153,7 @@ public sealed class LocalFoodStore : IFoodStore
         }
 
         ServingRules.Validate(serving.Name, serving.Weight, true);
-        ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, serving.Weight);
+        ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, serving.Weight);
     }
 
     /// <summary>Compares the persisted source fields independently of attached serving requests.</summary>
@@ -157,16 +173,15 @@ public sealed class LocalFoodStore : IFoodStore
     /// <returns>The acknowledgement task.</returns>
     public Task AcknowledgeAsync(FoodDto[] batch)
     {
-        return DeleteCoreAsync(batch.Select(food => food.Id), true, batch.ToDictionary(food => food.Id));
+        return DeleteCoreAsync(batch.Select(food => food.Id), batch.ToDictionary(food => food.Id));
     }
 
     /// <summary>Protects pending definitions from deletion and stale acknowledgements.</summary>
     /// <param name="ids">The target identities.</param>
-    /// <param name="fromSync">Whether the PC acknowledged the request.</param>
     /// <param name="sent">The corresponding transfer snapshot.</param>
     /// <returns>The atomic removal task.</returns>
     /// <exception cref="DataStoreException">Pending changes prevent removal.</exception>
-    private async Task DeleteCoreAsync(IEnumerable<Guid> ids, bool fromSync, Dictionary<Guid, FoodDto>? sent = null)
+    private async Task DeleteCoreAsync(IEnumerable<Guid> ids, Dictionary<Guid, FoodDto>? sent = null)
     {
         var acknowledgedIds = ids.ToHashSet();
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -190,10 +205,7 @@ public sealed class LocalFoodStore : IFoodStore
             if (foods.RemoveAll(item => acknowledgedIds.Contains(item.Id)) > 0)
             {
                 await WriteAsync(foods).ConfigureAwait(false);
-                if (fromSync)
-                {
-                    Interlocked.Increment(ref _syncRevision);
-                }
+                Interlocked.Increment(ref _syncRevision);
             }
         }
         finally

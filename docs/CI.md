@@ -17,9 +17,9 @@ Both runners select the latest installed .NET 10 feature band. Builds restore Nu
 
 Open the failing step for build, installation or test diagnostics. Reporting and upload start only after successful preparation. After a test failure, later suites can still run and reporting summarizes available results, marking missing coverage unavailable. The original failure remains blocking. Missing results, missing coverage attachments or reporting errors also fail an otherwise successful run.
 
-The job summary and seven-day `ci-summary` artifact contain suite totals and merged line and branch counts. Missing results identify suites that could not report. Only fixed labels and numeric metrics are exported. Raw TRX, JUnit, Cobertura, source HTML, configuration, databases, screenshots and traces stay off the artifact. Early failures or cancellation can leave partial or absent reports.
+The job summary and seven-day `ci-summary` artifact contain suite totals and merged line and branch counts. Missing results identify suites that could not report. Only fixed labels and numeric metrics are exported. Raw TRX, JUnit, OpenCover, source HTML, configuration, databases, screenshots and traces stay off the artifact. Early failures or cancellation can leave partial or absent reports.
 
-Coverlet collects the two Web .NET runs. The existing ReportGenerator script imports those files once. There is no percentage threshold. Zero hits with a positive denominator means uncovered. Missing instrumentation means unmeasured, including browser WebAssembly and execution outside the instrumented hosts. TypeScript contributes no .NET coverage. **Android application coverage is unmeasured.** Portable NUnit links Mobile sources without instrumenting the Android assembly.
+Coverlet collects OpenCover from both Web .NET suites and portable Mobile NUnit. ReportGenerator consumes their combined points. The report lists linked Mobile production sources separately from test fixtures. Browser managed probes cannot trace WebAssembly execution. Android, TypeScript and the separate Batch job supply no runtime coverage to this report. Empty instrumented paths are uncovered. Missing instrumentation is unmeasured. There is no percentage threshold.
 
 ## Ruleset rollout
 
@@ -43,14 +43,13 @@ dotnet workload install maui-android
 dotnet build Mobile/MomentumGroves.Mobile.csproj -c Debug "-p:JavaSdkDirectory=$env:JAVA_HOME" "-p:AndroidSdkDirectory=$env:ANDROID_HOME"
 ```
 
-Only with explicit local test permission, use the following after compilation. The coverage command runs both Web .NET suites itself. Do not run them separately. CI uses import mode instead to retain test counts.
+Only with explicit local test permission, use the following after compilation. The coverage command runs both Web .NET suites and portable Mobile NUnit, and builds BatchManager and Batch for managed probes. Do not run those suites separately. CI uses import mode instead to retain test counts.
 
 ```powershell
 $ts = 'Web/tests/MomentumGroves.PlaywrightTypescriptTests'
 npm ci --prefix $ts
 pwsh -File Web/tests/MomentumGroves.PlaywrightTests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
 npm exec --prefix $ts -- playwright install chromium
-dotnet test Mobile/tests/MomentumGroves.Mobile.Tests --no-build -c Debug
 ./docs/Reports/Coverage/GenerateCoverageReport.ps1 -Collect -NoOpen
 npm test --prefix $ts -- --forbid-only
 ```

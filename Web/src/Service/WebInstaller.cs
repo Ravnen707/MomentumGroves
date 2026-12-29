@@ -247,30 +247,17 @@ internal sealed class WebInstaller
             WebDistribution.CheckParents(helper);
             var fields = Console.ReadLine()!.Split(' ');
             using var parent = new SafeProcessHandle(new IntPtr(long.Parse(fields[0])), ownsHandle: true);
-            var image = new StringBuilder(32768);
-            var length = image.Capacity;
             if (fields.Length != 4 || !WebDistribution.TryReleaseVersion(fields[1], out var version) || version <= RunningVersion() ||
-                parent.IsInvalid || !QueryFullProcessImageNameW(parent, 0, image, ref length) ||
-                !string.Equals(image.ToString(), executable, StringComparison.OrdinalIgnoreCase) ||
-                WaitForSingleObject(parent, 0) != WaitTimeout)
+                !IsRunningParent(parent, executable))
             {
                 return 1;
             }
 
             using (Gate(profile))
             {
-                File.Open(Path.Combine(workspace, ArmedName), FileMode.CreateNew).Dispose();
-                // Redirected console reads can block synchronously. Only the worker's main thread can authorize replacement.
-                var commit = Task.Run(Console.ReadLine);
-                if (!commit.Wait(HandshakeTimeout))
+                if (!AwaitCommit(workspace, parent))
                 {
                     return 1;
-                }
-
-                if (commit.Result != "commit" || WaitForSingleObject(parent, 180000) != 0 ||
-                    !GetExitCodeProcess(parent, out var exitCode) || exitCode != 0)
-                {
-                    throw new IOException();
                 }
 
                 using var instance = File.Open(Path.Combine(profile, "instance.lock"), FileMode.Open,
@@ -288,20 +275,9 @@ internal sealed class WebInstaller
             failure =
                 "Startup failed or is still pending. Keep the previous files and check database compatibility. See Windows.md.";
             stage = "startup acknowledgement";
-            for (var attempt = 0; attempt < 1200; attempt++)
+            if (AcknowledgeStartup(workspace, child))
             {
-                var signal = new FileInfo(Path.Combine(workspace, StartedName));
-                if (signal.Exists && signal.Length == 0 && !signal.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
-                    !child.HasExited)
-                {
-                    File.Open(Path.Combine(workspace, AcknowledgedName), FileMode.CreateNew).Dispose();
-                    return 0;
-                }
-
-                if (child.WaitForExit(100))
-                {
-                    break;
-                }
+                return 0;
             }
         }
         catch (Exception error)
@@ -317,6 +293,72 @@ internal sealed class WebInstaller
         }
 
         return 1;
+    }
+
+    /// <summary>
+    /// Confirms the inherited handle belongs to the expected running installation.
+    /// </summary>
+    /// <param name="parent">Inherited process handle.</param>
+    /// <param name="executable">Expected absolute image path.</param>
+    /// <returns>Whether the parent is still running the expected image.</returns>
+    private static bool IsRunningParent(SafeProcessHandle parent, string executable)
+    {
+            var image = new StringBuilder(32768);
+            var length = image.Capacity;
+        return !parent.IsInvalid && QueryFullProcessImageNameW(parent, 0, image, ref length) &&
+               string.Equals(image.ToString(), executable, StringComparison.OrdinalIgnoreCase) &&
+               WaitForSingleObject(parent, 0) == WaitTimeout;
+    }
+
+    /// <summary>
+    /// Arms the gate and requires explicit commit followed by a clean parent exit.
+    /// </summary>
+    /// <param name="workspace">Reserved update directory.</param>
+    /// <param name="parent">Inherited process handle.</param>
+    /// <returns>False when the handshake timed out.</returns>
+    /// <exception cref="IOException">Commit or parent shutdown failed.</exception>
+    private static bool AwaitCommit(string workspace, SafeProcessHandle parent)
+    {
+        File.Open(Path.Combine(workspace, ArmedName), FileMode.CreateNew).Dispose();
+        // Redirected console reads can block synchronously. Only the worker's main thread can authorize replacement.
+        var commit = Task.Run(Console.ReadLine);
+        if (!commit.Wait(HandshakeTimeout))
+        {
+            return false;
+        }
+
+        if (commit.Result != "commit" || WaitForSingleObject(parent, 180000) != 0 ||
+            !GetExitCodeProcess(parent, out var exitCode) || exitCode != 0)
+        {
+            throw new IOException();
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Acknowledges the startup signal only while the replacement process is alive.
+    /// </summary>
+    /// <param name="workspace">Reserved update directory.</param>
+    /// <param name="child">Newly launched process.</param>
+    /// <returns>Whether the startup signal was accepted.</returns>
+    private static bool AcknowledgeStartup(string workspace, Process child)
+    {
+        for (var attempt = 0; attempt < 1200; attempt++)
+        {
+            var signal = new FileInfo(Path.Combine(workspace, StartedName));
+            if (signal.Exists && signal.Length == 0 && !signal.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
+                !child.HasExited)
+            {
+                File.Open(Path.Combine(workspace, AcknowledgedName), FileMode.CreateNew).Dispose();
+                return true;
+            }
+
+            if (child.WaitForExit(100))
+            {
+                break;
+            }
+        }
+        return false;
     }
 
     /// <summary>Reserves the exact sibling without merging a collision or leaving temporary siblings.</summary>
@@ -563,6 +605,18 @@ internal sealed class WebInstaller
     /// <param name="workspace">Promoted transaction directory.</param>
     public static void ValidateWorkspace(string workspace)
     {
+        var entries = ReadWorkspaceEntries(workspace);
+        ValidateRetirement(entries);
+    }
+
+    /// <summary>
+    /// Checks the workspace inventory and rejects unknown entries, links and nonempty signals.
+    /// </summary>
+    /// <param name="workspace">Reserved update directory.</param>
+    /// <returns>Recognized directory and file names.</returns>
+    /// <exception cref="InvalidDataException">The workspace is inconsistent.</exception>
+    private static HashSet<string> ReadWorkspaceEntries(string workspace)
+    {
         var entries = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in new DirectoryInfo(workspace).EnumerateFileSystemInfos())
         {
@@ -586,6 +640,16 @@ internal sealed class WebInstaller
             entries.Add(entry.Name);
         }
 
+        return entries;
+    }
+
+    /// <summary>
+    /// Checks the receipt and allowed retirement states before any cleanup.
+    /// </summary>
+    /// <param name="entries">Validated inventory names.</param>
+    /// <exception cref="InvalidDataException">The workspace is inconsistent.</exception>
+    private static void ValidateRetirement(HashSet<string> entries)
+    {
         var armed = entries.Contains(ArmedName);
         var retiring = entries.Contains(RetiringName);
         var started = entries.Contains(StartedName);

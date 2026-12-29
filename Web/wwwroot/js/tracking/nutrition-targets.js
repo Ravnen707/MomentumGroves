@@ -143,6 +143,7 @@ function setupCalculator(test = false) {
 
     function current() {
         const d = new FormData(form);
+        const bodyFat = form.elements.namedItem('bodyFatPercent');
         return {
             weight: parseDecimal(d.get('weight')),
             targetWeight: parseDecimal(d.get('targetWeight')),
@@ -153,7 +154,7 @@ function setupCalculator(test = false) {
             includeTraining: form.elements.namedItem('includeTraining').checked,
             trainingDays: parseDecimal(d.get('trainingDays')),
             deficit: form.elements.namedItem('deficit').valueAsNumber,
-            bodyFatPercent: form.elements.namedItem('bodyFatPercent').valueAsNumber || null,
+            bodyFatPercent: bodyFat.value || bodyFat.validity.badInput ? bodyFat.valueAsNumber : null,
             proteinFactor: parseDecimal(d.get('proteinFactor')),
             fatPercent: parseDecimal(d.get('fatPercent'))
         };

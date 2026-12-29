@@ -9,7 +9,7 @@ function Write-CoverageSummary([string[]] $Files) {
     $coverage.XmlResolver = $null
     $coverage.Load((Resolve-Path "$PSScriptRoot/../docs/Reports/Coverage/Report/Summary.xml").Path)
     Add-Content $summary "`n| Assembly | Lines hit / total | Branches hit / total |`n|---|---:|---:|"
-    foreach ($suffix in '', '.Core', '.Browser', '.Infrastructure', '.Infrastructure.Server') {
+    foreach ($suffix in '', '.Core', '.Browser', '.Mobile', '.Infrastructure', '.Infrastructure.Server', '.Batch', '.BatchManager') {
         $name = "MomentumGroves$suffix"
         $stats = $coverage.SelectSingleNode("/CoverageReport/Coverage/Assembly[@name='$name']")
         $lines = 'Unmeasured'
@@ -23,7 +23,7 @@ function Write-CoverageSummary([string[]] $Files) {
 # Only fixed labels and numeric counters may leave the runner.
 Set-Content $summary "## Test results`n`n| Suite | Passed | Failed | Skipped |`n|---|---:|---:|---:|"
 try {
-    foreach ($suite in 'mobile', 'UnitTests', 'PlaywrightTests', 'typescript') {
+    foreach ($suite in 'mobile', 'operations', 'UnitTests', 'PlaywrightTests', 'typescript') {
         $xml = [xml]::new()
         $xml.XmlResolver = $null
         $path = if ($suite -eq 'typescript') { 'typescript.xml' } else { "$suite/tests.trx" }
@@ -53,11 +53,11 @@ try {
         if ($passed -le 0 -or $failed -ne 0) { $valid = $false }
     }
 
-    Add-Content $summary "`n## Web .NET coverage`n`nAndroid application unmeasured. Portable Mobile tests link source files and do not instrument the APK."
-    $files = foreach ($suite in 'UnitTests', 'PlaywrightTests') {
+    Add-Content $summary "`n## Managed coverage`n`nAndroid application unmeasured. Portable Mobile tests link source files and do not instrument the APK. Browser probes do not trace WebAssembly. Operations measures linked Batch and BatchManager sources. Windows hosting runs in a separate advisory job."
+    $files = foreach ($suite in 'UnitTests', 'PlaywrightTests', 'mobile', 'operations') {
         $reports = @()
         if (Test-Path -LiteralPath "$results/$suite" -PathType Container) {
-            $reports = @(Get-ChildItem -LiteralPath "$results/$suite" -Recurse -File -Filter coverage.cobertura.xml)
+            $reports = @(Get-ChildItem -LiteralPath "$results/$suite" -Recurse -File -Filter coverage.opencover.xml)
         }
         if (!$reports.Count) {
             Add-Content $summary "`n$suite coverage unavailable. Totals include only available attachments."

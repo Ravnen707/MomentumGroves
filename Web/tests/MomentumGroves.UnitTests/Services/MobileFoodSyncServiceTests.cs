@@ -373,4 +373,78 @@ public class MobileFoodSyncServiceTests : DatabaseServiceTests
         Assert.Throws<SqliteException>(() => _service.Import(new() { Food(), invalid }));
         Assert.That(_library.Foods(), Is.Empty);
     }
+
+    /// <summary>Checks lost acknowledgement retries against the actual SQLite food and serving tables.</summary>
+    [Test]
+    public void ReplayedServingIsAcknowledgedOnceWithoutDuplicatingItsSource()
+    {
+        var food = Food();
+        food.Unit = "ml";
+        var request = new ServingRequest(Guid.NewGuid(), "Cup", 125);
+        food.Servings = [request];
+        Assert.That(_service.IsValidBatch([food]), Is.True);
+        var first = _service.Import([food]);
+        var retry = _service.Import([food]);
+        Assert.That(first.AcknowledgedServingIds, Is.EqualTo(new[] { request.Id }));
+        Assert.That(retry.AcknowledgedServingIds, Is.EqualTo(new[] { request.Id }));
+        Assert.That(retry.Imported, Is.Zero);
+        var serving = _library.Servings(null).Single();
+        Assert.That(serving.FoodId, Is.EqualTo(_library.Foods().Single().Id));
+        Assert.That(serving.Unit, Is.EqualTo("ml"));
+        Assert.That(_library.GetServingNutrition(serving.Id).Kcal, Is.EqualTo(62.5));
+    }
+
+    /// <summary>Checks invalid identifiers, definitions and repeated serving identities across the batch.</summary>
+    [Test]
+    public void InvalidServingRejectsTheEntireBatch()
+    {
+        var food = Food();
+        var request = new ServingRequest(Guid.NewGuid(), "Slice", 25);
+        var second = Food();
+        food.Servings = [request];
+        foreach (var invalid in new[] { request, request with { Id = Guid.Empty },
+                     new ServingRequest(Guid.NewGuid(), " ", 25), new ServingRequest(Guid.NewGuid(), "Slice", -1) })
+        {
+            second.Servings = [invalid];
+            Assert.That(_service.IsValidBatch([food, second]), Is.False);
+        }
+
+        second.Servings = [null!];
+        Assert.That(_service.IsValidBatch([food, second]), Is.False);
+        Assert.That(_library.Foods(), Is.Empty);
+        Assert.That(_library.Servings(null), Is.Empty);
+    }
+
+    /// <summary>Checks transactional rollback when an existing request is replayed for another source.</summary>
+    [Test]
+    public void ServingIdentityConflictRollsBackNewFoodAndPermitsCorrectedRetry()
+    {
+        var original = Food();
+        var request = new ServingRequest(Guid.NewGuid(), "Slice", 25);
+        original.Servings = [request];
+        _service.Import([original]);
+        var other = Food();
+        other.Name = "Pear";
+        other.Servings = [request];
+        Assert.Throws<InvalidDataException>(() => _service.Import([other]));
+        Assert.That(_library.Foods().Single().Name, Is.EqualTo("Apple"));
+        Assert.That(_library.Servings(null).Single().FoodId, Is.EqualTo(_library.Foods().Single().Id));
+        other.Servings = [request with { Id = Guid.NewGuid() }];
+        Assert.That(_service.Import([other]).Imported, Is.EqualTo(1));
+        Assert.That(_library.Servings(null).Select(serving => serving.FoodId).Distinct().Count(), Is.EqualTo(2));
+    }
+
+    /// <summary>Prevents an attached serving from binding to a same-name food with a different measurement.</summary>
+    [Test]
+    public void IncompatibleDuplicateDoesNotAcquireServing()
+    {
+        var existing = Food();
+        _service.Import([existing]);
+        var drink = Food();
+        drink.Unit = "ml";
+        drink.Servings = [new ServingRequest(Guid.NewGuid(), "Glass", 200)];
+        Assert.Throws<InvalidDataException>(() => _service.Import([drink]));
+        Assert.That(_library.Servings(null), Is.Empty);
+        Assert.That(_library.Foods().Single().Unit, Is.EqualTo("g"));
+    }
 }

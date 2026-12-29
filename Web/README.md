@@ -2,6 +2,8 @@
 
 **[Web release notes](CURRENT_RELEASE.md)** · **[Web patch notes](CURRENT_PATCH.md)**
 
+Current published major release · [Web 1.0 original release notes](docs/releases/Release_Web_V1_notes.md)
+
 [Standalone Windows publication, installation and data transfer](docs/Windows.md)
 
 <details>
@@ -82,10 +84,10 @@ Achievement design should encourage sustainable habits. Avoid rewarding extreme 
 
 - **Shared date picker** — Use **Selected date** at the top right to open a past day. The date follows you between Dashboard, Food Diary, Training, and Weight Progress in the same browser tab. Select **Today** to return to the current day.
 - **Dashboard** — View meals and nutrition for the selected date. The seven-day nutrition chart and balance end on that date.
-- **Food Diary** — Add, edit, or delete meals and drinks for the selected date, copy an earlier meal, and mark the day as a sick day or cheat day. Log food in grams, millilitres, or pieces. One piece of a saved recipe is one whole recipe. Scale a portion or customize its ingredients for a diary entry while keeping the saved recipe intact.
-- **Custom food library** — Manage foods with nutrition values per 100 g or 100 ml. The library lists the newest entries first, loads 10 items at a time, and searches across the full library.
+- **Food Diary** — Add, edit, move or delete meals and drinks for the selected date, copy an earlier meal, and mark the day as a sick day or cheat day. Log food in grams, millilitres, or pieces. One piece of a saved recipe is one whole recipe. Scale a portion or customize its ingredients for a diary entry while keeping the saved recipe intact.
+- **Custom food library** — Manage foods with nutrition values per 100 g or 100 ml. All five nutrition fields are optional. Blank entries save as zero, including fibre. Food and diary calculations retain full precision and display up to two decimal places. The library lists the newest entries first, loads 10 items at a time, and searches across the full library.
 - **Recipes** — Combine custom foods with ingredient quantities and a configurable meal weight, then select saved recipes in the Food Diary.
-- **Drinks** — Search Open Food Facts, enter a quantity in ml, and review or edit the nutritional values before saving.
+- **Drinks** — Search Open Food Facts, enter a quantity in ml, and review or edit the nutritional values before saving. Drink search uses only values identified as volume-based.
 - **Nutrition targets** — The Health & Nutrition Calculator sets daily targets and supports maintenance with a zero calorie deficit. Use **Calculation test** to try example values without saving them. Sick days are excluded from target assessment and the seven-day balance. Cheat days still count toward the balance.
 - **Weight Progress** — Log or correct a weigh-in or mark the selected date as not weighed. Review weight history, trends, and goals. To show BMI from your latest weigh-in, enable **Include BMI** in the Health & Nutrition Calculator and save.
 - **Training** — Manage programme groups, select a group for the Dashboard, and review training history. A checkbox shows whether the programme was completed during the selected Monday-to-Sunday week. Checking it saves the selected date to training history. For example, selecting Sunday on a Monday logs the workout in the previous week. Completed programmes stay checked for their week after restarting the app.
@@ -96,7 +98,7 @@ Achievement design should encourage sustainable habits. Avoid rewarding extreme 
 <details>
 <summary><strong>Android companion features</strong></summary>
 
-- Create and edit custom foods offline with calories, protein, carbohydrates, fat, and optional fiber.
+- Create and edit custom foods offline with optional calories, protein, carbohydrates, fat, and fiber.
 - Scan a barcode with the camera and look up product nutrition through Open Food Facts, then review/edit the values before saving. Camera availability, permissions, and product coverage vary.
 - Use g or ml as the food's measurement unit.
 - Keep pending entries locally until a transfer is acknowledged.
@@ -591,7 +593,7 @@ Manage custom foods and their nutritional values.
 
 Create reusable recipes for the Food Diary. Add ingredients from My Foods or select **+ Manual** to enter the recipe name, amount and total nutrition. For a burger with published nutrition, enter one piece and its nutrition. Select **Apply nutrition** to fill in the recipe name, then save the recipe.
 
-Saved recipes show the 10 most recently created first. Select **Load more** to see the next 10.
+Saved recipes appear newest first. In My Foods, My Recipes and My Servings, search checks all saved names in the selected library. Changing or clearing the search shows the first 10 matches. Select **Load more** for the next 10 until all matches are visible.
 
 Database initialization creates the `ManualRecipeIngredients` table in SQLite and PostgreSQL for recipe-specific nutrition. Existing recipe and ingredient rows require no data migration.
 

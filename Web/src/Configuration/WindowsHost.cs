@@ -85,7 +85,7 @@ internal static class WindowsHost
             builder.Services.AddApplicationServices();
             builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMinutes(2));
             builder.Services.AddSingleton(installer);
-            builder.Services.AddSingleton<WebReleaseSource>();
+            builder.Services.AddSingleton(provider => new WebReleaseSource());
             builder.Services.AddSingleton<WebUpdateService>();
             var app = builder.Build();
             stage = "initializing the database. Check provider settings and connectivity";

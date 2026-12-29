@@ -44,13 +44,13 @@ public sealed class RecipeAndServingTests : DatabaseServiceTests
     }
 
     /// <summary>
-    /// Checks that manual ingredients keep their unit and nutrition and scale to the serving weight.
+    /// Checks that manual ingredients keep their unit and nutrition and scale to the serving weight with a known zero for blank fibre.
     /// </summary>
     /// <param name="unit">The unit used by the manual ingredient.</param>
     [TestCase("g")]
     [TestCase("ml")]
     [TestCase("pc")]
-    public void SaveServing_RecipeWithManualIngredient_ScalesNutritionAndPreservesUnknownFiber(string unit)
+    public void SaveServing_RecipeWithManualIngredient_ScalesNutritionAndResolvesBlankFiber(string unit)
     {
         var recipe = _service.SaveRecipe(null, new("Recipe", 100, [new(null, 50, ManualFood with { Unit = unit })]));
         var id = _service.SaveServing(null, new("  Snack  ", 25, null, recipe));
@@ -60,7 +60,7 @@ public sealed class RecipeAndServingTests : DatabaseServiceTests
         Assert.That(serving.Name, Is.EqualTo("Snack"));
         Assert.That(serving.Kcal, Is.EqualTo(25));
         Assert.That(serving.Protein, Is.EqualTo(1));
-        Assert.That(serving.Fiber, Is.Null);
+        Assert.That(serving.Fiber, Is.Zero);
         Assert.That(_service.Recipes().Single().Ingredients.Single().Unit, Is.EqualTo(unit));
     }
 
@@ -125,5 +125,21 @@ public sealed class RecipeAndServingTests : DatabaseServiceTests
 
         Assert.Throws<ArgumentException>(() => _service.SaveServing(null, serving));
         Assert.That(_service.Servings(null), Is.Empty);
+    }
+
+    /// <summary>Checks SQLite precision and that serving references resolve against the latest recipe yield.</summary>
+    [Test]
+    public void RecipeServingPreservesPrecisionAndRequiresMeasuredYieldForVolume()
+    {
+        var ingredient = new RecipeIngredientInput(null, 100, ManualFood with { Unit = "ml", Kcal = 12.34 });
+        var recipe = _service.SaveRecipe(null, new("Soup", null, [ingredient]));
+        Assert.Throws<ArgumentException>(() => _service.SaveServing(null, new("Cup", 10, null, recipe)));
+        _service.SaveRecipe(recipe, new("Soup", 100, [ingredient]));
+        var serving = _service.SaveServing(null, new("Cup", 10, null, recipe));
+        Assert.That(_service.GetServingNutrition(serving).Kcal, Is.EqualTo(1.234).Within(1e-12));
+        _service.SaveRecipe(recipe, new("Soup", 200, [ingredient]));
+        Assert.That(_service.GetServingNutrition(serving).Kcal, Is.EqualTo(0.617).Within(1e-12));
+        _service.DeleteRecipe(recipe);
+        Assert.Throws<ArgumentException>(() => _service.GetServingNutrition(serving));
     }
 }

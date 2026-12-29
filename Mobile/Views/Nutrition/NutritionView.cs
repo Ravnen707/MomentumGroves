@@ -447,17 +447,6 @@ internal sealed class NutritionView : ContentView
         return page;
     }
 
-    /// <summary>Opens a one-off intake without searching or creating a library record.</summary>
-    /// <param name="drink">Whether to enter drink nutrition per 100 ml.</param>
-    /// <param name="account">Checks that the original diary account is still active.</param>
-    /// <returns>The manual editor for the selected date.</returns>
-    public Page CreateManualIntake(bool drink, NutritionLibraryViewModel account)
-    {
-        var date = Date;
-        return new DiaryEditorPage(_store, date, DiaryPortions.Create(date, drink, null), null,
-            saved => ApplyEntry(date, saved), ApplyDay, account: account);
-    }
-
     /// <summary>Captures the selected date for the lifetime of a searchable registration.</summary>
     /// <param name="library">Creates an account-bound cursor for each source.</param>
     /// <param name="source">Optional initial selection from a library shortcut.</param>
@@ -563,14 +552,18 @@ internal sealed class NutritionView : ContentView
             Action("Move", () => card.BindingContext is DiaryEntry entry ? OpenMoveAsync(entry) : Task.CompletedTask),
             Action("Delete", () => card.BindingContext is DiaryEntry entry ? DeleteAsync(entry) : Task.CompletedTask,
                 destructive: true)));
+        var copy = Action("Copy meal", () => card.BindingContext is DiaryEntry entry ? OpenCopyAsync(entry) : Task.CompletedTask);
+        card.Children.Add(copy);
         card.BindingContextChanged += (_, _) =>
         {
             if (card.BindingContext is DiaryEntry entry)
             {
+                copy.IsVisible = entry.Entry["type"]?.ToString() != "drink";
                 title.Text = entry.Entry["name"]?.ToString();
                 var quantity = EntryQuantity(entry);
+                var calories = NutritionPrecision.Field(DiaryPortions.Number(entry.Entry["kcal"]));
                 details.Text =
-                    $"{quantity} · {DiaryPortions.Number(entry.Entry["kcal"]):0.#} kcal\n{entry.Entry["notes"]}"
+                    $"{quantity} · {calories?.ToString("0.##") ?? "Unknown"} kcal\n{entry.Entry["notes"]}"
                         .TrimEnd();
             }
         };
@@ -724,6 +717,37 @@ internal sealed class NutritionView : ContentView
                 _queueStatus.IsVisible = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Opens a destination picker with a stable registration identity across retries.
+    /// </summary>
+    /// <param name="entry">Displayed meal snapshot.</param>
+    /// <returns>The navigation task.</returns>
+    private Task OpenCopyAsync(DiaryEntry entry)
+    {
+        var date = Date;
+        var copy = DiaryPortions.Copy(entry.Entry, date);
+        return OpenAsync(() => new MoveDiaryEntryPage(entry.Entry["name"]?.ToString() ?? "Meal", date,
+            async destination =>
+            {
+                copy["date"] = CalendarDate.ToKey(destination);
+                try
+                {
+                    var saved = await _store.SaveEntryAsync(destination, copy, null);
+                    if (destination == date)
+                    {
+                        ApplyEntry(date, saved);
+                    }
+
+                    SetStatus(_status, $"Meal copied to {destination:d}.");
+                }
+                catch (NutritionQueuedException exception)
+                {
+                    SetStatus(_status, exception.Message, "ErrorColor");
+                    throw;
+                }
+            }, true));
     }
 
     /// <summary>

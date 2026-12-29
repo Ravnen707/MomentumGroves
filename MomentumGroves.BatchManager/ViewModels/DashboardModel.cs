@@ -263,15 +263,7 @@ internal sealed partial class DashboardModel : INotifyPropertyChanged
         {
             return;
         }
-        string[] plan = action switch
-        {
-            _ when action == workflow.ProbeAction => workflow.Prerequisites,
-            _ when action == workflow.Operation => workflow.Stages,
-            "check" when workflow.CanCheckIntegrity => Workflow.IntegrityStages,
-            "restore" when CanRestore => workflow.Stages,
-            "backup" when workflow.RunAction == "backup" => workflow.Stages,
-            _ => []
-        };
+        var plan = SelectStages(workflow, action);
         if (plan.Length == 0)
         {
             return;
@@ -295,30 +287,12 @@ internal sealed partial class DashboardModel : INotifyPropertyChanged
         bool probing = action == workflow.ProbeAction;
         var journal = new Journal(id, probing);
         var selectedBackup = Candidate;
-        events.Clear();
-        ActionName = probing ? "Validate" : workflow.IsRestore ? "Verify restore" : action == "check" ? "Check integrity" : "Run";
-        LogTitle = "Execution log";
-        Outcome = "Running";
-        Notice = "";
-        allRuns = [];
-        Jobs = plan.Select(job => new Entry(id, profile, job, "Pending")).ToArray();
-        Log = id;
-        Status = "Running";
-        elapsed.Restart();
-        Notify();
+        BeginRun(workflow, action, probing, plan, id, profile);
         try
         {
             if (chained)
             {
-                string trigger = schedule != null ? "Scheduled" : retry != null ? "Manual retry" : "Manual";
-                ActionName = trigger;
-                chainStates.Clear();
-                var chain = new ExecutionChain(Planner.Current, action, trigger, schedule?.Id, retry, Track, lifetime.Token, deadline.Token);
-                var result = await chain.RunAsync();
-                exitCode = result.Code;
-                events.Clear();
-                events.AddRange(result.Events);
-                ShowLog(result.Id);
+                exitCode = await RunChainAsync(action, schedule, retry, lifetime.Token, deadline.Token);
             }
             else
             {
@@ -345,23 +319,101 @@ internal sealed partial class DashboardModel : INotifyPropertyChanged
             {
                 SaveOutcome(schedule);
             }
-            active = null;
-            if (workflow.IsPractice != Practice && Workflows.Length > 0)
-            {
-                PageSelection = Workflows[0];
-            }
+            await RestoreSelectionAsync(workflow, probing, selectedBackup);
+        }
+    }
+
+    /// <summary>
+    /// Selects only stages allowed by the workflow and current restore selection.
+    /// </summary>
+    /// <param name="workflow">Selected workflow.</param>
+    /// <param name="action">Requested workflow action.</param>
+    /// <returns>The ordered stages or an empty array for an unavailable action.</returns>
+    private string[] SelectStages(Workflow workflow, string action)
+    {
+        return action switch
+        {
+            _ when action == workflow.ProbeAction => workflow.Prerequisites,
+            _ when action == workflow.Operation => workflow.Stages,
+            "check" when workflow.CanCheckIntegrity => Workflow.IntegrityStages,
+            "restore" when CanRestore => workflow.Stages,
+            "backup" when workflow.RunAction == "backup" => workflow.Stages,
+            _ => []
+        };
+    }
+
+    /// <summary>
+    /// Initializes the execution display before handing control to the controller.
+    /// </summary>
+    /// <param name="workflow">Selected workflow.</param>
+    /// <param name="action">Requested workflow action.</param>
+    /// <param name="probing">Whether this is prerequisite validation.</param>
+    /// <param name="plan">Expected stages.</param>
+    /// <param name="id">Run ID.</param>
+    /// <param name="profile">Chosen environment.</param>
+    private void BeginRun(Workflow workflow, string action, bool probing, string[] plan, string id, string profile)
+    {
+        events.Clear();
+        ActionName = probing ? "Validate" : workflow.IsRestore ? "Verify restore" : action == "check" ? "Check integrity" : "Run";
+        LogTitle = "Execution log";
+        Outcome = "Running";
+        Notice = "";
+        allRuns = [];
+        Jobs = plan.Select(job => new Entry(id, profile, job, "Pending")).ToArray();
+        Log = id;
+        Status = "Running";
+        elapsed.Restart();
+        Notify();
+    }
+
+    /// <summary>
+    /// Tracks dependency execution and replaces the display with the final attempt.
+    /// </summary>
+    /// <param name="action">Requested workflow action.</param>
+    /// <param name="schedule">Optional scheduled dispatch.</param>
+    /// <param name="retry">Original run for a retry.</param>
+    /// <param name="token">Cooperative cancellation.</param>
+    /// <param name="deadline">Chain time limit.</param>
+    /// <returns>Exit code of the final attempt.</returns>
+    private async Task<int> RunChainAsync(string action, Schedule? schedule, string? retry, CancellationToken token,
+        CancellationToken deadline)
+    {
+        string trigger = schedule != null ? "Scheduled" : retry != null ? "Manual retry" : "Manual";
+        ActionName = trigger;
+        chainStates.Clear();
+        var chain = new ExecutionChain(Planner.Current, action, trigger, schedule?.Id, retry, Track, token, deadline);
+        var result = await chain.RunAsync();
+        events.Clear();
+        events.AddRange(result.Events);
+        ShowLog(result.Id);
+        return result.Code;
+    }
+
+    /// <summary>
+    /// Refreshes history and keeps the selected backup only when the view remains current.
+    /// </summary>
+    /// <param name="workflow">Selected workflow.</param>
+    /// <param name="probing">Whether this is prerequisite validation.</param>
+    /// <param name="selectedBackup">Backup selected before validation.</param>
+    /// <returns>The history refresh task.</returns>
+    private async Task RestoreSelectionAsync(Workflow workflow, bool probing, BackupItem? selectedBackup)
+    {
+        active = null;
+        if (workflow.IsPractice != Practice && Workflows.Length > 0)
+        {
+            PageSelection = Workflows[0];
+        }
+        Notify();
+        int refresh = revision + 1;
+        if (Selected == workflow)
+        {
+            await RefreshAsync();
+        }
+        if (probing && revision == refresh && Selected == workflow && Ready &&
+            Candidate == null && selectedBackup != null && History.Contains(selectedBackup))
+        {
+            Candidate = selectedBackup;
             Notify();
-            int refresh = revision + 1;
-            if (Selected == workflow)
-            {
-                await RefreshAsync();
-            }
-            if (probing && revision == refresh && Selected == workflow && Ready &&
-                Candidate == null && selectedBackup != null && History.Contains(selectedBackup))
-            {
-                Candidate = selectedBackup;
-                Notify();
-            }
         }
     }
 
@@ -424,12 +476,7 @@ internal sealed partial class DashboardModel : INotifyPropertyChanged
     private void Complete(int code)
     {
         var failure = Jobs.FirstOrDefault(e => e.State == "Failed");
-        Outcome = code == 78 ? "Blocked" : code == 77 || failure?.Code == 77 ? "Timed out" : code == 76 || failure?.Code == 76 ? "Cancelled"
-            : code == 0 && Workflow.Succeeded(events) && Jobs.All(j => j.State == "Successful") ? "Successful" : "Failed";
-        if (Outcome == "Successful" && events.Any(e => e.Checks?.Any(c => c.State == "Warning") == true))
-        {
-            Outcome = "Warnings";
-        }
+        Outcome = Workflow.Outcome(code, events, Jobs);
         Status = Outcome switch
         {
             "Warnings" => "Completed with warnings. Review the assessment in the execution log.",

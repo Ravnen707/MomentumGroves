@@ -41,21 +41,19 @@ internal sealed class ExecutionChain(Plan plan, string root, string trigger, str
     /// <summary>
     /// Retry a complete repeatable job only on the explicit transient Batch contract.
     /// </summary>
+    /// <param name="action">Validated plan target.</param>
+    /// <returns>The final attempt including its journal.</returns>
     private async Task<Attempt> RunNodeAsync(string action)
     {
         var policy = plan.For(action);
-        var parents = policy.Requires.Select(a => finished[a].Id).ToArray();
-        var failed = policy.Requires.Where(a => !finished[a].Passed).ToArray();
+        var parents = policy.Requires.Select(parent => finished[parent].Id).ToArray();
+        var failed = policy.Requires.Where(parent => !finished[parent].Passed).ToArray();
         string? retry = action == root ? original : null;
         for (int number = 1; ; number++)
         {
             var context = new RunContext(chain, trigger, parents, retry, number, schedule);
             var result = await ExecuteAsync(action, context, failed);
-            if (!Plan.Repeatable(action) || number > policy.Retries || result.Code is 0 or 70 or 76 or 77 ||
-                result.Events.LastOrDefault() is not { Job: "controller", State: "Failed", Ended: not null } ||
-                result.Events.ElementAtOrDefault(^2) is not { Job: "report", State: "Failed", Code: 1, Ended: not null } ||
-                !result.Events.Any(e => e.Code == 65 && e.State == "Failed" &&
-                    (e.Job == action || e.Job == "probe-" + action)))
+            if (number > policy.Retries || !TransientFailure(action, result))
             {
                 return result;
             }
@@ -73,8 +71,31 @@ internal sealed class ExecutionChain(Plan plan, string root, string trigger, str
     }
 
     /// <summary>
+    /// Requires a completed failed report and an explicit retryable read-only failure.
+    /// </summary>
+    /// <param name="action">Attempted action.</param>
+    /// <param name="result">Completed process and journal.</param>
+    /// <returns>Whether this attempt permits another try.</returns>
+    private static bool TransientFailure(string action, Attempt result)
+    {
+        if (!Plan.Repeatable(action) || result.Code is 0 or 70 or 76 or 77)
+        {
+            return false;
+        }
+
+        return result.Events.LastOrDefault() is { Job: "controller", State: "Failed", Ended: not null } &&
+               result.Events.ElementAtOrDefault(^2) is { Job: "report", State: "Failed", Code: 1, Ended: not null } &&
+               result.Events.Any(entry => entry.Code == 65 && entry.State == "Failed" &&
+                   (entry.Job == action || entry.Job == "probe-" + action));
+    }
+
+    /// <summary>
     /// Allocate a new journal for each attempt, including blocked and cancelled nodes.
     /// </summary>
+    /// <param name="action">Requested action.</param>
+    /// <param name="context">Chain and retry identity.</param>
+    /// <param name="failed">Unsuccessful prerequisites.</param>
+    /// <returns>The reconciled controller result.</returns>
     private async Task<Attempt> ExecuteAsync(string action, RunContext context, string[] failed)
     {
         string id = Guid.NewGuid().ToString("N");
@@ -98,23 +119,7 @@ internal sealed class ExecutionChain(Plan plan, string root, string trigger, str
             }
             else
             {
-                progress(action, $"Running · attempt {context.Attempt}", []);
-                var running = Orchestrator.RunAsync(id, "live", action, null, journal, token, context, deadline);
-                var seen = new List<Entry>();
-                while (!running.IsCompleted)
-                {
-                    await Task.WhenAny(running, Task.Delay(500));
-                    try
-                    {
-                        seen.AddRange(await Task.Run(journal.Read));
-                        progress(action, $"Running · attempt {context.Attempt}", seen.ToArray());
-                    }
-                    catch (Exception)
-                    {
-                        // Always await the controller even if a partial journal is unreadable.
-                    }
-                }
-                code = await running;
+                code = await MonitorControllerAsync(id, action, context, journal);
             }
         }
         catch (Exception)
@@ -130,12 +135,7 @@ internal sealed class ExecutionChain(Plan plan, string root, string trigger, str
         {
             journal.RecordLaunchFailure("live", start, code == 0 ? 70 : code, message, action, context, state);
             rows = new Journal(id).Read();
-            if (rows.Length == 0 || rows[0] is not { Job: "controller", State: "Running", Code: null, Ended: null } ||
-                rows[0].Detail != action || rows.Any(row => row.Profile != "live") ||
-                !context.Matches(rows[0].Context) || rows.Skip(1).SkipLast(1).Any(row => row.Job == "controller") ||
-                (rows[^1] is { Job: "controller", Ended: not null } &&
-                    (!context.Matches(rows[^1].Context) || rows[^1].Code != code ||
-                     (code == 0 && !Workflow.Succeeded(rows)))))
+            if (!MatchesAttempt(rows, action, context, code))
             {
                 rows = [];
             }
@@ -151,8 +151,63 @@ internal sealed class ExecutionChain(Plan plan, string root, string trigger, str
                 "Incomplete journal. Check controller and publication history.", start, DateTimeOffset.UtcNow, Context: context)];
         }
         var result = new Attempt(id, code, rows);
-        progress(action, result.Passed ? (rows.Any(e => e.DisplayState == "Warnings") ? "Warnings" : "Successful") :
+        progress(action, result.Passed ? (rows.Any(entry => entry.DisplayState == "Warnings") ? "Warnings" : "Successful") :
             rows[^1].DisplayState == "Successful" ? "Failed" : rows[^1].DisplayState, rows);
         return result;
+    }
+
+    /// <summary>
+    /// Forwards partial progress while always awaiting the launched controller.
+    /// </summary>
+    /// <param name="id">New run ID.</param>
+    /// <param name="action">Plan action.</param>
+    /// <param name="context">Expected attempt identity.</param>
+    /// <param name="journal">Incremental journal reader.</param>
+    /// <returns>The controller exit code.</returns>
+    private async Task<int> MonitorControllerAsync(string id, string action, RunContext context, Journal journal)
+    {
+        progress(action, $"Running · attempt {context.Attempt}", []);
+        var running = Orchestrator.RunAsync(id, "live", action, null, journal, token, context, deadline);
+        var seen = new List<Entry>();
+        while (!running.IsCompleted)
+        {
+            await Task.WhenAny(running, Task.Delay(500));
+            try
+            {
+                seen.AddRange(await Task.Run(journal.Read));
+                progress(action, $"Running · attempt {context.Attempt}", seen.ToArray());
+            }
+            catch (Exception)
+            {
+                // Always await the controller even if a partial journal is unreadable.
+            }
+        }
+        return await running;
+    }
+
+    /// <summary>
+    /// Checks run boundaries and context before accepting a complete or partial journal.
+    /// </summary>
+    /// <param name="rows">Reloaded journal entries.</param>
+    /// <param name="action">Plan action.</param>
+    /// <param name="context">Expected attempt identity.</param>
+    /// <param name="code">Observed exit code.</param>
+    /// <returns>Whether these rows can be retained for this attempt.</returns>
+    private static bool MatchesAttempt(Entry[] rows, string action, RunContext context, int code)
+    {
+        if (rows.Length == 0 || rows[0] is not { Job: "controller", State: "Running", Code: null, Ended: null } ||
+            rows[0].Detail != action || !context.Matches(rows[0].Context))
+        {
+            return false;
+        }
+
+        if (rows.Any(row => row.Profile != "live") || rows.Skip(1).SkipLast(1).Any(row => row.Job == "controller"))
+        {
+            return false;
+        }
+
+        var last = rows[^1];
+        return last is not { Job: "controller", Ended: not null } ||
+               (context.Matches(last.Context) && last.Code == code && (code != 0 || Workflow.Succeeded(rows)));
     }
 }

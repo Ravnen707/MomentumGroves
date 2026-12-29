@@ -58,7 +58,7 @@ async function start() {
         return;
     }
     try {
-        if (document.querySelector('#calculator-form, #kcal-stat, #food-list, [data-open-nutrition-zones]')) {
+        if (document.querySelector('#calculator-form, #training-days, #kcal-stat, #food-list, [data-open-nutrition-zones]')) {
             await initializeNutritionRuntime();
         }
         document.querySelector('#week-chart-metric')?.addEventListener('change', drawChart);

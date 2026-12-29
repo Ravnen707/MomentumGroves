@@ -107,10 +107,7 @@ public sealed class MobileFoodSyncService
                 return false;
             }
 
-            if (new[]
-                {
-                    food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber ?? 0
-                }.Any(value => !NutrientValue.IsNonNegative(value)))
+            if (!NutrientValue.IsValidFood(food.Unit, new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber)))
             {
                 _logger.LogWarning("Mobile food batch rejected: nutrition values must be finite and non-negative");
                 return false;
@@ -145,7 +142,7 @@ public sealed class MobileFoodSyncService
             foreach (var item in servings)
             {
                 ServingRules.Validate(item.Name, item.Weight, true);
-                ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, item.Weight);
+                ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, item.Weight);
             }
 
             return true;

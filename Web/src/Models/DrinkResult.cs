@@ -7,4 +7,7 @@ public sealed record DrinkResult(
     double? Protein,
     double? Carbs,
     double? Fat,
-    bool Danish);
+    bool Danish)
+{
+    public double? Fiber { get; init; }
+}

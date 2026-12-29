@@ -55,6 +55,25 @@ public class MomentumDataServiceTests : DatabaseServiceTests
     }
 
     /// <summary>
+    /// Rejects malformed or negative weights before changing the training document.
+    /// </summary>
+    /// <param name="weight">Raw JSON weight.</param>
+    /// <returns>Completion of the isolated persistence check.</returns>
+    [TestCase("-0.1")]
+    [TestCase("null")]
+    [TestCase("\"oops\"")]
+    public async Task InvalidExerciseWeightDoesNotWrite(string weight)
+    {
+        var document = Json("""{"groups":[{"programmes":[{"exercises":[{"id":"squat","kg":VALUE}]}]}]}"""
+            .Replace("VALUE", weight));
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.SaveTrainingAsync(new TrainingSave(document, new()), default));
+        Assert.That(error!.Message, Does.Contain("zero or more"));
+        var saved = await _service.ReadAllAsync(default);
+        Assert.That(saved[MomentumDataService.TrainingKey].GetProperty("groups").GetArrayLength(), Is.Zero);
+    }
+
+    /// <summary>
     /// Checks that a mobile weight edit persists, can be replayed, and rejects a conflicting edit.
     /// </summary>
     /// <returns>A task that completes after the stored training weight is verified.</returns>

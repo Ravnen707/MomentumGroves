@@ -95,6 +95,16 @@ public class CalculatorTestModeTests : PageTest
         await Expect(Page.Locator("#test-calc-bmr")).ToHaveTextAsync("1,980 kcal");
         await Expect(Page.Locator("#test-calc-maintenance")).ToHaveTextAsync("2,673 kcal");
         await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,673 kcal");
+        var bodyFat = testForm.Locator("[name=bodyFatPercent]");
+        var originalFat = await bodyFat.InputValueAsync();
+        foreach (var invalid in new[] { "0", "-1", "100" })
+        {
+            await bodyFat.FillAsync(invalid);
+            await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("–");
+        }
+
+        await bodyFat.FillAsync(originalFat);
+        await Expect(Page.Locator("#test-calc-kcal")).ToHaveTextAsync("2,673 kcal");
         await Expect(Page.Locator("#test-calc-protein")).ToHaveTextAsync("136 g");
         await Expect(Page.Locator("#test-calc-carbs")).ToHaveTextAsync("332 g");
         await Expect(Page.Locator("#test-calc-fat")).ToHaveTextAsync("89 g");

@@ -16,13 +16,14 @@ internal sealed partial class SupabaseNutritionStore
     private const string EntryKey = "entry";
 
     private const string QueueName = "pending.json";
+    private readonly IConnectivity _connectivity;
     private readonly NutritionOfflineStorage _offline;
     private readonly SemaphoreSlim _queueGate = new(1, 1);
     private readonly SemaphoreSlim _replayGate = new(1, 1);
     private int _started;
     private long _syncRevision;
     public long SyncRevision => Interlocked.Read(ref _syncRevision);
-    public bool IsOffline => Connectivity.Current.NetworkAccess is NetworkAccess.None or NetworkAccess.Local;
+    public bool IsOffline => _connectivity.NetworkAccess is NetworkAccess.None or NetworkAccess.Local;
     public event EventHandler? QueueChanged;
 
     /// <summary>
@@ -32,7 +33,7 @@ internal sealed partial class SupabaseNutritionStore
     {
         if (Interlocked.Exchange(ref _started, 1) == 0)
         {
-            Connectivity.Current.ConnectivityChanged += ConnectivityChanged;
+            _connectivity.ConnectivityChanged += ConnectivityChanged;
         }
 
         _ = Task.Run(() => SynchronizeAsync(CancellationToken.None));
@@ -82,9 +83,11 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="fetch">The authenticated request.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <param name="markCached">An optional marker for a cached response.</param>
+    /// <param name="missing">Optional empty result for supplementary card data absent from the account cache.</param>
     /// <returns>The live or last confirmed cached response.</returns>
+    /// <exception cref="DataStoreException">The account changed or no offline copy is available.</exception>
     private async Task<T> ReadWithCacheAsync<T>(string name, Func<string?, Task<T>> fetch, CancellationToken token,
-        Func<T, T>? markCached = null) where T : class
+        Func<T, T>? markCached = null, Func<T>? missing = null) where T : class
     {
         var account = await _offline.AccountAsync().ConfigureAwait(false);
         if (!IsOffline)
@@ -100,6 +103,11 @@ internal sealed partial class SupabaseNutritionStore
                         await WriteOptionalCacheAsync(account, CalendarCache,
                             diary.BreakDates ?? MomentumGroves.Core.Nutrition.NutritionCalendar.Defaults.ToArray()).ConfigureAwait(false);
                     }
+                }
+
+                if (account is not null && account != await _offline.AccountAsync().ConfigureAwait(false))
+                {
+                    throw new DataStoreException("Account changed. Reopen Nutrition.");
                 }
 
                 return response;
@@ -119,6 +127,13 @@ internal sealed partial class SupabaseNutritionStore
                 cached = (T)(object)await RestoreCalendarAsync(account, day, token).ConfigureAwait(false);
             }
             return markCached is null ? cached : markCached(cached);
+        }
+
+        token.ThrowIfCancellationRequested();
+        if (missing != null && account != null && account == await _offline.AccountAsync().ConfigureAwait(false))
+        {
+            var empty = missing();
+            return markCached is null ? empty : markCached(empty);
         }
 
         throw new DataStoreException("No offline copy is available for this request. Open this data online first.");
@@ -273,10 +288,8 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="date">The relevant date.</param>
     /// <param name="label">The description visible in the queue.</param>
     /// <param name="arguments">The original payload and concurrency token.</param>
-    /// <param name="expected">The required success status.</param>
     /// <returns>The confirmed response when online.</returns>
-    private async Task<T> WriteAsync<T>(string rpc, string resource, DateOnly date, string label, JsonObject arguments,
-        string expected) where T : class
+    private async Task<T> WriteAsync<T>(string rpc, string resource, DateOnly date, string label, JsonObject arguments) where T : class
     {
         var account = await _offline.AccountAsync().ConfigureAwait(false)
                       ?? throw new DataStoreException("Sign in online before saving nutrition changes.");
@@ -312,11 +325,11 @@ internal sealed partial class SupabaseNutritionStore
             }
 
             JsonObject result;
+            T confirmation;
             try
             {
-                result = await _session
-                    .CallNutritionAsync<JsonObject>(rpc, RpcArguments(arguments), expected, default, account)
-                    .ConfigureAwait(false);
+                result = await SendMutationAsync(account, operation).ConfigureAwait(false);
+                confirmation = result.Deserialize<T>(Json) ?? throw new JsonException("Missing mutation confirmation.");
             }
             catch (NutritionConnectionException)
             {
@@ -339,7 +352,7 @@ internal sealed partial class SupabaseNutritionStore
             queue.Remove(operation);
             await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
             await UpdateCachedMutationAsync(account, operation, result).ConfigureAwait(false);
-            return result.Deserialize<T>(Json) ?? throw new DataStoreException("Supabase returned no mutation result.");
+            return confirmation;
         }
         finally
         {
@@ -362,7 +375,7 @@ internal sealed partial class SupabaseNutritionStore
     }
 
     /// <summary>
-    /// Replays each pending operation against its original account and concurrency data.
+    /// Restores idle sessions on startup and reconnect. Queued operations renew through their own account checks.
     /// </summary>
     /// <param name="token">Cancels queue acquisition and reads, then stops between operations so acknowledgements can be persisted.</param>
     /// <returns>The synchronization task.</returns>
@@ -379,15 +392,12 @@ internal sealed partial class SupabaseNutritionStore
         {
             await _queueGate.WaitAsync(token).ConfigureAwait(false);
             queueLocked = true;
-            var account = await _offline.AccountAsync().ConfigureAwait(false);
-            if (account is null)
+            var (account, queue) = await LoadReplayQueueAsync(token).ConfigureAwait(false);
+            if (account == null)
             {
                 return;
             }
 
-            var queue =
-                await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName, token)
-                    .ConfigureAwait(false) ?? [];
             foreach (var operation in queue.ToArray())
             {
                 if (IsOffline || account != await _offline.AccountAsync().ConfigureAwait(false) ||
@@ -422,6 +432,30 @@ internal sealed partial class SupabaseNutritionStore
         {
             FinishReplay(queueLocked, changed);
         }
+    }
+
+    /// <summary>Restores an idle account when no queued operation will request a fresh token.</summary>
+    /// <param name="token">Cancels obsolete queue reads before renewal.</param>
+    /// <returns>The original owner and pending changes, or an empty queue when signed out.</returns>
+    /// <exception cref="DataStoreException">The session is invalid or secure storage is unavailable.</exception>
+    /// <exception cref="OperationCanceledException">The scheduled synchronization stopped.</exception>
+    private async Task<(string? Account, List<PendingNutritionChange> Queue)> LoadReplayQueueAsync(CancellationToken token)
+    {
+        var account = await _offline.AccountAsync().ConfigureAwait(false);
+        if (account == null)
+        {
+            return (null, []);
+        }
+
+        var queue = await _offline.ReadAsync<List<PendingNutritionChange>>(account, QueueName, token)
+            .ConfigureAwait(false) ?? [];
+        if (!queue.Any(operation => operation.State is "Pending" or SendingState))
+        {
+            token.ThrowIfCancellationRequested();
+            await _session.AccountAsync().ConfigureAwait(false);
+        }
+
+        return (account, queue);
     }
 
     /// <summary>
@@ -547,6 +581,19 @@ internal sealed partial class SupabaseNutritionStore
     {
         queue[index] = operation with { State = SendingState };
         await _offline.WriteAsync(account, QueueName, queue).ConfigureAwait(false);
+        var result = await SendMutationAsync(account, operation).ConfigureAwait(false);
+        queue.RemoveAt(index);
+        await UpdateCachedMutationAsync(account, operation, result).ConfigureAwait(false);
+        Interlocked.Increment(ref _syncRevision);
+    }
+
+    /// <summary>Confirms the requested resource before retiring either a live or replayed journal entry.</summary>
+    /// <param name="account">Original signed-in account.</param>
+    /// <param name="operation">Durable request with the observed version and intended change.</param>
+    /// <returns>The confirmed server snapshot.</returns>
+    /// <exception cref="JsonException">A success response cannot be matched to the pending operation.</exception>
+    private async Task<JsonObject> SendMutationAsync(string account, PendingNutritionChange operation)
+    {
         var status = operation.Rpc switch
         {
             "mobile_delete_food_diary_entry" => "deleted",
@@ -556,9 +603,25 @@ internal sealed partial class SupabaseNutritionStore
         var result = await _session.CallNutritionAsync<JsonObject>(operation.Rpc,
                 RpcArguments(operation.Arguments), status, default, account)
             .ConfigureAwait(false);
-        queue.RemoveAt(index);
-        await UpdateCachedMutationAsync(account, operation, result).ConfigureAwait(false);
-        Interlocked.Increment(ref _syncRevision);
+        var arguments = operation.Arguments;
+        var confirmed = operation.Rpc switch
+        {
+            "mobile_delete_food_diary_entry" => result["id"] is null || JsonNode.DeepEquals(result["id"], arguments["entry_id"]),
+            "mobile_save_nutrition_day_flags" => JsonNode.DeepEquals(result["sickDay"], arguments["sick_day"]) &&
+                JsonNode.DeepEquals(result["cheatDay"], arguments["cheat_day"]),
+            "mobile_save_nutrition_settings" => result["profile"] is JsonObject && result["date"]?.GetValue<string>() == operation.Date &&
+                !string.IsNullOrWhiteSpace(result["version"]?.GetValue<string>()),
+            _ => result[EntryKey] is JsonObject entry && entry["id"] != null &&
+                entry["id"]!.ToString() == (arguments["entry_id"] ?? arguments[EntryKey]?["id"])?.ToString() &&
+                entry["date"]?.GetValue<string>() == (arguments["destination_date"]?.GetValue<string>() ?? operation.Date) &&
+                !string.IsNullOrWhiteSpace(result["version"]?.GetValue<string>())
+        };
+        if (!confirmed)
+        {
+            throw new JsonException("Supabase did not confirm the requested nutrition change.");
+        }
+
+        return result;
     }
 
     /// <summary>

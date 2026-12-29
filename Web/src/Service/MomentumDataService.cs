@@ -11,6 +11,7 @@ namespace MomentumGroves.Service;
 public sealed partial class MomentumDataService
 {
     private const string FoodKey = "sunhed.food.v1";
+    private static readonly string[] DiaryMeasurements = ["kcal", "protein", "carbs", "fat", "fiber", "grams"];
 
     /// <summary>Conditionally replaces the local administrator's nutrition calendar.</summary>
     /// <param name="change">Observed and edited calendar documents.</param>
@@ -114,6 +115,12 @@ public sealed partial class MomentumDataService
     public async Task SaveAsync(string key, JsonElement value, CancellationToken cancellationToken)
     {
         Validate(key, value);
+        ValidateProfileInput(key, value);
+        if (key == TrainingKey && JsonNode.Parse(value.GetRawText()) is JsonObject training)
+        {
+            ValidateExerciseWeights(training);
+        }
+
         if (_repository.UsesCloudStorage && (key is TrainingKey or LegacyTrainingKey))
         {
             throw new ArgumentException("Use the training endpoint to save programmes.");
@@ -148,6 +155,7 @@ public sealed partial class MomentumDataService
     /// <param name="changes">The original and proposed values submitted by the browser.</param>
     /// <param name="token">The token used to cancel the save.</param>
     /// <returns>True if the save commits, or false if a stored value changed.</returns>
+    /// <exception cref="ArgumentException">The change set or a submitted diary measurement is invalid.</exception>
     public async Task<bool> SaveNutritionAsync(Dictionary<string, NutritionStateChange> changes,
         CancellationToken token)
     {
@@ -172,9 +180,121 @@ public sealed partial class MomentumDataService
 
             Validate(key, change.Original);
             Validate(key, change.Value);
+            ValidateProfileInput(key, change.Value);
+
+            if (diary)
+            {
+                ValidateDiaryChanges(change);
+            }
         }
 
         return await _repository.CompareAndSaveAsync(changes, token);
+    }
+
+    /// <summary>Rejects invalid body-fat measurements on proposed calculator profiles.</summary>
+    /// <param name="key">State document identifier.</param>
+    /// <param name="value">Replacement state.</param>
+    /// <exception cref="ArgumentException">A supplied percentage is malformed or out of range.</exception>
+    private static void ValidateProfileInput(string key, JsonElement value)
+    {
+        if (key == ProfileKey && value.ValueKind == JsonValueKind.Object &&
+            value.TryGetProperty("bodyFatPercent", out var fat) && fat.ValueKind != JsonValueKind.Null &&
+            (fat.ValueKind != JsonValueKind.Number || !fat.TryGetDouble(out var percent) || !NutritionCalculator.ValidBodyFat(percent)))
+        {
+            throw new ArgumentException("Invalid body-fat percentage.");
+        }
+    }
+
+    /// <summary>Checks changed diary entries without imposing current limits on untouched historical snapshots.</summary>
+    /// <param name="change">The original and replacement diary documents for the conditional save.</param>
+    /// <exception cref="ArgumentException">A newly submitted measurement is invalid.</exception>
+    private void ValidateDiaryChanges(NutritionStateChange change)
+    {
+        var originals = new Dictionary<string, JsonElement>();
+        if (change.Original.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var entry in change.Original.EnumerateArray())
+            {
+                if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("id", out var identifier))
+                {
+                    originals[identifier.ToString()] = entry;
+                }
+            }
+        }
+
+        foreach (var entry in change.Value.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object ||
+                entry.TryGetProperty("id", out var identifier) &&
+                originals.TryGetValue(identifier.ToString(), out var original) && JsonElement.DeepEquals(original, entry))
+            {
+                continue;
+            }
+
+            ValidateMeasurements(entry, _repository.UsesCloudStorage);
+        }
+    }
+
+    /// <summary>Checks supplied values and applies the cloud diary bound only to final entry totals.</summary>
+    /// <param name="entry">A diary snapshot, ingredient or nutritional basis.</param>
+    /// <param name="limitTotals">Whether this is the top-level entry in a Supabase diary.</param>
+    /// <exception cref="ArgumentException">A measurement or serving count cannot be stored.</exception>
+    private static void ValidateMeasurements(JsonElement entry, bool limitTotals)
+    {
+        foreach (var key in DiaryMeasurements)
+        {
+            if (!entry.TryGetProperty(key, out var field) || field.ValueKind == JsonValueKind.Null)
+            {
+                continue;
+            }
+
+            if (ReadMeasurement(field) is not double amount || limitTotals && amount > NutritionPortions.MaximumDiaryValue)
+            {
+                throw new ArgumentException("Check the amount and nutritional values.");
+            }
+        }
+
+        if (entry.TryGetProperty("servingQuantity", out var quantity) && quantity.ValueKind != JsonValueKind.Null &&
+            (ReadMeasurement(quantity) is not double count || NutritionPortions.WholeServings(count) is null))
+        {
+            throw new ArgumentException("Enter a whole number of servings.");
+        }
+
+        foreach (var property in entry.EnumerateObject())
+        {
+            if (property.Name is ("per100g" or "per100ml" or "servingBasis") &&
+                property.Value.ValueKind == JsonValueKind.Object)
+            {
+                ValidateMeasurements(property.Value, false);
+            }
+            else if (property.Name is ("ingredientItems" or "recipeIngredients") &&
+                     property.Value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var ingredient in property.Value.EnumerateArray())
+                {
+                    if (ingredient.ValueKind == JsonValueKind.Object)
+                    {
+                        ValidateMeasurements(ingredient, false);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Reads numeric diary fields and compatible legacy numeric strings.</summary>
+    /// <param name="field">The supplied JSON measurement.</param>
+    /// <returns>A finite nonnegative measurement or null for invalid data.</returns>
+    private static double? ReadMeasurement(JsonElement field)
+    {
+        if (field.ValueKind == JsonValueKind.Number && field.TryGetDouble(out var amount))
+        {
+            return NutrientValue.IsNonNegative(amount) ? amount : null;
+        }
+
+        return field.ValueKind == JsonValueKind.String &&
+               double.TryParse(field.GetString(), System.Globalization.NumberStyles.Float,
+                   System.Globalization.CultureInfo.InvariantCulture, out var legacy) && NutrientValue.IsNonNegative(legacy)
+            ? legacy : null;
     }
 
     /// <summary>

@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MomentumGroves.Core.Dates;
 using MomentumGroves.Core.Models.Nutrition;
+using MomentumGroves.Core.Nutrition;
 using MomentumGroves.Mobile.Data;
 using MomentumGroves.Mobile.DTO.Nutrition;
 
@@ -23,10 +24,13 @@ internal sealed partial class SupabaseNutritionStore
     /// </summary>
     /// <param name="session">The shared session service.</param>
     /// <param name="offline">The account-scoped cached data and queue storage.</param>
-    public SupabaseNutritionStore(SupabaseSessionService session, NutritionOfflineStorage offline)
+    /// <param name="connectivity">Network status and events, defaulting to the current device.</param>
+    public SupabaseNutritionStore(SupabaseSessionService session, NutritionOfflineStorage offline,
+        IConnectivity? connectivity = null)
     {
         _session = session;
         _offline = offline;
+        _connectivity = connectivity ?? Connectivity.Current;
     }
 
     /// <summary>
@@ -58,14 +62,20 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="profile">The calculator profile.</param>
     /// <param name="version">The settings version observed when editing began.</param>
     /// <returns>The confirmed settings and authoritative targets.</returns>
+    /// <exception cref="DataStoreException">An invalid body-fat percentage cannot be submitted or queued.</exception>
     public Task<NutritionSettings> SaveSettingsAsync(DateOnly date, NutritionProfile profile, string version)
     {
+        if (profile.BodyFatPercent is double percent && !NutritionCalculator.ValidBodyFat(percent))
+        {
+            throw new DataStoreException("Enter a valid body-fat percentage.");
+        }
+
         return WriteAsync<NutritionSettings>("mobile_save_nutrition_settings", "settings", date, "Save targets",
             new()
             {
                 [SelectedDateKey] = CalendarDate.ToKey(date),
                 ["profile"] = JsonSerializer.SerializeToNode(profile, Json), [ExpectedVersionKey] = version
-            }, "saved");
+            });
     }
 
     /// <summary>
@@ -75,14 +85,16 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="entry">The complete diary entry, including optional web fields.</param>
     /// <param name="version">The original version, or null for a new entry.</param>
     /// <returns>The confirmed entry and its new version.</returns>
+    /// <exception cref="DataStoreException">The entry has invalid nutrition or quantity data.</exception>
     public async Task<DiaryEntry> SaveEntryAsync(DateOnly date, JsonObject entry, string? version)
     {
+        DiaryPortions.ValidateTotals(entry);
         var result = await WriteAsync<DiaryMutation>("mobile_save_food_diary_entry", $"entry:{entry["id"]}", date,
             $"Save {entry["name"]}", new()
             {
                 [SelectedDateKey] = CalendarDate.ToKey(date), ["entry"] = entry.DeepClone(),
                 [ExpectedVersionKey] = version
-            }, "saved").ConfigureAwait(false);
+            }).ConfigureAwait(false);
         return new(result.Entry ?? throw new DataStoreException("Supabase did not return the saved entry."),
             result.Version ?? throw new DataStoreException("Supabase did not return the entry version."));
     }
@@ -100,7 +112,7 @@ internal sealed partial class SupabaseNutritionStore
             {
                 [SelectedDateKey] = CalendarDate.ToKey(date), ["entry_id"] = entry.Entry["id"]?.ToString(),
                 [ExpectedVersionKey] = entry.Version
-            }, "deleted").ConfigureAwait(false);
+            }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -122,7 +134,7 @@ internal sealed partial class SupabaseNutritionStore
             {
                 ["source_date"] = CalendarDate.ToKey(date), ["destination_date"] = CalendarDate.ToKey(destination),
                 ["entry_id"] = entry.Entry["id"]?.ToString(), [ExpectedVersionKey] = entry.Version
-            }, "moved").ConfigureAwait(false);
+            }).ConfigureAwait(false);
         return new(result.Entry ?? throw new DataStoreException("Supabase did not return the moved entry."),
             result.Version ?? throw new DataStoreException("Supabase did not return the moved version."));
     }
@@ -143,7 +155,7 @@ internal sealed partial class SupabaseNutritionStore
             {
                 [SelectedDateKey] = CalendarDate.ToKey(date), ["sick_day"] = sick, ["cheat_day"] = cheat,
                 ["expected_sick_day"] = day.SickDay, ["expected_cheat_day"] = day.CheatDay
-            }, "saved");
+            });
     }
 
     /// <summary>
@@ -174,8 +186,10 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="cursor">The last food ID, if any.</param>
     /// <param name="token">Cancels obsolete reads.</param>
     /// <param name="cached">Optional notification when only cached rows were available.</param>
+    /// <param name="optional">Allow missing offline source data for serving cards.</param>
     /// <returns>The food page in cursor order.</returns>
-    public Task<List<NutritionFood>> ReadFoodsAsync(long? cursor, CancellationToken token, Action? cached = null)
+    public Task<List<NutritionFood>> ReadFoodsAsync(long? cursor, CancellationToken token, Action? cached = null,
+        bool optional = false)
     {
         return ReadWithCacheAsync($"foods-{cursor ?? 0}.json", async account =>
         {
@@ -186,7 +200,7 @@ internal sealed partial class SupabaseNutritionStore
         {
             cached?.Invoke();
             return rows;
-        });
+        }, optional ? () => new List<NutritionFood>() : null);
     }
 
     /// <summary>
@@ -195,13 +209,15 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="id">An exact recipe ID, when requested.</param>
     /// <param name="cursor">The previous page's cursor.</param>
     /// <param name="token">Cancels obsolete reads.</param>
+    /// <param name="optional">Allow missing offline source data for serving cards.</param>
     /// <returns>The recipe page and next cursor.</returns>
-    public Task<LibraryPage<NutritionRecipe>> ReadRecipesAsync(long? id, long? cursor, CancellationToken token)
+    public Task<LibraryPage<NutritionRecipe>> ReadRecipesAsync(long? id, long? cursor, CancellationToken token,
+        bool optional = false)
     {
         return ReadWithCacheAsync($"recipes-{id}-{cursor ?? 0}.json",
             account => _session.CallNutritionAsync<LibraryPage<NutritionRecipe>>("mobile_recipes",
                 new { recipe_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token,
-            page => page with { IsCached = true });
+            page => page with { IsCached = true }, optional ? () => new LibraryPage<NutritionRecipe>("missing", [], null, true) : null);
     }
 
     /// <summary>
@@ -217,5 +233,39 @@ internal sealed partial class SupabaseNutritionStore
             account => _session.CallNutritionAsync<LibraryPage<NutritionServing>>("mobile_servings",
                 new { serving_id = id, after_id = cursor ?? 0, page_size = 25 }, "ok", token, account), token,
             page => page with { IsCached = true });
+    }
+
+    /// <summary>Writes an online library change against the account and definition reviewed by the user.</summary>
+    /// <param name="requestId">Stable identifier for a retry of the same draft.</param>
+    /// <param name="kind">The managed library.</param>
+    /// <param name="original">Original detail for conflict detection, or null on creation.</param>
+    /// <param name="draft">Replacement definition, or null on deletion.</param>
+    /// <param name="currentAccount">Checks the account revision after loading credentials.</param>
+    /// <param name="source">Reviewed serving source for optimistic validation.</param>
+    /// <returns>The confirmed write task. Library mutations are never queued as diary operations.</returns>
+    /// <exception cref="DataStoreException">The active account is unavailable or has changed.</exception>
+    public async Task ManageAsync(Guid requestId, NutritionLibraryKind kind, object? original, object? draft,
+        Func<bool> currentAccount, object? source = null)
+    {
+        var account = await _offline.AccountAsync().ConfigureAwait(false);
+        if (string.IsNullOrEmpty(account) || !currentAccount())
+        {
+            throw new DataStoreException("Sign in and reopen the library for the active account.");
+        }
+
+        var payload = JsonSerializer.Serialize(new { kind = kind.ToString(), original, draft, source }, Json);
+        var result = await _session.CallNutritionAsync<JsonObject>("mobile_manage_library",
+            new { request_id = requestId, payload }, "saved", default, account).ConfigureAwait(false);
+        var expectedId = original switch
+        {
+            NutritionRecipe recipe => recipe.Id,
+            NutritionServing serving => serving.Id,
+            _ => (long?)null
+        };
+        if (result["id"]?.GetValue<long>() is not long savedId || savedId <= 0 ||
+            expectedId.HasValue && expectedId != savedId)
+        {
+            throw new DataStoreException("Library change not confirmed. Refresh the library before continuing.");
+        }
     }
 }

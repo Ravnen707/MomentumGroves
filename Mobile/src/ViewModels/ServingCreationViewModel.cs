@@ -32,9 +32,7 @@ public class ServingCreationViewModel
         _revision = provider.AccountRevision;
     }
 
-    public string? ScanUnit { get; set; }
-
-    /// <summary>Loads foods in the requested unit and restores selection by provider identity only.</summary>
+    /// <summary>Loads foods measured in grams or millilitres and restores selection by provider identity only.</summary>
     /// <param name="token">Cancels the load when the page leaves the active section.</param>
     /// <returns>The selection refresh task.</returns>
     /// <exception cref="DataStoreException">The account changed during selection.</exception>
@@ -57,8 +55,7 @@ public class ServingCreationViewModel
             throw new DataStoreException("Reopen the serving form for the active account.");
         }
 
-        Sources = rows.Where(food => food.Unit is ("g" or "ml") && (ScanUnit == null || ScanUnit == food.Unit))
-            .OrderBy(food => food.Name).ToList();
+        Sources = rows.Where(food => food.Unit is "g" or "ml").OrderBy(food => food.Name).ToList();
         var previous = Selected;
         Selected = previous == null
             ? null
@@ -70,7 +67,8 @@ public class ServingCreationViewModel
 
     /// <summary>Computes a preview from the current source without storing a nutritional snapshot.</summary>
     /// <param name="weight">Serving quantity in the source unit.</param>
-    /// <returns>Nutrition calculated by the Web serving rules.</returns>
+    /// <returns>The unrounded nutrition for the requested serving.</returns>
+    /// <exception cref="ArgumentException">The source measurements or requested quantity are invalid.</exception>
     /// <exception cref="DataStoreException">The selected source is unavailable.</exception>
     public Nutrients Preview(double weight)
     {
@@ -79,7 +77,7 @@ public class ServingCreationViewModel
             throw new DataStoreException("Choose a food measured in g or ml.");
         }
 
-        return ServingRules.Scale(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, weight);
+        return ServingRules.Calculate(new(food.Kcal, food.Protein, food.Carbs, food.Fat, food.Fiber), 100, weight);
     }
 
     /// <summary>Validates and saves the definition once to the active provider.</summary>

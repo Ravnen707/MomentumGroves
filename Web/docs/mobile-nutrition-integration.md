@@ -1,5 +1,19 @@
 # MomentumGroves Mobile nutrition integration
 
+## Recipe and serving management
+
+After completing the account, Web schema, nutrition and nutrition sync steps below, apply [the library migration](sql/momentum-groves-mobile-library.sql) as the same administrator, before distributing the management client. Existing installations with those prerequisites need only the new library migration. The nutrition prerequisite also corrects the trigger function delimiter for fresh installations. No SQLite migration or PC transfer update is required.
+
+The new function checks the configured owner through `mobile_require_account()`. The private RPC role receives scoped write privileges. Library management adds authenticated execute access to `mobile_manage_library(uuid,text)`. The private RLS-protected receipt table stores request IDs, fingerprints and result IDs for retries. No existing records are rewritten. To disable the new writes, revoke authenticated execute on that signature before reverting the client. Keep the receipt table for retry safety.
+
+### Create Serving on existing installations
+
+**Manual entry → Create Serving** uses `mobile_create_serving` from the [nutrition migration](sql/momentum-groves-mobile-nutrition.sql). **Saved servings → New serving** uses `mobile_manage_library`. Web saves directly through its server repository. Older library migrations could complete without the manual-entry function. The current library migration checks its signature, parameter names, owner, security mode and authenticated execute permission.
+
+For a missing manual-entry function or stale signature (PGRST202), verify the selected project and the nutrition migration prerequisites below. With deployment authorization, reapply the current nutrition migration as the administrator. It reinstalls the food-backed insert policy, grants and function and requests a schema cache reload. Keep the documented sync and library installation order for pending upgrades. Avoid granting direct table access to authenticated clients. For a different rejection, use the displayed status or error code to investigate before changing the database.
+
+Before release, verify on a disposable project that anonymous, unrelated authenticated and anonymous-sign-in accounts cannot mutate the library or access the tables directly. Check owner create, edit, stale edit, retry and deletion across both clients. Verify an invalid ingredient rolls back the complete edit and a deleted recipe leaves past diary snapshots intact.
+
 This specification is for Codex working in the separate MomentumGroves Mobile repository. Implement these endpoints through the existing Supabase session and configured schema `momentum_groves`. Keep the existing food and training integrations. Database installation is a separate manual step.
 
 ## Deploy through Supabase SQL Editor
@@ -65,7 +79,7 @@ Recipe list items omit `ingredients`. Exact recipe results include saved-food li
 }
 ```
 
-Serving list items omit `nutrition`. Exact serving results include it, or null if the source is unavailable. A serving inherits its unit from one saved food (g or ml) or one recipe with ingredients and a positive `mealWeightInGrams`. Deleting the source clears the foreign key and may leave both IDs and `sourceName` null. Nutrition is for one serving. Round scaled values to two decimals before creating a new serving snapshot. Older snapshots without a unit use grams. Scale a food by `weight / 100` or a recipe by `weight / mealWeightInGrams`. To log several servings, multiply weight and nutrition by the positive whole serving count, preserving null fibre.
+Serving list items omit `nutrition`. Exact serving results include it, or null if the source is unavailable. A serving inherits its unit from one saved food (g or ml) or one recipe with ingredients and a positive `mealWeightInGrams`. Deleting the source clears the foreign key and may leave both IDs and `sourceName` null. Nutrition is for one serving. Store the unrounded serving values in new snapshots. Older snapshots without a unit use grams. Scale a food by `weight / 100` or a recipe by `weight / mealWeightInGrams`. To log several servings, multiply weight and nutrition by the positive whole serving count, preserving null fibre on historical snapshots.
 
 ### Food Diary JSON
 
@@ -97,7 +111,7 @@ Serving list items omit `nutrition`. Exact serving results include it, or null i
 }
 ```
 
-The required writable core is `id,date,name,type,grams,kcal,protein,carbs,fat`. Use a positive amount except for mixed meals with no gram-based ingredient. Nutrition values are totals for the portion and are nonnegative. `fiber` is a nonnegative number or null. Always send explicit null for unknown fibre in new entries. The API limits an entry to 256 KiB, a name to 200 characters, and the core nonnegative numbers to 1e100. For food, use `unit:"g"|"ml"|"pc"` or null for mixed units. Although named `grams`, this field stores the quantity in the accompanying unit. For mixed units it stores the gram subtotal, or 0 when there are no grams. Display each unit subtotal from `ingredientItems` separately. Preserve the editable breakdown for meals assembled on mobile.
+The required writable core is `id,date,name,type,grams,kcal,protein,carbs,fat`. Use a positive amount except for mixed meals with no gram-based ingredient. Nutrition values are totals for the portion and are nonnegative. `fiber` is a nonnegative number or null. Resolve blank nutritional inputs to numeric zero, including fibre. Preserve unknown fibre on historical entries. The API limits an entry to 256 KiB, a name to 200 characters, and the final top-level nutrient totals and quantity to 1e100. For food, use `unit:"g"|"ml"|"pc"` or null for mixed units. Although named `grams`, this field stores the quantity in the accompanying unit. For mixed units it stores the gram subtotal, or 0 when there are no grams. Display each unit subtotal from `ingredientItems` separately. Preserve the editable breakdown for meals assembled on mobile.
 
 `ingredientItems` have `name,grams,unit,kcal,protein,carbs,fat,fiber` and may include `description,source,entryMode,per100g`. `per100g` represents nutrition per 100 of the current unit even for ml. At the meal level the web omits it for mixed units and pieces. Direct manual portion values use `entryMode:"manual"`. Recipe ingredients can hold `entryMode:"recipe"` or `"recipe-custom"`, `recipeFinishedWeight:number or null`, `recipeMeasurementUnit:"g"|"ml"|"pc"`, `recipeIngredients:[RecipeIngredient]` in the exact recipe ingredient shape above, and nested `ingredientItems` with `per100g` for custom adjustments. Use `recipeFinishedWeight:null` for a piece-only recipe. For serving-backed ingredients, store `servingBasis` in the exact shape of the serving `nutrition` object and `servingQuantity` as a positive whole number. Preserve optional and unknown properties in existing data when editing and update dependent values if their amounts change.
 
@@ -119,7 +133,7 @@ The required writable core is `id,date,name,type,grams,kcal,protein,carbs,fat`. 
 }
 ```
 
-For drinks keep `grams` and `ml` equal and positive and include `per100ml`. Creation uses the per-100 ml values times ml divided by 100. If editing totals directly, rebuild the basis as total times 100 divided by ml, rounded to three decimal places by the web editor. Food meals sum the ingredient totals, then round each stored meal total using JavaScript `Number(value.toFixed(3))`. The drink creation path applies the same rounding to portion totals. For meals and recipes, sum known fibre and use null if all contributions are unknown. Keep calculation precision before display and replicate JS binary-double and decimal formatting semantics if exact edge-case parity is required. Web diary displays `Number((Number(value) || 0).toFixed(1))` using en-GB formatting.
+For drinks keep `grams` and `ml` equal and positive and include `per100ml`. Creation uses the per-100 ml values times ml divided by 100. When editing totals directly, rebuild each changed basis as total times 100 divided by ml. Preserve unchanged measurements. Retain full precision through calculation and storage. Sum known fibre contributions and keep an unknown subtotal if none are known. Use Core presentation rules for up to two decimals in nutrition fields and one decimal in the diary overview.
 
 ### Calculator settings and dated targets
 

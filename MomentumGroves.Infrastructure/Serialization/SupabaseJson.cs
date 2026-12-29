@@ -10,16 +10,17 @@ public static class SupabaseJson
     /// <summary>
     /// Decodes a JSON response using the web contract's property names.
     /// </summary>
-    /// <typeparam name="T">The response shape.</typeparam>
+    /// <typeparam name="TResponse">The response shape.</typeparam>
     /// <param name="json">The returned JSON.</param>
     /// <returns>The decoded document.</returns>
-    public static T ReadNutrition<T>(string json) where T : class
+    public static TResponse ReadNutrition<TResponse>(string json) where TResponse : class
     {
-        return JsonSerializer.Deserialize<T>(json, Options) ?? throw new DataStoreException("Supabase returned no nutrition data.");
+        return JsonSerializer.Deserialize<TResponse>(json, Options)
+            ?? throw new DataStoreException("Supabase returned no nutrition data.");
     }
 
     /// <summary>
-    /// Converts JSON to plain CLR values understood by the Supabase SDK serializer.
+    /// Converts nutrition JSON to SDK values, preserving integer IDs and double-precision measurements.
     /// </summary>
     /// <param name="value">The value whose JSON types must be preserved.</param>
     /// <returns>A serializer-independent RPC value.</returns>
@@ -30,7 +31,6 @@ public static class SupabaseJson
             JsonValueKind.Object => value.EnumerateObject().ToDictionary(item => item.Name, item => ToRpcValue(item.Value)),
             JsonValueKind.Array => value.EnumerateArray().Select(ToRpcValue).ToArray(),
             JsonValueKind.Number when value.TryGetInt64(out var integer) => integer,
-            JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
             JsonValueKind.Number => value.GetDouble(),
             JsonValueKind.String => value.GetString(),
             JsonValueKind.True => true,

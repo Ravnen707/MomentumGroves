@@ -24,6 +24,14 @@ public class FoodDiaryTests : NutritionPageTest
         await FillFoodAsync(dialog.Locator("#food-form"), "Grain");
         await dialog.Locator("#food-add-ingredient").ClickAsync();
         await Expect(dialog.Locator("#food-ingredient-count")).ToHaveTextAsync("1 added");
+        var combined = dialog.Locator("#food-meal-totals");
+        var quantity = dialog.Locator("#food-ingredient-list input");
+        await quantity.FillAsync("200");
+        await Expect(combined).ToContainTextAsync("200 kcal · P 10 g · C 40 g");
+        await quantity.FillAsync("0");
+        await Expect(combined).ToContainTextAsync("Check ingredient");
+        await quantity.FillAsync("100");
+        await Expect(combined).ToContainTextAsync("100 kcal");
         await name.FillAsync("   ");
         await save.ClickAsync();
         await Expect(warning).ToHaveTextAsync("Enter a meal name.");
@@ -43,9 +51,11 @@ public class FoodDiaryTests : NutritionPageTest
         await FillFoodAsync(dialog.Locator("#food-form"), "Bread");
         await dialog.Locator("#food-add-ingredient").ClickAsync();
         await Expect(dialog.Locator("#food-ingredient-count")).ToHaveTextAsync("2 added");
+        await Expect(combined).ToContainTextAsync("200 kcal");
         var bread = dialog.Locator(".food-ingredient-row").Filter(new() { HasText = "Bread" });
         await bread.GetByText("Remove").ClickAsync();
         await Expect(bread).ToHaveCountAsync(0);
+        await Expect(combined).ToContainTextAsync("100 kcal");
         await Expect(dialog.Locator("#food-ingredient-count")).ToHaveTextAsync("1 added");
         await dialog.Locator("#food-manual").ClickAsync();
         await FillFoodAsync(dialog.Locator("#food-form"), "Rice");
@@ -129,6 +139,11 @@ public class FoodDiaryTests : NutritionPageTest
         await Expect(row.Locator("strong")).ToHaveTextAsync("Revised juice");
         await Expect(row).ToContainTextAsync("130 kcal");
         await ExpectTotalsAsync(1, 130);
+        var snapshot = await ReadOnlyMealAsync();
+        Assert.That(snapshot["type"]!.ToString(), Is.EqualTo("drink"));
+        Assert.That(snapshot["unit"]!.ToString(), Is.EqualTo("ml"));
+        Assert.That(snapshot["ml"]!.GetValue<double>(), Is.EqualTo(250));
+        Assert.That(snapshot["per100ml"]!["kcal"]!.GetValue<double>(), Is.EqualTo(52));
         await DeleteAsync(row.Locator("[data-remove]"));
         await ExpectTotalsAsync(0, 0);
         await Page.Locator("#open-drink").ClickAsync();
@@ -207,5 +222,161 @@ public class FoodDiaryTests : NutritionPageTest
         await Expect(Page.Locator("#food-fat")).ToHaveTextAsync("0 / 0 g");
         await Expect(Page.Locator("#food-fiber")).ToHaveTextAsync(count == 0 ? "Not specified" : $"{fiber} / 0 g");
         await ExpectOriginalAsync(Page);
+    }
+
+    /// <summary>Checks same-day and rejected moves before verifying the complete transferred snapshot.</summary>
+    /// <returns>Completion of the destination and source checks.</returns>
+    [Test]
+    public async Task MoveTransfersOneMealAfterConfirmation()
+    {
+        const string destinationDate = "2026-06-16";
+        await OpenDiaryAsync();
+        await Page.Locator("#open-food").ClickAsync();
+        var meal = Page.Locator("#food-dialog");
+        await meal.Locator("#food-manual").ClickAsync();
+        await FillFoodAsync(meal.Locator("#food-form"), "Grain");
+        await meal.Locator("#food-add-ingredient").ClickAsync();
+        await meal.Locator("#food-meal-name").FillAsync("Lunch");
+        await SubmitAsync(meal, meal.Locator("#food-save-meal"));
+        var original = await ReadOnlyMealAsync();
+        await Page.Locator("#food-list [data-move]").ClickAsync();
+        var move = Page.Locator("#move-entry-dialog");
+        var destination = move.Locator("[name=destination]");
+        var submit = move.Locator("[type=submit]");
+        await Expect(destination).ToHaveValueAsync(OrdinaryDay);
+        await submit.ClickAsync();
+        await Expect(move.Locator("output")).ToHaveTextAsync("Choose a different destination date.");
+        Assert.That(System.Text.Json.Nodes.JsonNode.DeepEquals(original, await ReadOnlyMealAsync()), Is.True);
+        await destination.FillAsync(destinationDate);
+        await RejectAsync(move, submit, NutritionEndpoint, move.Locator("output"), destination, destinationDate);
+        await ExpectTotalsAsync(1, 100, 5, 20, 2);
+        await SubmitAsync(move, submit);
+        await ExpectTotalsAsync(0, 0);
+        await Page.Locator("#selected-date").FillAsync(destinationDate);
+        await ExpectTotalsAsync(1, 100, 5, 20, 2);
+        await Expect(Page.Locator("#food-list .meal-row strong")).ToHaveTextAsync("Lunch");
+        original["date"] = destinationDate;
+        Assert.That(System.Text.Json.Nodes.JsonNode.DeepEquals(original, await ReadOnlyMealAsync()), Is.True);
+        await Page.Locator("#selected-date").FillAsync(OrdinaryDay);
+        await ExpectTotalsAsync(0, 0);
+    }
+
+    /// <summary>Reads the sole persisted diary entry from the isolated server.</summary>
+    /// <returns>The complete snapshot, including the original ingredient measurements.</returns>
+    private async Task<System.Text.Json.Nodes.JsonObject> ReadOnlyMealAsync()
+    {
+        var response = await Context.APIRequest.GetAsync(BaseUrl + "/api/momentum-data");
+        await Expect(response).ToBeOKAsync();
+        var state = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+        return state["sunhed.food.v1"]!.AsArray().Single()!.AsObject();
+    }
+
+    /// <summary>Checks whole serving validation, display precision and the actual stored meal and basis.</summary>
+    /// <returns>Completion of the isolated SQLite diary read after registration.</returns>
+    [Test]
+    public async Task ThreeServingsStoreThreePointSevenZeroTwoCalories()
+    {
+        var food = await Context.APIRequest.PostAsync(BaseUrl + "/api/library/foods", new()
+        {
+            DataObject = new { name = "Oats", unit = "g", kcal = 12.34, protein = 0, carbs = 0, fat = 0 }
+        });
+        await Expect(food).ToBeOKAsync();
+        using var created = System.Text.Json.JsonDocument.Parse(await food.TextAsync());
+        var serving = await Context.APIRequest.PostAsync(BaseUrl + "/api/library/servings", new()
+        {
+            DataObject = new { name = "Scoop", weight = 10, foodId = created.RootElement.GetProperty("id").GetInt64() }
+        });
+        await Expect(serving).ToBeOKAsync();
+        await OpenDiaryAsync();
+        await Page.Locator("#open-food").ClickAsync();
+        var dialog = Page.Locator("#food-dialog");
+        await dialog.Locator("[data-food-source=servings]").ClickAsync();
+        await dialog.Locator("#serving-meal-search").FillAsync("Scoop");
+        await dialog.Locator("#serving-meal-results button").ClickAsync();
+        var form = dialog.Locator("#serving-meal-form");
+        var amount = form.Locator("[name=quantity]");
+        var add = form.Locator("[type=submit]");
+        await amount.FillAsync("1.5");
+        await Expect(add).ToBeDisabledAsync();
+        await amount.FillAsync("3");
+        await Expect(form.Locator("#serving-meal-preview")).ToContainTextAsync("3.7 kcal");
+        await form.Locator("summary").ClickAsync();
+        var calories = form.Locator("[name=serving-kcal]");
+        await calories.FillAsync("-1");
+        await Expect(add).ToBeDisabledAsync();
+        await calories.FillAsync("2.5");
+        await Expect(form.Locator("#serving-meal-preview")).ToContainTextAsync("7.5 kcal");
+        await add.ClickAsync();
+        await Expect(dialog.Locator("#food-meal-totals")).ToContainTextAsync("7.5 kcal");
+        await dialog.Locator("#food-meal-name").FillAsync("Override");
+        await SubmitAsync(dialog, dialog.Locator("#food-save-meal"));
+        await Page.ReloadAsync();
+        await MarkDocumentAsync(Page);
+        var overrideRow = Page.Locator("#food-list .meal-row");
+        await Expect(overrideRow).ToContainTextAsync("7.5 kcal");
+        await overrideRow.Locator("[data-edit]").ClickAsync();
+        await dialog.Locator("[aria-label='Edit nutrition for Scoop']").ClickAsync();
+        await Expect(calories).ToHaveValueAsync("2.5");
+        await calories.FillAsync("4");
+        await add.ClickAsync();
+        await Expect(dialog.Locator("#food-meal-totals")).ToContainTextAsync("12 kcal");
+        await SubmitAsync(dialog, dialog.Locator("#food-save-meal"));
+        await Expect(overrideRow).ToContainTextAsync("12 kcal");
+        await DeleteAsync(overrideRow.Locator("[data-remove]"));
+        await Expect(overrideRow).ToHaveCountAsync(0);
+        await Page.Locator("#open-food").ClickAsync();
+        await dialog.Locator("[data-food-source=servings]").ClickAsync();
+        await dialog.Locator("#serving-meal-search").FillAsync("Scoop");
+        await dialog.Locator("#serving-meal-results button").ClickAsync();
+        await amount.FillAsync("3");
+        await Expect(form.Locator("#serving-meal-preview")).ToContainTextAsync("3.7 kcal");
+        await add.ClickAsync();
+        await dialog.Locator("#food-meal-name").FillAsync("Breakfast");
+        await SubmitAsync(dialog, dialog.Locator("#food-save-meal"));
+        await Expect(Page.Locator("#food-list .meal-row")).ToContainTextAsync("3.7 kcal");
+        var response = await Context.APIRequest.GetAsync(BaseUrl + "/api/momentum-data");
+        await Expect(response).ToBeOKAsync();
+        using var saved = System.Text.Json.JsonDocument.Parse(await response.TextAsync());
+        var entry = saved.RootElement.GetProperty("sunhed.food.v1").EnumerateArray().Single();
+        Assert.That(entry.GetProperty("kcal").GetDouble(), Is.EqualTo(3.702).Within(1e-12));
+        var item = entry.GetProperty("ingredientItems").EnumerateArray().Single();
+        Assert.That(item.GetProperty("servingQuantity").GetInt32(), Is.EqualTo(3));
+        Assert.That(item.GetProperty("servingBasis").GetProperty("kcal").GetDouble(), Is.EqualTo(1.234).Within(1e-12));
+    }
+
+    /// <summary>Checks recipe selection and customization without replacing entered meal details.</summary>
+    /// <returns>Completion of the isolated diary workflow.</returns>
+    [Test]
+    public async Task RecipeSelectionPreservesMealDetails()
+    {
+        await OpenDiaryAsync();
+        await Page.RouteAsync("**/api/library/recipes", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = """
+                   [{"name":"Porridge","measurementSize":100,"measurementUnit":"g","kcal":80,"protein":4,
+                     "carbs":8,"fat":2,"fiber":1,"ingredients":[{"name":"Oats","unit":"g","amount":100,
+                     "kcal":80,"protein":4,"carbs":8,"fat":2,"fiber":1}]}]
+                   """
+        }));
+        await Page.Locator("#open-food").ClickAsync();
+        var dialog = Page.Locator("#food-dialog");
+        await dialog.Locator("#food-meal-name").FillAsync("Breakfast");
+        await dialog.Locator("#food-meal-notes").FillAsync("Keep this");
+        await dialog.Locator("[data-food-source=recipes]").ClickAsync();
+        await dialog.Locator("#food-search").FillAsync("Porridge");
+        await dialog.Locator("#food-search-results button").ClickAsync();
+        await dialog.Locator("#food-customize-recipe").ClickAsync();
+        await dialog.Locator("#food-recipe-ingredient-list input").FillAsync("50");
+        await dialog.Locator("#food-add-ingredient").ClickAsync();
+        await Expect(dialog.Locator("#food-meal-name")).ToHaveValueAsync("Breakfast");
+        await Expect(dialog.Locator("#food-meal-notes")).ToHaveValueAsync("Keep this");
+        await Expect(dialog.Locator("#food-meal-totals")).ToContainTextAsync("40 kcal");
+        await SubmitAsync(dialog, dialog.Locator("#food-save-meal"));
+        await Page.ReloadAsync();
+        var meal = Page.Locator("#food-list .meal-row");
+        await Expect(meal).ToContainTextAsync("Breakfast");
+        await meal.Locator("[data-edit]").ClickAsync();
+        await Expect(dialog.Locator("#food-meal-notes")).ToHaveValueAsync("Keep this");
     }
 }
