@@ -1,8 +1,10 @@
-# MomentumGroves Web 2.0
+[Current Web version 2.0.1](CURRENT_PATCH.md)
+
+# MomentumGroves Web 2.0.0
 
 ## Release overview
 
-Shared calculations, validation and business rules now provide a common foundation for Web and Mobile, reducing duplicated logic and ensuring consistent outcomes across both applications. Web 2.0 shows combined nutrition as you build a meal and lets you adjust a serving for that meal alone. It brings food library search, portion calculations and input validation into line with Mobile. It also includes the Supabase migration for managing recipes and servings from Mobile.
+Shared calculations, validation and business rules now provide a common foundation for Web and Mobile, reducing duplicated logic and ensuring consistent outcomes across both applications. Web 2.0.0 shows combined nutrition as you build a meal and lets you adjust a serving for that meal alone. It brings food library search, portion calculations and input validation into line with Mobile. It also includes the Supabase migration for managing recipes and servings from Mobile.
 
 ## Food library search
 

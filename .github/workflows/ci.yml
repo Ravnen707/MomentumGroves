@@ -284,7 +284,8 @@ jobs:
             (hasLabel("release:shared") or hasLabel("release:\($key)") or hasLabel("version:\($key)-major")) as $regular |
             if $patch and $regular then "conflict " + $app
             elif $patch then $app + "/CURRENT_PATCH.md"
-            elif $regular then $app + "/CURRENT_RELEASE.md"
+            elif hasLabel("version:\($key)-major") then $app + "/CURRENT_MAJOR.md"
+            elif $regular then $app + "/CURRENT_MINOR.md"
             else empty end
           ' <<< "$metadata")
           [[ -n "$required" ]] || exit 0
@@ -298,9 +299,11 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           sparse-checkout: |
-            Web/CURRENT_RELEASE.md
+            Web/CURRENT_MAJOR.md
+            Web/CURRENT_MINOR.md
             Web/CURRENT_PATCH.md
-            Mobile/CURRENT_RELEASE.md
+            Mobile/CURRENT_MAJOR.md
+            Mobile/CURRENT_MINOR.md
             Mobile/CURRENT_PATCH.md
           sparse-checkout-cone-mode: false
       - name: Compare release file contents from the PR merge base
@@ -333,7 +336,7 @@ jobs:
         if: ${{ !cancelled() && steps.docs.outputs.missing == 'true' }}
         run: |
           cat "$RUNNER_TEMP/release-doc-errors"
-          echo "Patch labels require CURRENT_PATCH.md. Regular and major labels require CURRENT_RELEASE.md for each selected app."
+          echo "Major labels require CURRENT_MAJOR.md, minor labels require CURRENT_MINOR.md and patch labels require CURRENT_PATCH.md for each selected app."
           exit 1
       - name: Reject cancelled workflow
         if: ${{ cancelled() }}
