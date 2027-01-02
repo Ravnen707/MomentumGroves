@@ -1,5 +1,6 @@
 using MomentumGroves.Mobile.Service;
 using MomentumGroves.Core.Models.Achievements;
+using MomentumGroves.Mobile.ViewModels;
 using MomentumGroves.Mobile.Views.Nutrition;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
@@ -26,6 +27,7 @@ public class AchievementsPage : ContentPage
         Title = "Achievements";
         _monitor = monitor;
         _rewards = rewards;
+        _completion.SetDynamicResource(BackgroundColorProperty, "AchievementTrack");
         _collection = new AchievementCollectionView(false, this);
         var open = Action("View rewards", () => HomePage.PushSectionAsync(this, rewards));
         _refresh.Content = new ScrollView
@@ -101,7 +103,8 @@ public class AchievementsPage : ContentPage
     /// <param name="summary">The confirmed account data, or null while loading.</param>
     private void ShowSummary(AchievementSummary? summary)
     {
-        if (_displayed != null && summary != null && SameProgress(_displayed, summary))
+        if (_displayed != null && summary != null &&
+            AchievementCollectionViewModel.SameProgress(_displayed, summary))
         {
             return;
         }
@@ -115,16 +118,5 @@ public class AchievementsPage : ContentPage
         _collection.IsVisible = summary != null;
         _collection.Show(summary);
         _rewards.ShowPoints(points);
-    }
-
-    /// <summary>Keeps cards and scroll position intact when a foreground check finds the same measurements.</summary>
-    /// <param name="first">Last visible catalogue.</param>
-    /// <param name="second">Latest confirmed catalogue in the same display order.</param>
-    /// <returns>Whether all counters and applicable final milestones still match.</returns>
-    private static bool SameProgress(AchievementSummary first, AchievementSummary second)
-    {
-        return first.Series.Select(item => (item.Definition.Id, item.Progress, item.Definition.Badges[^1], item.Unavailable))
-            .SequenceEqual(second.Series.Select(item =>
-                (item.Definition.Id, item.Progress, item.Definition.Badges[^1], item.Unavailable)));
     }
 }

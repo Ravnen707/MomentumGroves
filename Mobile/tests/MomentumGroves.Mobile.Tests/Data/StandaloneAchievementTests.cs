@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Threading.Channels;
+using MomentumGroves.Mobile.Models;
 using MomentumGroves.Core.Models.Achievements;
 using MomentumGroves.Mobile.Configuration;
 using MomentumGroves.Mobile.Data.Local;
@@ -34,6 +36,34 @@ public class StandaloneAchievementTests
         Assert.That(corrected.NewlyEarned, Is.Empty);
         await weights.ApplyAsync("weighed", removed.Version, "2026-01-01", 75.5);
         Assert.That((await reopened.RefreshAsync(today, default)).NewlyEarned, Has.Count.EqualTo(2));
+    }
+
+    /// <summary>Replaces a clean same-day legacy snapshot without replaying retained badges.</summary>
+    /// <returns>Completion of the isolated upgrade and subsequent read.</returns>
+    [Test]
+    public async Task ReopeningOldCatalogueDropsRetiredProgress()
+    {
+        using var files = new TemporaryAppFiles();
+        var foods = new LocalFoodStore(files.AppDataDirectory);
+        var weights = new WeightStore(null, files);
+        var today = new DateOnly(2026, 1, 1);
+        var initial = await weights.ApplyAsync("read", "", "", null);
+        await weights.ApplyAsync("weighed", initial.Version, "2026-01-01", 75.5);
+        var store = new LocalAchievementStore(foods, weights, files);
+        await store.RefreshAsync(today, default);
+        var path = Path.Combine(files.AppDataDirectory, "achievement-progress.json");
+        var snapshot = JsonSerializer.Deserialize<LocalAchievementSnapshot>(await File.ReadAllTextAsync(path))!;
+        snapshot.Progress.Values["a029"] = 100;
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(snapshot with { Version = 2 }));
+
+        var reopened = new LocalAchievementStore(foods, weights, files);
+        var upgraded = await reopened.RefreshAsync(today, default);
+        Assert.That(upgraded.Summary.Points, Is.EqualTo(35));
+        Assert.That(upgraded.NewlyEarned, Is.Empty);
+        var saved = JsonSerializer.Deserialize<LocalAchievementSnapshot>(await File.ReadAllTextAsync(path))!;
+        Assert.That(saved.Version, Is.EqualTo(3));
+        Assert.That(saved.Progress.Values.ContainsKey("a029"), Is.False);
+        Assert.That((await reopened.RefreshAsync(today, default)).NewlyEarned, Is.Empty);
     }
 
     /// <summary>Confirms standalone commits update MP and announce genuine gains with no page or manual refresh.</summary>

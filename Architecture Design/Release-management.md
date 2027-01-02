@@ -15,7 +15,7 @@ Before answering any git text request (including recognizable variants/misspelli
 - git text shared patch release: both CURRENT_PATCH.md files independently; identify version:shared-patch and return one shared commit message.
 - Recognize patch intent before regular shortcuts; accept any word order, capitalization, optional release word and obvious misspellings (test=text, path=patch, rease/rlease=release). Examples are not exhaustive.
 - Always display three numeric components in release notes and README version labels. Use M.0.0 for majors, M.m.0 for minors and M.m.p for patches. Increment only the patch component for patches. Preserve existing tag and asset identifiers.
-- Minor and patch shortcuts change only their respective release text and README links. For empty categories, show the current three-part application version and state that there are no notes for that category. Never redirect to another category. When a new production major is verified, archive and reset prior-series minor and patch notes following the rolling release policy. Patch notes remain repository-only documentation.
+- Minor and patch shortcuts change only their respective release text and README links. Keep minor and patch notes only in `CURRENT_MINOR.md` and `CURRENT_PATCH.md`. Never archive them, including drafts. When a new production major is verified, reset prior-series entries in place and preserve entries already prepared for the new series. For empty categories, show the current three-part application version and state that there are no notes for that category. Never redirect to another category. Patch notes remain repository-only documentation.
 
 ### History, content and retention
 
@@ -29,7 +29,7 @@ Before answering any git text request (including recognizable variants/misspelli
 
 ### Permanent major release documentation
 
-Preserve each published major release's original documentation permanently in its own application's repository release documentation structure. Keep Mobile and Web histories, versions, publication dates and current-major designations independent. Maintain a distinct historical document for each major so replacing rolling notes cannot erase its content.
+Reserve each application's `docs/releases/` folder exclusively for published major releases. Keep one permanent document per outgoing major using only the major number in the filename, such as `Release_Web_V1_notes.md` or `Release_Mobile_V2_notes.md`. Preserve the original notes even when brief. Never backfill earlier major documents with later minor or patch updates. Keep Mobile and Web histories, versions, publication dates and current-major designations independent.
 
 - Keep `CURRENT_MAJOR.md` in place throughout the major series. Minor and patch releases never replace, hide or archive it.
 - When preparing the next major, the major shortcut also authorizes archiving the outgoing published major. Verify its original notes against the published tag, save them unchanged under the application's `docs/releases/` using the existing versioned filename convention, then verify the archive before replacing `CURRENT_MAJOR.md` with the new major notes. Reuse an identical archive. If the archive conflicts or the original cannot be verified, preserve both and report the gap.

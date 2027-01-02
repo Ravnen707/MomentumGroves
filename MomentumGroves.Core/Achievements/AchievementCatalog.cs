@@ -4,7 +4,7 @@ namespace MomentumGroves.Core.Achievements;
 
 public static class AchievementCatalog
 {
-    public const int Version = 2;
+    public const int Version = 3;
     public const string FirstRep = "a001";
     // Reserve the original IDs and their badge prefixes until dated plan membership is available.
     public const string WeeklyWarrior = "a002";
@@ -34,7 +34,7 @@ public static class AchievementCatalog
     public const string MilestoneHunter = "a026";
     public const string GoalGetter = "a027";
     public const string RoadmapReady = "a028";
-    public const string GettingCloser = "a029";
+    // a029 and its badge IDs are retired.
     public const string StayingOnTarget = "a030";
     public const string SmallVictories = "a031";
     public const string DoubleVictory = "a032";
@@ -113,9 +113,6 @@ public static class AchievementCatalog
             [new("a027.b1", 1, 1500)]),
         new(RoadmapReady, "Goals", "Roadmap Ready", "milestone and final goal configured",
             [new("a028.b1", 1, 50)]),
-        new(GettingCloser, "Goals", "Getting Closer", "% towards manual milestone",
-            [new("a029.b1", 25, 50), new("a029.b2", 50, 100), new("a029.b3", 75, 200),
-             new("a029.b4", 100, 250)]),
         new(StayingOnTarget, "Goals", "Staying on Target", "weigh-in days meeting final goal",
             [new("a030.b1", 7, 50), new("a030.b2", 14, 100), new("a030.b3", 30, 150),
              new("a030.b4", 90, 250), new("a030.b5", 180, 500), new("a030.b6", 365, 1000)]),

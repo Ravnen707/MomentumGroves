@@ -12,11 +12,13 @@ public class AchievementEngineTests
     [Test]
     public void CatalogueHasUniqueSeriesAndBadgeIds()
     {
-        Assert.That(All, Has.Count.EqualTo(31));
+        Assert.That(All, Has.Count.EqualTo(30));
+        Assert.That(All.SelectMany(series => series.Badges).Sum(badge => badge.Points), Is.EqualTo(40650));
+        Assert.That(All.Select(series => series.Id), Does.Not.Contain("a029"));
         Assert.That(All.Select(s => s.Id), Is.Unique);
         Assert.That(All.SelectMany(s => s.Badges).Select(b => b.Id), Is.Unique);
         Assert.That(All.GroupBy(s => s.Category).ToDictionary(g => g.Key, g => g.Count()),
-            Is.EqualTo(new Dictionary<string, int> { ["Training"] = 3, ["Nutrition"] = 14, ["Weight"] = 5, ["Goals"] = 9 }));
+            Is.EqualTo(new Dictionary<string, int> { ["Training"] = 3, ["Nutrition"] = 14, ["Weight"] = 5, ["Goals"] = 8 }));
         foreach (var item in All)
         {
             var marks = item.Badges.Select(b => b.Threshold).ToArray();
@@ -117,9 +119,9 @@ public class AchievementEngineTests
         var training = new AchievementCollectionViewModel(false) { Summary = before };
         Assert.That(training.Visible.Select(item => item.Definition.Id), Is.EqualTo(new[] { IronVeteran, SwoleMaster }));
         Assert.That(before.Completed, Is.EqualTo(1));
-        Assert.That(before.Series.Count, Is.EqualTo(31));
+        Assert.That(before.Series.Count, Is.EqualTo(30));
         Assert.That(before.Points, Is.EqualTo(2770));
-        Assert.That(All.SelectMany(item => item.Badges).Count(), Is.EqualTo(125));
+        Assert.That(All.SelectMany(item => item.Badges).Count(), Is.EqualTo(121));
 
         var full = new AchievementProgress(new(progress.Values) { [IronVeteran] = 1000 });
         var update = AchievementEngine.Changes(progress, full);
@@ -141,6 +143,29 @@ public class AchievementEngineTests
         Assert.That(upgraded.NewlyEarned.Single().Id, Is.EqualTo("a005.b1"));
         Assert.That(upgraded.NewlyEarned.Single().Points, Is.EqualTo(1000));
         Assert.That(AchievementEngine.Changes(complete, complete).NewlyEarned, Is.Empty);
+    }
+
+    /// <summary>Retires old rewards and announces only mastery newly available on upgrade.</summary>
+    /// <param name="version">Previous catalogue version.</param>
+    /// <param name="manual">Previously stored manual percentage.</param>
+    /// <param name="announcements">Expected newly earned mastery count.</param>
+    [TestCase(1, 25, 1)]
+    [TestCase(2, 75, 1)]
+    [TestCase(2, 100, 0)]
+    public void UpgradeReconcilesGoalRewardsOnce(int version, int manual, int announcements)
+    {
+        var current = new AchievementProgress(new()
+        {
+            [ANewBeginning] = 1, [MilestoneHunter] = 100, [GoalGetter] = 1, [RoadmapReady] = 1,
+            [StayingOnTarget] = 365, [SmallVictories] = 365, [DoubleVictory] = 1
+        });
+        var previous = new AchievementProgress(new(current.Values) { ["a029"] = manual });
+        var update = AchievementEngine.Changes(previous, current, version);
+        Assert.That(update.Summary.Points, Is.EqualTo(10 + 1900 + 1500 + 50 + 2050 + 1910 + 500 + 1000));
+        Assert.That(AchievementEngine.Evaluate(previous).Points, Is.EqualTo(update.Summary.Points));
+        Assert.That(update.NewlyEarned, Has.Count.EqualTo(announcements));
+        Assert.That(update.NewlyEarned.Select(badge => badge.Id), Is.All.EqualTo("a033.b1"));
+        Assert.That(AchievementEngine.Changes(current, current).NewlyEarned, Is.Empty);
     }
 
     /// <summary>Checks Monday boundaries, unique dates and historical deletion.</summary>

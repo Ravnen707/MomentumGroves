@@ -6,6 +6,8 @@ namespace MomentumGroves.Core.Achievements;
 
 public static class WeightAchievements
 {
+    public const string JourneyGain = "a022.gain";
+
     /// <summary>Uses the earliest actual measurement as a fixed origin and the latest as current progress.</summary>
     /// <param name="source">Actual measurements and configured goals.</param>
     /// <param name="today">Last eligible date.</param>
@@ -25,7 +27,7 @@ public static class WeightAchievements
     /// <summary>Separates goal configuration from achievements that require actual measurements.</summary>
     /// <param name="source">Current goals.</param>
     /// <param name="history">Valid chronological weights.</param>
-    /// <param name="values">Snapshot receiving configuration and manual progress.</param>
+    /// <param name="values">Snapshot receiving configuration and goal progress.</param>
     /// <returns>Absolute journey distance when a final goal can be evaluated.</returns>
     private static decimal? Goals(AchievementSources source, decimal[] history, Dictionary<string, decimal> values)
     {
@@ -38,28 +40,28 @@ public static class WeightAchievements
             return null;
         }
 
-        var manual = milestone.HasValue ? Percentage(history[0], history[^1], milestone.Value) : 0;
-        values[GettingCloser] = manual;
-        return final is { } target ? FinalGoal(history, target, manual, values) : null;
+        return final is { } target ? FinalGoal(history, target, milestone, values) : null;
     }
 
     /// <summary>Evaluates the final goal independently of the manually selected intermediate target.</summary>
     /// <param name="history">Chronological weight registrations.</param>
     /// <param name="target">Valid final goal.</param>
-    /// <param name="manual">Progress towards the manual milestone.</param>
+    /// <param name="milestone">Optional manual target for Double Victory.</param>
     /// <param name="values">Destination measurements.</param>
     /// <returns>Maximum applicable weight change in kilograms.</returns>
-    private static decimal FinalGoal(decimal[] history, decimal target, decimal manual, Dictionary<string, decimal> values)
+    private static decimal FinalGoal(decimal[] history, decimal target, decimal? milestone,
+        Dictionary<string, decimal> values)
     {
         var start = history[0];
         var current = history[^1];
         var limit = Math.Abs(target - start);
         var direction = Math.Sign(target - start);
         var progress = Percentage(start, current, target);
+        values[JourneyGain] = direction > 0 ? 1 : 0;
         values[WeightJourney] = Math.Clamp((current - start) * direction, 0, limit);
         values[MilestoneHunter] = limit == 0 ? 0 : progress;
         values[GoalGetter] = progress == 100 ? 1 : 0;
-        values[DoubleVictory] = progress == 100 && manual == 100 ? 1 : 0;
+        values[DoubleVictory] = progress == 100 && milestone is { } goal && Percentage(start, current, goal) == 100 ? 1 : 0;
         values[StayingOnTarget] = history.Count(kg => Percentage(start, kg, target) == 100);
         values[SmallVictories] = history.Count(kg => Math.Abs(kg - target) < limit);
         return limit;

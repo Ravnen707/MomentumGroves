@@ -31,6 +31,7 @@ internal static class NutritionLayout
     {
         MainApplication.ApplyPalette(resources, light);
         resources[Muted] = Color.FromArgb(light ? "#50635A" : "#9BA9AC");
+        resources["AchievementTrack"] = Color.FromArgb(light ? "#DFE1E4" : "#404349");
         resources[Warning] = Color.FromArgb(light ? "#805215" : "#ECD08C");
         resources["DeleteColor"] = Color.FromArgb("#5A3335");
         resources["DeleteText"] = Colors.White;

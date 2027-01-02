@@ -63,6 +63,12 @@ public static class AchievementEngine
             prior.Remove(All.Single(series => series.Id == SwoleMaster).Badges.Single().Id);
         }
 
+        // Earlier catalogues also required the retired manual milestone for Goals mastery.
+        if (previousVersion is 1 or 2 && previous?.Values.GetValueOrDefault("a029") is not >= 100)
+        {
+            prior.Remove(All.Single(series => series.Id == LimitBreaker).Badges.Single().Id);
+        }
+
         return new AchievementUpdate(summary, summary.Earned.Where(b => !prior.Contains(b.Id)).ToArray());
     }
 
@@ -79,7 +85,8 @@ public static class AchievementEngine
                 return new AchievementState(definition, 0, "Requires a starting weigh-in and a different final goal.");
             }
 
-            definition = Journey(definition, progress.JourneyLimit.Value);
+            var gain = progress.Values.GetValueOrDefault(WeightAchievements.JourneyGain) == 1;
+            definition = Journey(definition, progress.JourneyLimit.Value) with { Unit = gain ? "kg gained" : "kg lost" };
         }
 
         return new AchievementState(definition, Math.Max(0, progress.Values.GetValueOrDefault(definition.Id)));

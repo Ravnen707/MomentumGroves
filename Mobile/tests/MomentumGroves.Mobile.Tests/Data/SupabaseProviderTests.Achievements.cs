@@ -54,7 +54,9 @@ public sealed partial class SupabaseProviderTests
         Assert.That(values.GetProperty("a006").GetInt32(), Is.EqualTo(1));
         Assert.That(values.GetProperty("a021").GetInt32(), Is.EqualTo(2));
         Assert.That(values.GetProperty("a022").GetDecimal(), Is.EqualTo(1.125m));
-        Assert.That(values.GetProperty("a029").GetDecimal(), Is.EqualTo(100));
+        Assert.That(payload.GetProperty("rules").GetInt32(), Is.EqualTo(3));
+        Assert.That(values.TryGetProperty("a029", out _), Is.False);
+        Assert.That(values.GetProperty("a022.gain").GetDecimal(), Is.Zero);
         Assert.That(values.EnumerateObject().All(p => p.Value.ValueKind == JsonValueKind.Number), Is.True);
         Assert.That(payload.TryGetProperty("account_id", out _), Is.False);
     }

@@ -92,7 +92,7 @@ public class AchievementSourceTests
         Assert.That(excluded.Values[EnergyBalance], Is.Zero);
     }
 
-    /// <summary>Checks independent percentage milestones, fractional final tiers and reversal in both directions.</summary>
+    /// <summary>Checks final goal percentages, fractional final tiers and reversal in both directions.</summary>
     /// <param name="direction">Sign of the intended change.</param>
     [TestCase(-1)]
     [TestCase(1)]
@@ -104,7 +104,8 @@ public class AchievementSourceTests
         source.Weights[Monday.AddDays(2)] = 80 + direction * 3.75;
         var midway = AchievementEngine.Calculate(source, Monday.AddDays(1));
         Assert.That(midway.Values[MilestoneHunter], Is.EqualTo(40));
-        Assert.That(midway.Values[GettingCloser], Is.EqualTo(75));
+        Assert.That(midway.Values.ContainsKey("a029"), Is.False);
+        Assert.That(midway.Values[DoubleVictory], Is.Zero);
         Assert.That(midway.Values[WeightJourney], Is.EqualTo(1.5m));
         Assert.That(midway.Values[RoadmapReady], Is.EqualTo(1));
         var reached = AchievementEngine.Calculate(source, Monday.AddDays(2));
@@ -144,7 +145,8 @@ public class AchievementSourceTests
         var summary = AchievementEngine.Evaluate(snapshot);
         var hunter = summary.Series.Single(s => s.Definition.Id == MilestoneHunter);
         Assert.That(hunter.Earned.Count(), Is.EqualTo(badges));
-        Assert.That(snapshot.Values[GettingCloser], Is.Zero);
+        Assert.That(snapshot.Values.ContainsKey("a029"), Is.False);
+        Assert.That(snapshot.Values[DoubleVictory], Is.Zero);
         Assert.That(snapshot.Values[RoadmapReady], Is.Zero);
         Assert.That(snapshot.Values[WeightJourney], Is.LessThanOrEqualTo(10));
         Assert.That(source.Weights, Has.Count.EqualTo(3));

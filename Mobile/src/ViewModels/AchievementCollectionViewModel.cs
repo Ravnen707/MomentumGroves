@@ -31,6 +31,19 @@ public class AchievementCollectionViewModel
         Category = Categories[0];
     }
 
+    /// <summary>Preserves scroll position when a refresh leaves the displayed series unchanged.</summary>
+    /// <param name="first">Last visible catalogue.</param>
+    /// <param name="second">Updated catalogue in display order.</param>
+    /// <returns>Whether progress, direction, applicable tiers and availability still match.</returns>
+    public static bool SameProgress(AchievementSummary first, AchievementSummary second)
+    {
+        return first.Series.Count == second.Series.Count && first.Series.Zip(second.Series).All(pair =>
+            pair.First.Definition.Id == pair.Second.Definition.Id &&
+            pair.First.Definition.Unit == pair.Second.Definition.Unit &&
+            pair.First.Definition.Badges[^1] == pair.Second.Definition.Badges[^1] &&
+            pair.First.Progress == pair.Second.Progress && pair.First.Unavailable == pair.Second.Unavailable);
+    }
+
     /// <summary>Selects a category while retaining the current collection filter.</summary>
     /// <param name="category">A label from this page's category grid.</param>
     /// <exception cref="ArgumentOutOfRangeException">The category does not belong to this page.</exception>

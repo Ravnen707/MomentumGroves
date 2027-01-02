@@ -1,6 +1,7 @@
-using System.Globalization;
 using MomentumGroves.Core.Models.Achievements;
+using MomentumGroves.Mobile.ViewModels;
 using MomentumGroves.Mobile.Views.Nutrition;
+using static MomentumGroves.Core.Achievements.AchievementCatalog;
 using static MomentumGroves.Mobile.Views.Nutrition.NutritionControls;
 
 namespace MomentumGroves.Mobile.Views;
@@ -17,20 +18,29 @@ public static class AchievementCard
         var active = state.Active;
         var amount = Math.Min(state.Progress, active.Threshold);
         var status = state.Completed ? "Completed" : $"Next badge +{active.Points:N0} MP";
-        var current = state.Completed ? active.Threshold.ToString("G29", CultureInfo.CurrentCulture) : Format(amount);
-        var detail = state.Unavailable ?? $"{current} / {active.Threshold:G29} {series.Unit}";
-        var progress = new ProgressBar { Progress = (double)(amount / active.Threshold) };
-        var badges = BadgeRow(owner, state);
-        var content = new VerticalStackLayout
+        var fill = series.Mastery ? NutritionLayout.Warning : NutritionLayout.Accent;
+        var progress = new NutritionProgress((double)(amount / active.Threshold), fill, track: "AchievementTrack");
+        var content = new VerticalStackLayout { Spacing = 5, Children = { Heading(state) } };
+        var description = series.Id switch
         {
-            Spacing = 5, Children = { Heading(state), Text(detail), progress, Text(status, true), badges }
+            WeightJourney => "Tracks weight change towards your target weight.",
+            MilestoneHunter => "Tracks progress from your starting weight to your final target weight.",
+            _ => null
         };
+        if (description != null)
+        {
+            content.Children.Add(Text(description, true));
+        }
+
+        content.Children.Add(Text(AchievementText.Detail(state)));
+        content.Children.Add(progress);
+        content.Children.Add(Text(status, true));
+        content.Children.Add(BadgeRow(owner, state));
         if (!series.Mastery)
         {
             return NutritionLayout.Surface(content, padding: 10);
         }
 
-        progress.SetDynamicResource(ProgressBar.ProgressColorProperty, NutritionLayout.Warning);
         var card = NutritionLayout.Surface(content, padding: 10);
         card.RemoveDynamicResource(Border.StrokeProperty);
         card.Stroke = new SolidColorBrush(Color.FromArgb("#D2A541"));
@@ -96,8 +106,7 @@ public static class AchievementCard
         var earned = state.Earned.Contains(badge);
         var status = earned ? "Earned" : "Locked";
         var series = state.Definition;
-        var requirement = series.Mastery ? $"Complete every other {series.Category} achievement."
-            : $"{badge.Threshold:G29} {series.Unit}";
+        var requirement = AchievementText.Milestone(series, badge, true);
         var details = $"{requirement}\n{badge.Points:N0} MP · {status}";
         var color = series.Mastery ? NutritionLayout.Warning : NutritionLayout.Accent;
         var button = new Button
@@ -126,7 +135,7 @@ public static class AchievementCard
         {
             Opacity = earned ? 1 : 0.5
         };
-        var label = Text(series.Mastery ? "Master" : badge.Threshold.ToString("G29", CultureInfo.CurrentCulture), !earned);
+        var label = Text(AchievementText.Milestone(series, badge), !earned);
         label.FontSize = 11;
         label.HorizontalTextAlignment = TextAlignment.Center;
         var face = new VerticalStackLayout
@@ -135,19 +144,5 @@ public static class AchievementCard
         };
         AutomationProperties.SetExcludedWithChildren(face, true);
         return face;
-    }
-
-    /// <summary>Displays fractional progress without rounding an incomplete badge up to its threshold.</summary>
-    /// <param name="value">Exact progress or milestone.</param>
-    /// <returns>Compact progress text.</returns>
-    private static string Format(decimal value)
-    {
-        var culture = CultureInfo.CurrentCulture;
-        if (value is > 0 and < 0.001m)
-        {
-            return "<" + 0.001m.ToString(culture);
-        }
-
-        return (decimal.Truncate(value * 1000) / 1000).ToString("0.###", culture);
     }
 }
