@@ -13,6 +13,8 @@ public sealed partial class LocalFoodStore : IFoodStore
 {
     private readonly string _path;
 
+    public event Action? ContentChanged;
+
     public LocalFoodStore() : this(FileSystem.AppDataDirectory)
     {
     }
@@ -233,8 +235,10 @@ public sealed partial class LocalFoodStore : IFoodStore
     }
 
     /// <summary>
-    /// Writes the private JSON database atomically.
+    /// Signals a local change after atomically replacing the private food database.
     /// </summary>
+    /// <param name="foods">Replacement standalone food library.</param>
+    /// <returns>Completion of atomic replacement and the local change signal.</returns>
     private async Task WriteAsync(List<FoodDto> foods)
     {
         var temporaryPath = _path + ".tmp";
@@ -245,5 +249,6 @@ public sealed partial class LocalFoodStore : IFoodStore
         }
 
         File.Move(temporaryPath, _path, true);
+        ContentChanged?.Invoke();
     }
 }

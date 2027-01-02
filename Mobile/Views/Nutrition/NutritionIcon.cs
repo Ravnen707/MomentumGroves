@@ -23,7 +23,8 @@ internal enum NutritionSymbol
     Plus,
     Health,
     More,
-    Barcode
+    Barcode,
+    Medal
 }
 
 internal sealed class NutritionIcon : GraphicsView
@@ -88,6 +89,14 @@ internal sealed class NutritionIcon : GraphicsView
 
             switch (_symbol)
             {
+                case NutritionSymbol.Medal:
+                    canvas.DrawCircle(12, 9, 6);
+                    canvas.DrawCircle(12, 9, 3);
+                    canvas.DrawLine(8, 14, 6, 22);
+                    canvas.DrawLine(6, 22, 12, 19);
+                    canvas.DrawLine(12, 19, 18, 22);
+                    canvas.DrawLine(18, 22, 16, 14);
+                    break;
                 case NutritionSymbol.More:
                     canvas.FillColor = _color;
                     canvas.FillCircle(5, 12, 2);

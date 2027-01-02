@@ -152,11 +152,46 @@ partial class DiaryEditorPage
         }
     }
 
-    /// <summary>Protects the editor while a write awaits acknowledgement.</summary>
+    /// <summary>Guards removal of the editor, including a section reset from a child page.</summary>
+    /// <param name="host">The visible page presenting the confirmation.</param>
+    /// <param name="navigate">Removes the editor after approval.</param>
+    /// <returns>Whether the requested navigation completed.</returns>
+    public Task<bool> LeaveAsync(Page host, Func<Task<bool>> navigate)
+    {
+        return _active.Submitting
+            ? Task.FromResult(false)
+            : _meal.LeaveAsync(_active.Finished, () => host.DisplayAlert("Unregistered intake",
+                "Are you sure you want to leave? You have unregistered intake.", "Leave", "Stay"), navigate);
+    }
+
+    /// <summary>Handles toolbar, Android and form cancellation without removing the draft on Stay.</summary>
+    /// <returns>Completion of the guarded back request.</returns>
+    public async Task RequestBackAsync()
+    {
+        try
+        {
+            await LeaveAsync(this, async () =>
+            {
+                if (!_visible || Navigation.NavigationStack.LastOrDefault() != this)
+                {
+                    return false;
+                }
+
+                return await Navigation.PopAsync() == this;
+            });
+        }
+        catch (Exception exception)
+        {
+            await DisplayAlert("Unable to go back", Error(exception), "OK");
+        }
+    }
+
+    /// <summary>Routes device Back through the same confirmation as the toolbar.</summary>
     /// <returns>Whether the page handled Back.</returns>
     protected override bool OnBackButtonPressed()
     {
-        return _active.Submitting || base.OnBackButtonPressed();
+        _ = RequestBackAsync();
+        return true;
     }
 
     /// <summary>Invalidates queued searches and detail reads while retaining the draft.</summary>

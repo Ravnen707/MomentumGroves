@@ -6,7 +6,7 @@ namespace MomentumGroves.Mobile.Data.Local;
 
 public sealed partial class LocalFoodStore
 {
-    /// <summary>Reads or atomically updates the device library under the same gate as pending food transfers.</summary>
+    /// <summary>Reads or replaces the device library and signals committed edits under the food transfer gate.</summary>
     /// <param name="change">Optional change to validate and apply before replacing the document.</param>
     /// <param name="token">Cancels an obsolete read or uncommitted write.</param>
     /// <returns>The consistent device library snapshot.</returns>
@@ -35,6 +35,7 @@ public sealed partial class LocalFoodStore
                 }
 
                 File.Move(temporary, path, true);
+                ContentChanged?.Invoke();
                 Interlocked.Increment(ref _syncRevision);
             }
 

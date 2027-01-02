@@ -47,6 +47,21 @@ local.properties
 *.sql.bak
 *.bak
 
+# Ignore SQL dumps and local queries except for the approved deployment scripts.
+*.sql
+!/docs/sql/disable-momentum-groves-mobile.sql
+!/docs/sql/momentum-groves-mobile.sql
+!/docs/sql/momentum-groves-mobile-achievements.sql
+!/docs/sql/momentum-groves-mobile-library.sql
+!/docs/sql/momentum-groves-mobile-nutrition-breaks.sql
+!/docs/sql/momentum-groves-mobile-nutrition-sync.sql
+!/docs/sql/momentum-groves-mobile-nutrition.sql
+!/docs/sql/momentum-groves-mobile-training-completion.sql
+!/docs/sql/momentum-groves-mobile-weight.sql
+!/docs/sql/momentum-groves-training-storage.sql
+!/docs/sql/verify-momentum-groves-mobile.sql
+!/docs/sql/verify-momentum-groves-training-storage.sql
+
 # This app's private food data (including copied/exported data)
 foods.json
 foods.json.*

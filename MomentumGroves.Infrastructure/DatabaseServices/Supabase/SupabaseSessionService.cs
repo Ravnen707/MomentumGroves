@@ -33,6 +33,18 @@ public sealed partial class SupabaseSessionService
         _auth = new Api($"{configuration.Url}/auth/v1", new Dictionary<string, string> { ["apikey"] = configuration.Key }, http);
     }
 
+    /// <summary>Resolves the authenticated user ID for a sequence of account-bound calls.</summary>
+    /// <param name="token">Cancels waiting for the session.</param>
+    /// <returns>The confirmed account identifier without exposing a credential.</returns>
+    public Task<string> RequireAccountIdAsync(CancellationToken token)
+    {
+        return UseAsync(async () =>
+        {
+            var session = await RequireSessionAsync(null).ConfigureAwait(false);
+            return session.User!.Id!;
+        }, token);
+    }
+
     /// <summary>Restores the project account and renews expired credentials when connected.</summary>
     /// <returns>The stored email or account identifier, including during an outage, or null when signed out.</returns>
     /// <exception cref="DataStoreException">Secure storage is unavailable or the session was revoked.</exception>
@@ -170,7 +182,10 @@ public sealed partial class SupabaseSessionService
         return string.IsNullOrWhiteSpace(json) ? throw new DataStoreException("Supabase returned an empty response.") : json;
     }
 
-    /// <summary>Checks session ownership inside the gate before dispatching a typed or raw RPC.</summary>
+    /// <summary>Reports a successful transport response by RPC name only, after releasing the session gate.</summary>
+    public event Action<string>? RpcCompleted;
+
+    /// <summary>Checks session ownership and signals successful RPC responses outside the session gate.</summary>
     /// <param name="name">Exposed function name.</param>
     /// <param name="parameters">Named function arguments.</param>
     /// <param name="token">Cancels obsolete requests.</param>
@@ -180,14 +195,17 @@ public sealed partial class SupabaseSessionService
     /// <exception cref="DataStoreException">The session is missing or belongs to a different account.</exception>
     /// <exception cref="NutritionConnectionException">The nutrition operation must be retried.</exception>
     /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
-    private Task<string> RequestAsync(string name, object parameters, CancellationToken token, string? expectedAccount, bool nutrition)
+    private async Task<string> RequestAsync(string name, object parameters, CancellationToken token, string? expectedAccount,
+        bool nutrition)
     {
-        return UseAsync(async () =>
+        var response = await UseAsync(async () =>
         {
             var session = await RequireSessionAsync(expectedAccount).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             return await SendRpcAsync(session, name, parameters, token).ConfigureAwait(false);
-        }, token, classifyNutritionTransport: nutrition);
+        }, token, classifyNutritionTransport: nutrition).ConfigureAwait(false);
+        RpcCompleted?.Invoke(name);
+        return response;
     }
 
     /// <summary>

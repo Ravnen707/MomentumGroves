@@ -43,8 +43,9 @@ internal sealed class NutritionView : ContentView
     /// <param name="host">The page owning alerts and navigation.</param>
     /// <param name="model">The shared date and confirmed diary snapshot.</param>
     /// <param name="diary">Whether to display consumption history.</param>
+    /// <param name="achievements">Optional achievement shortcut for the overview header.</param>
     public NutritionView(SupabaseNutritionStore store, ContentPage host, NutritionDayViewModel model,
-        bool diary = false)
+        bool diary = false, View? achievements = null)
     {
         _host = host;
         _store = store;
@@ -109,11 +110,12 @@ internal sealed class NutritionView : ContentView
         {
             list.ItemsSource = Array.Empty<DiaryEntry>();
             header.Children.Insert(0,
-                NutritionLayout.Banner("Nutrition", "Monitoring and nutritional overview", NutritionSymbol.Calories));
+                NutritionLayout.Banner(
+                "Nutrition", "Monitoring and nutritional overview", NutritionSymbol.Calories, achievements));
             header.Children.Add(IconButton(Action("Pending changes", OpenPendingAsync), NutritionSymbol.Queue));
         }
 
-        Content = new Grid { Padding = new Thickness(14, 12, 14, 0), Children = { list } };
+        Content = new Grid { Padding = NutritionLayout.SectionPadding, Children = { list } };
     }
 
     private DateOnly Date => _model.SelectedDate;

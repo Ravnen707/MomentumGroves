@@ -14,7 +14,6 @@ namespace MomentumGroves.Mobile.ViewModels;
 
 internal sealed partial class NutritionLibraryViewModel
 {
-    private const int FoodBatchSize = 100;
     private readonly List<NutritionChoice> _pending = [];
     private readonly SupabaseNutritionStore? _store;
     private readonly IFoodStore _foods;
@@ -49,25 +48,23 @@ internal sealed partial class NutritionLibraryViewModel
         _localRevision = (foods as LocalFoodStore)?.SyncRevision ?? 0;
     }
 
-    /// <summary>Buffers the next display page, resolves serving cards and checks ambiguous full food batches.</summary>
+    /// <summary>Buffers the next display page and resolves serving cards.</summary>
     /// <param name="token">Cancels a superseded library request.</param>
     /// <returns>The task that prepares the next page without consuming its rows.</returns>
     /// <exception cref="DataStoreException">A library or source read failed or the cursor did not advance.</exception>
     public async Task PrepareBrowserPageAsync(CancellationToken token)
     {
-        // Only mobile_foods lacks an explicit continuation flag at its batch limit.
-        var checkBoundary = _provider.IsCloud && Kind == NutritionLibraryKind.Foods && Query.Length == 0;
-        var required = checkBoundary ? PageSize + 1 : PageSize;
-        while (_pending.Count < required && (!Loaded || NextCursor is not null))
+        while (_pending.Count < PageSize && (!Loaded || NextCursor is not null))
         {
-            var (items, cursor) = await ReadAsync(token);
+            var (items, cursor) = await ReadAsync(token, newestFoods: true);
             token.ThrowIfCancellationRequested();
             if (!CurrentAccount || LocalFoodsChanged)
             {
                 return;
             }
 
-            if (cursor <= NextCursor)
+            var descending = _provider.IsCloud && Kind == NutritionLibraryKind.Foods;
+            if (descending ? cursor is <= 0 || cursor >= NextCursor : cursor <= NextCursor)
             {
                 throw new DataStoreException("The library cursor did not advance. Reopen the library.");
             }
@@ -95,8 +92,9 @@ internal sealed partial class NutritionLibraryViewModel
     /// Fetches exactly one cursor page without changing state until it succeeds.
     /// </summary>
     /// <param name="token">Cancels an obsolete browse request.</param>
+    /// <param name="newestFoods">Request descending food matches for library browsing.</param>
     /// <returns>The page rows and next cursor.</returns>
-    public async Task<(NutritionChoice[] Items, long? Cursor)> ReadAsync(CancellationToken token)
+    public async Task<(NutritionChoice[] Items, long? Cursor)> ReadAsync(CancellationToken token, bool newestFoods = false)
     {
         if (!_provider.IsCloud)
         {
@@ -120,34 +118,32 @@ internal sealed partial class NutritionLibraryViewModel
                 return (page.Items.ToArray(), page.NextOffset);
             }
 
-            var matches = SearchPage(saved, food => food.Name, query, offset);
+            // Local creation appends to the JSON list and edits replace a record in place.
+            saved.Reverse();
+            var filtered = saved.Where(food => food.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+            var matches = PageMatches(filtered, offset);
             return (matches.Items.Select(LocalChoice).ToArray(), matches.NextOffset);
         }
 
         var store = _store ?? throw new DataStoreException("This library requires Supabase.");
-        if (Query.Length > 0)
+        if (Kind == NutritionLibraryKind.Foods || Query.Length > 0)
         {
-            var results = await store.SearchAsync(Kind, Query, NextCursor, token);
+            var results = await store.SearchAsync(Kind, Query, NextCursor, token, newestFoods || Query.Length == 0);
             token.ThrowIfCancellationRequested();
             Cached = results.IsCached;
             return (results.Items.Select(SearchChoice).ToArray(), results.NextAfterId);
         }
 
-        switch (Kind)
+        if (Kind == NutritionLibraryKind.Recipes)
         {
-            case NutritionLibraryKind.Recipes:
-                var recipes = await store.ReadRecipesAsync(null, NextCursor, token).ConfigureAwait(false);
-                Cached = recipes.IsCached;
-                return (recipes.Items.Select(RecipeChoice).ToArray(), recipes.NextAfterId);
-            case NutritionLibraryKind.Servings:
-                var servings = await store.ReadServingsAsync(null, NextCursor, token).ConfigureAwait(false);
-                Cached = servings.IsCached;
-                return (servings.Items.Select(ServingChoice).ToArray(), servings.NextAfterId);
-            default:
-                Cached = false;
-                var foods = await store.ReadFoodsAsync(NextCursor, token, () => Cached = true).ConfigureAwait(false);
-                return (foods.Select(FoodChoice).ToArray(), foods.Count == FoodBatchSize ? foods[^1].Id : null);
+            var recipes = await store.ReadRecipesAsync(null, NextCursor, token).ConfigureAwait(false);
+            Cached = recipes.IsCached;
+            return (recipes.Items.Select(RecipeChoice).ToArray(), recipes.NextAfterId);
         }
+
+        var servingsPage = await store.ReadServingsAsync(null, NextCursor, token).ConfigureAwait(false);
+        Cached = servingsPage.IsCached;
+        return (servingsPage.Items.Select(ServingChoice).ToArray(), servingsPage.NextAfterId);
     }
 
     /// <summary>Displays pending servings from their actual source without a second nutrition record.</summary>

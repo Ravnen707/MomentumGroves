@@ -50,7 +50,7 @@ In the root and application READMEs, **Last release** links directly to the most
 
 Update only the selected category and its Last release links, plus the outgoing archive and its README link when preparing a new major.
 
-On verified publication of a new major, keep only notes from that major series in `CURRENT_MINOR.md` and `CURRENT_PATCH.md`. Archive outgoing entries unchanged under `docs/releases/` by version, identifying unpublished drafts separately. Verify each copy before replacing the old entry with a heading showing the current application version and category, followed by a sentence stating that there are no notes for that category. Never redirect an empty category to another file. Preserve any entries already prepared for the new series.
+Only published major releases belong in `docs/releases/`, with one file per outgoing major numbered by major alone. Minor and patch notes, including drafts, live only in `CURRENT_MINOR.md` and `CURRENT_PATCH.md`. Never archive them. On verified publication of a new major, reset prior-series entries in place. Replace each obsolete entry with a heading showing the current application version and category, followed by a sentence stating that there are no notes for that category. Never redirect an empty category to another file. Preserve any entries already prepared for the new series.
 
 ## Manual dispatch inputs
 

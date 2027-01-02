@@ -165,16 +165,19 @@ internal sealed partial class SupabaseNutritionStore
     /// <param name="query">The search text.</param>
     /// <param name="cursor">The last match ID.</param>
     /// <param name="token">Cancels obsolete reads.</param>
+    /// <param name="newestFoods">Use the descending My Foods feed independently of intake search caches.</param>
     /// <returns>The matching page.</returns>
     public Task<LibraryPage<NutritionSearchHit>> SearchAsync(NutritionLibraryKind kind, string query, long? cursor,
-        CancellationToken token)
+        CancellationToken token, bool newestFoods = false)
     {
         var queryHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(query)));
-        return ReadWithCacheAsync($"search-{kind}-{queryHash}-{cursor ?? 0}.json",
+        var cacheKey = newestFoods && kind == NutritionLibraryKind.Foods ? "foods_newest" : kind.ToString();
+        var library = cacheKey.ToLowerInvariant();
+        return ReadWithCacheAsync($"search-{cacheKey}-{queryHash}-{cursor ?? 0}.json",
             account => _session.CallNutritionAsync<LibraryPage<NutritionSearchHit>>("mobile_search_nutrition_library",
                 new
                 {
-                    library = kind.ToString().ToLowerInvariant(), search_text = query, after_id = cursor ?? 0,
+                    library, search_text = query, after_id = cursor ?? 0,
                     page_size = 25
                 }, "ok", token, account),
             token, page => page with { IsCached = true });

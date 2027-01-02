@@ -32,6 +32,11 @@
         <Compile Include="../../src/Infrastructure/Supabase/*.cs" LinkBase="Application/Infrastructure/Supabase" />
         <Compile Include="../../src/Models/Weight*.cs;../../src/Models/ScannedFood.cs" LinkBase="Application/Models" />
         <Compile Include="../../src/Data/Weight/WeightStore.cs" LinkBase="Application/Data/Weight" />
+        <Compile Include="../../src/ViewModels/SectionNavigationViewModel.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/Models/LocalAchievementSnapshot.cs" LinkBase="Application/Models" />
+        <Compile Include="../../src/Service/AchievementMonitor.cs" LinkBase="Application/Service" />
+        <Compile Include="../../src/ViewModels/AchievementCollectionViewModel.cs" LinkBase="Application/ViewModels" />
+        <Compile Include="../../src/ViewModels/AchievementText.cs" LinkBase="Application/ViewModels" />
         <Compile Include="../../src/ViewModels/WeightProgressViewModel.cs" LinkBase="Application/ViewModels" />
         <Compile Include="../../src/ViewModels/NutritionLibraryViewModel*.cs" LinkBase="Application/ViewModels" />
         <Compile Include="../../src/ViewModels/ServingCreationViewModel.cs" LinkBase="Application/ViewModels" />

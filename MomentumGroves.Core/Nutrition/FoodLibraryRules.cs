@@ -22,8 +22,18 @@ public static class FoodLibraryRules
     public static (TEntry[] Items, int? NextOffset) SearchPage<TEntry>(IEnumerable<TEntry> entries,
         Func<TEntry, string> name, string query, int offset)
     {
-        var matches = entries.Where(item => name(item).Contains(query, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(name).Skip(offset).Take(PageSize + 1).ToArray();
+        var filtered = entries.Where(item => name(item).Contains(query, StringComparison.OrdinalIgnoreCase));
+        return PageMatches(filtered.OrderBy(name), offset);
+    }
+
+    /// <summary>Pages matching records in the supplied display order with one row of lookahead.</summary>
+    /// <typeparam name="TEntry">The library record type.</typeparam>
+    /// <param name="entries">Filtered records in display order.</param>
+    /// <param name="offset">The number of matches already displayed.</param>
+    /// <returns>The current page and an offset only if more records remain.</returns>
+    public static (TEntry[] Items, int? NextOffset) PageMatches<TEntry>(IEnumerable<TEntry> entries, int offset)
+    {
+        var matches = entries.Skip(offset).Take(PageSize + 1).ToArray();
         if (matches.Length <= PageSize)
         {
             return (matches, null);

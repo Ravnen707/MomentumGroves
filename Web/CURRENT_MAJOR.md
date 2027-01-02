@@ -31,4 +31,4 @@ Shared calculations, validation and business rules now provide a common foundati
 ## Mobile integration
 
 - PC sync validates incoming food measurements and serving quantities using the same nutrition rules as the editors.
-- The [Supabase library migration](docs/sql/momentum-groves-mobile-library.sql) adds Mobile recipe and serving management and checks the existing serving creation function and permissions. Follow the [deployment order](docs/mobile-nutrition-integration.md) before enabling Mobile management. Standalone SQLite installations need no library migration.
+- The [Supabase library migration](../Mobile/docs/sql/momentum-groves-mobile-library.sql) adds Mobile recipe and serving management and checks the existing serving creation function and permissions. Follow the [deployment order](docs/mobile-nutrition-integration.md) before enabling Mobile management. Standalone SQLite installations need no library migration.

@@ -1,3 +1,4 @@
+using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.Views.Nutrition;
 using MomentumGroves.Mobile.Service.Supabase;
 using MomentumGroves.Mobile.Views;
@@ -59,12 +60,13 @@ public partial class App : Application
         return CreateNavigationWindow(homePage);
     }
 
-    /// <summary>Registers nutrition replay independently of the production update lifecycle.</summary>
+    /// <summary>Attaches foreground achievement tracking and nutrition replay to the application window.</summary>
     /// <param name="navigation">The shell retaining the application's section stacks.</param>
     /// <returns>The window with launch and foreground synchronization enabled.</returns>
     private Window CreateSyncWindow(HomePage navigation)
     {
         var window = new Window(navigation);
+        _ = new AchievementNotifications(window, _services.GetRequiredService<AchievementMonitor>());
         window.Created += (_, _) => StartNutritionSync();
         window.Resumed += (_, _) => StartNutritionSync();
         return window;

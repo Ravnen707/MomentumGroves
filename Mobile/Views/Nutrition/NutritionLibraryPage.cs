@@ -89,6 +89,13 @@ internal sealed partial class NutritionLibraryPage : ContentPage
         };
     }
 
+    /// <summary>Clears any filter hiding a newly saved product before returning to My Foods.</summary>
+    public void FoodCreated()
+    {
+        _query.Text = "";
+        _reload = true;
+    }
+
     /// <summary>Refreshes the current query after the creation form closes.</summary>
     /// <param name="open">Opens a new record or barcode scanner.</param>
     /// <returns>The navigation task.</returns>
@@ -253,12 +260,18 @@ internal sealed partial class NutritionLibraryPage : ContentPage
         }
     }
 
-    /// <summary>Displays the next buffered rows once, including a full page available during a failed lookahead.</summary>
+    /// <summary>Appends buffered results and positions a fresh food list at its newest match.</summary>
     private void AppendPage()
     {
+        var firstPage = _matches.Count == 0;
         foreach (var item in _model.TakeBrowserPage())
         {
             _matches.Add(item);
+        }
+
+        if (firstPage && _matches.Count > 0 && _model.Kind == NutritionLibraryKind.Foods)
+        {
+            _results.ScrollTo(0, position: ScrollToPosition.Start, animate: false);
         }
     }
 
