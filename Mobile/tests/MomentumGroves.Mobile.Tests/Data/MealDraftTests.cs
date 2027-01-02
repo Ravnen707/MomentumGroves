@@ -24,6 +24,99 @@ public class MealDraftTests
             _ => Task.FromResult(((object?)source, cached)));
     }
 
+    /// <summary>Stay preserves the entire snapshot and Leave completes only the requested section change.</summary>
+    /// <param name="destination">The selected tab, including the active Foods tab.</param>
+    /// <returns>Completion of both confirmation choices.</returns>
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public async Task SectionResetWaitsForMealDecision(int destination)
+    {
+        var navigation = new SectionNavigationViewModel();
+        var meal = new MealDraftViewModel();
+        var template = DiaryPortions.Create(Date, false, null);
+        var oats = Card(Food);
+        oats.Update(48, null);
+        meal.Add(oats);
+        meal.Add(Card(Drink));
+        var original = meal.Build(template, "Breakfast", "After training");
+        var active = 1;
+        var depth = 3;
+        var prompts = 0;
+        foreach (var leave in new[] { false, true })
+        {
+            await navigation.SelectAsync(active, destination, depth, () => meal.LeaveAsync(false, () =>
+            {
+                prompts++;
+                return Task.FromResult(leave);
+            }, () =>
+            {
+                depth = 1;
+                return Task.FromResult(true);
+            }), index => active = index);
+
+            if (!leave)
+            {
+                Assert.That(active, Is.EqualTo(1));
+                Assert.That(depth, Is.EqualTo(3));
+                Assert.That(JsonNode.DeepEquals(original, meal.Build(template, "Breakfast", "After training")), Is.True);
+            }
+        }
+
+        Assert.That(prompts, Is.EqualTo(2));
+        Assert.That(active, Is.EqualTo(destination));
+        Assert.That(depth, Is.EqualTo(1));
+        Assert.That(meal.Count, Is.Zero);
+    }
+
+    /// <summary>Back skips confirmation for empty, removed and registered intake.</summary>
+    /// <param name="finished">Whether the registration has completed.</param>
+    /// <returns>Completion of the back action.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task BackSkipsConfirmationWhenNoIntakeIsPending(bool finished)
+    {
+        var meal = new MealDraftViewModel();
+        var item = Card(Drink);
+        meal.Add(item);
+        if (!finished)
+        {
+            meal.Remove(item);
+        }
+
+        var popped = false;
+        var left = await meal.LeaveAsync(finished, () => throw new AssertionException("Unexpected confirmation."),
+            () => Task.FromResult(popped = true));
+        Assert.That(left && popped, Is.True);
+        Assert.That(meal.Count, Is.Zero);
+    }
+
+    /// <summary>Repeated Back, Stay and a cancelled pop preserve the draft until a successful Leave.</summary>
+    /// <returns>Completion of the serialized back attempts.</returns>
+    [Test]
+    public async Task BackDiscardsOnlyAfterConfirmedPop()
+    {
+        var meal = new MealDraftViewModel();
+        meal.Add(Card(Food));
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var back = meal.LeaveAsync(false, () => decision.Task, () => throw new AssertionException("Unexpected pop."));
+        Assert.That(await meal.LeaveAsync(false, () => throw new AssertionException("Duplicate dialog."),
+            () => throw new AssertionException("Duplicate pop.")), Is.False);
+        decision.SetResult(false);
+        Assert.That(await back, Is.False);
+        Assert.That(meal.Count, Is.EqualTo(1));
+        var failure = new InvalidOperationException("Pop failed.");
+        var error = Assert.ThrowsAsync<InvalidOperationException>(() =>
+            meal.LeaveAsync(false, () => Task.FromResult(true), () => Task.FromException<bool>(failure)));
+        Assert.That(error, Is.SameAs(failure));
+        Assert.That(meal.Count, Is.EqualTo(1));
+        Assert.That(await meal.LeaveAsync(false, () => Task.FromResult(true), () => Task.FromResult(false)), Is.False);
+        Assert.That(meal.Count, Is.EqualTo(1));
+        Assert.That(await meal.LeaveAsync(false, () => Task.FromResult(true), () => Task.FromResult(true)), Is.True);
+        Assert.That(meal.Count, Is.Zero);
+    }
+
     /// <summary>Checks that mass, volume and all nutrients survive one named diary snapshot.</summary>
     [Test]
     public void MixedMealKeepsIndependentMeasurementsAndStableIdentity()

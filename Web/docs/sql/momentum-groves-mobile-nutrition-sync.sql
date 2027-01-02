@@ -19,10 +19,27 @@ DECLARE
     needle text := lower(btrim(search_text));
 BEGIN
     PERFORM mobile_require_account();
-    IF library IS NULL OR library NOT IN ('foods', 'recipes', 'servings')
-        OR needle IS NULL OR length(needle) NOT BETWEEN 1 AND 200
+    IF library IS NULL OR library NOT IN ('foods', 'foods_newest', 'recipes', 'servings')
+        OR needle IS NULL OR length(needle) > 200 OR (library <> 'foods_newest' AND needle = '')
         OR after_id IS NULL OR after_id < 0 OR page_size IS NULL OR page_size NOT BETWEEN 1 AND 100 THEN
         RETURN '{"status":"invalid"}'::jsonb;
+    END IF;
+
+    -- Keep ascending cursors valid for installed clients. Food IDs are assigned on insert and survive edits.
+    IF library = 'foods_newest' THEN
+        RETURN (
+            WITH candidates AS (
+                SELECT id, name, unit, kcal, protein, carbs, fat, fiber
+                FROM customfoods
+                WHERE (after_id = 0 OR id < after_id) AND (needle = '' OR strpos(lower(name), needle) > 0)
+                ORDER BY id DESC LIMIT page_size + 1
+            ), page AS (SELECT * FROM candidates ORDER BY id DESC LIMIT page_size)
+            SELECT jsonb_build_object('status', 'ok', 'items',
+                coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'source', to_jsonb(page))
+                    ORDER BY id DESC), '[]'::jsonb),
+                'nextAfterId', CASE WHEN (SELECT count(*) FROM candidates) > page_size THEN min(id) END)
+            FROM page
+        );
     END IF;
 
     RETURN (

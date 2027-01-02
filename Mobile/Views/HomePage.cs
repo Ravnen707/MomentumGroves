@@ -12,6 +12,7 @@ public sealed class HomePage : Shell
 {
     private readonly IServiceProvider _services;
     private readonly DataProvider _provider;
+    private readonly SectionNavigationViewModel _navigation = new();
     private readonly TabBar _sections = new();
     private const int NutritionIndex = 0;
     private const int MoreIndex = 3;
@@ -363,7 +364,7 @@ public sealed class HomePage : Shell
     /// <returns>The guarded section push.</returns>
     public static async Task PushSectionAsync(Page source, Page destination)
     {
-        if (source.Window?.Page is not HomePage home || home.CurrentPage != source || home._pushing ||
+        if (source.Window?.Page is not HomePage home || home.CurrentPage != source || home._pushing || home._navigation.IsSelecting ||
             source.Navigation.ModalStack.Count != 0 || source.Navigation.NavigationStack.Contains(destination))
         {
             return;
@@ -395,6 +396,10 @@ public sealed class HomePage : Shell
         SetTabBarIsVisible(page, false);
         page.ControlTemplate = new ControlTemplate(() => SectionLayout(section));
         page.PropertyChanged += UpdateBackButton;
+        if (page is DiaryEditorPage)
+        {
+            ConfigureBackButton(page);
+        }
     }
 
     /// <summary>Mirrors the page's write guard in the Shell toolbar.</summary>
@@ -404,9 +409,22 @@ public sealed class HomePage : Shell
     {
         if (args.PropertyName == NavigationPage.HasBackButtonProperty.PropertyName && sender is ContentPage page)
         {
-            var enabled = NavigationPage.GetHasBackButton(page);
-            SetBackButtonBehavior(page, new BackButtonBehavior { IsEnabled = enabled, IsVisible = enabled });
+            ConfigureBackButton(page);
         }
+    }
+
+    /// <summary>Preserves the editor confirmation command across submission and failed retries.</summary>
+    /// <param name="page">The page owning the toolbar.</param>
+    private static void ConfigureBackButton(ContentPage page)
+    {
+        var enabled = NavigationPage.GetHasBackButton(page);
+        var behavior = new BackButtonBehavior { IsEnabled = enabled, IsVisible = enabled };
+        if (page is DiaryEditorPage editor)
+        {
+            behavior.Command = new Command(async () => await editor.RequestBackAsync());
+        }
+
+        SetBackButtonBehavior(page, behavior);
     }
 
     /// <summary>Allocates separate content and navigation rows so the last control remains reachable.</summary>
@@ -428,34 +446,69 @@ public sealed class HomePage : Shell
         return root;
     }
 
-    /// <summary>Changes the active stack without pushing or popping any of its pages.</summary>
+    /// <summary>Resets the active Shell stack before switching sections or reselecting its root.</summary>
     /// <param name="index">The requested main section.</param>
-    private void SelectSection(int index)
+    /// <returns>Completion of the guarded selection.</returns>
+    private async Task SelectSectionAsync(int index)
     {
         if (_opening || _pushing || _nutrition?.Busy == true || Window?.Page != this ||
-            CurrentPage is not { } current ||
-            !NavigationPage.GetHasBackButton(current) || current.Navigation.ModalStack.Count != 0)
+            CurrentPage is not { } current || !NavigationPage.GetHasBackButton(current) ||
+            current.Navigation.ModalStack.Count != 0)
         {
             return;
         }
 
-        if (_accountRevision != _provider.AccountRevision)
+        var section = _sections.CurrentItem;
+        var origin = _sections.Items.IndexOf(section);
+        try
         {
-            BuildAccountSections();
+            await _navigation.SelectAsync(origin, index, section.Stack.Count,
+                () => ReturnToRootAsync(section, current), target =>
+                {
+                    if (_accountRevision != _provider.AccountRevision)
+                    {
+                        BuildAccountSections();
+                    }
+
+                    if (CurrentPage is ContentPage root)
+                    {
+                        SectionScroll.Remember(root);
+                    }
+
+                    _sections.CurrentItem = _sections.Items[target];
+                });
+        }
+        catch (Exception exception)
+        {
+            await DisplayAlert("Unable to switch sections", Error(exception), "OK");
+        }
+    }
+
+    /// <summary>Checks the full outgoing stack for a registration beneath a one-off entry form.</summary>
+    /// <param name="section">The section owning the request.</param>
+    /// <param name="current">The visible page when the button was pressed.</param>
+    /// <returns>Whether Shell reached the original section root.</returns>
+    private Task<bool> ReturnToRootAsync(ShellSection section, Page current)
+    {
+        var editor = section.Stack.OfType<DiaryEditorPage>().LastOrDefault();
+        return editor == null
+            ? PopSectionAsync(section, current)
+            : editor.LeaveAsync(current, () => PopSectionAsync(section, current));
+    }
+
+    /// <summary>Awaits the active stack reset and checks that Shell accepted it before changing tabs.</summary>
+    /// <param name="section">The outgoing section.</param>
+    /// <param name="current">The page that initiated navigation.</param>
+    /// <returns>Whether the active stack now contains just its root.</returns>
+    private async Task<bool> PopSectionAsync(ShellSection section, Page current)
+    {
+        if (CurrentPage != current || section != _sections.CurrentItem || !NavigationPage.GetHasBackButton(current))
+        {
+            return false;
         }
 
-        var target = _sections.Items[index];
-        if (_sections.CurrentItem == target)
-        {
-            return;
-        }
-
-        if (current is ContentPage page)
-        {
-            SectionScroll.Remember(page);
-        }
-
-        _sections.CurrentItem = target;
+        await current.Navigation.PopToRootAsync(false);
+        return section == _sections.CurrentItem && section.Stack.Count == 1;
     }
 
     /// <summary>Creates a labelled native tab button with a highlighted selected icon.</summary>
@@ -489,13 +542,7 @@ public sealed class HomePage : Shell
         }
 
         SemanticProperties.SetDescription(button, selected ? $"{title}, selected" : title);
-        button.Clicked += (_, _) =>
-        {
-            if (index != section)
-            {
-                SelectSection(index);
-            }
-        };
+        button.Clicked += async (_, _) => await SelectSectionAsync(index);
         return new Grid { Children = { button, face } };
     }
 
@@ -508,9 +555,15 @@ public sealed class HomePage : Shell
             return base.OnBackButtonPressed();
         }
 
-        if (_opening || _pushing || _nutrition?.Busy == true ||
+        if (_navigation.IsSelecting || _opening || _pushing || _nutrition?.Busy == true ||
             CurrentPage is { } page && !NavigationPage.GetHasBackButton(page))
         {
+            return true;
+        }
+
+        if (CurrentPage is DiaryEditorPage editor)
+        {
+            _ = editor.RequestBackAsync();
             return true;
         }
 
@@ -519,7 +572,7 @@ public sealed class HomePage : Shell
             return base.OnBackButtonPressed();
         }
 
-        SelectSection(NutritionIndex);
+        _ = SelectSectionAsync(NutritionIndex);
         return true;
     }
 }

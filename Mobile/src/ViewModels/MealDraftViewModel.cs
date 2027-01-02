@@ -12,6 +12,42 @@ public class MealDraftViewModel
     private readonly List<MealItemViewModel> _items = [];
     public int Count => _items.Count;
 
+    private bool _leaving;
+
+    /// <summary>Confirms a pending registration and discards its portions only after navigation succeeds.</summary>
+    /// <param name="finished">Whether the meal was saved or queued.</param>
+    /// <param name="confirm">Asks whether to leave the unfinished registration.</param>
+    /// <param name="navigate">Attempts the requested back or section navigation.</param>
+    /// <returns>Whether the editor was removed from its stack.</returns>
+    public async Task<bool> LeaveAsync(bool finished, Func<Task<bool>> confirm, Func<Task<bool>> navigate)
+    {
+        if (_leaving)
+        {
+            return false;
+        }
+
+        _leaving = true;
+        try
+        {
+            if (!finished && Count > 0 && !await confirm())
+            {
+                return false;
+            }
+
+            if (!await navigate())
+            {
+                return false;
+            }
+
+            _items.Clear();
+            return true;
+        }
+        finally
+        {
+            _leaving = false;
+        }
+    }
+
     /// <summary>Adds an independent card, including repeated selections of the same record.</summary>
     /// <param name="item">The selected library portion.</param>
     public void Add(MealItemViewModel item)

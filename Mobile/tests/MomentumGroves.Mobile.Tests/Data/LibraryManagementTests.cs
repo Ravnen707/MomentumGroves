@@ -5,6 +5,7 @@ using MomentumGroves.Mobile.DTO;
 using MomentumGroves.Mobile.DTO.Nutrition;
 using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.ViewModels;
+using MomentumGroves.Mobile.Tests.Infrastructure;
 using MomentumGroves.Models;
 
 namespace MomentumGroves.Mobile.Tests.Data;
@@ -138,7 +139,7 @@ public class LibraryManagementTests
     [Test]
     public async Task LibrarySearchResetsAfterTwoPagesAndFindsUnloadedEntries()
     {
-        var foods = Enumerable.Range(1, 21).Select(index => new FoodDto { Name = index == 21 ? "Yam" : "Apple" }).ToList();
+        var foods = Enumerable.Range(1, 21).Select(index => new FoodDto { Name = index == 1 ? "Yam" : "Apple" }).ToList();
         foreach (var food in foods)
         {
             await _store.SaveAsync(food);
@@ -152,12 +153,56 @@ public class LibraryManagementTests
         var second = browser.TakeBrowserPage();
         Assert.That(second, Has.Length.EqualTo(10));
         Assert.That(first.Concat(second).Select(row => ((FoodDto)row.Source).Id),
-            Is.EqualTo(foods.Take(20).Select(food => food.Id)));
+            Is.EqualTo(foods.AsEnumerable().Reverse().Take(20).Select(food => food.Id)));
         Assert.That(browser.HasMore, Is.True);
         browser.Reset(" yam ");
         await browser.PrepareBrowserPageAsync(default);
-        Assert.That(((FoodDto)browser.TakeBrowserPage().Single().Source).Id, Is.EqualTo(foods.Last().Id));
+        Assert.That(((FoodDto)browser.TakeBrowserPage().Single().Source).Id, Is.EqualTo(foods.First().Id));
         Assert.That(browser.HasMore, Is.False);
+    }
+
+    /// <summary>Scanned products lead the reopened library even after an older match is edited.</summary>
+    /// <param name="unit">The catalogue measurement basis for a food or drink.</param>
+    /// <returns>Completion of the lookup, persistence and browser assertions.</returns>
+    [TestCase("g")]
+    [TestCase("ml")]
+    public async Task BarcodeCreationLeadsFreshAndFilteredPagesAfterEdit(string unit)
+    {
+        var older = new FoodDto { Name = "Apple" };
+        await _store.SaveAsync(older);
+        var browser = new NutritionLibraryViewModel(null, NutritionLibraryKind.Foods, _store, _provider);
+        await browser.PrepareBrowserPageAsync(default);
+        var response = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            status = 1,
+            product = new
+            {
+                product_name = "Zest apple",
+                nutriments = new Dictionary<string, int> { [$"energy-kcal_100{unit}"] = 42 }
+            }
+        });
+        using var http = new HttpClient(new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(response)));
+        var scan = await new OpenFoodFactsService(http).LookupAsync("12345678");
+        Assert.That(scan, Is.Not.Null);
+        var created = new FoodDto { Name = scan!.Name, Unit = scan.Unit, Kcal = scan.Kcal };
+        await _store.SaveAsync(created);
+        Assert.That(browser.LocalFoodsChanged, Is.True);
+        browser.Reset("");
+        await browser.PrepareBrowserPageAsync(default);
+        var newest = (FoodDto)browser.TakeBrowserPage().First().Source;
+        Assert.That(newest.Id, Is.EqualTo(created.Id));
+        Assert.That(newest.Unit, Is.EqualTo(unit));
+        Assert.That(newest.Kcal, Is.EqualTo(42));
+
+        older.Name = "Apple edited";
+        await _store.SaveAsync(older);
+        var reopened = new LocalFoodStore(_directory.FullName);
+        var filtered = new NutritionLibraryViewModel(null, NutritionLibraryKind.Foods, reopened, _provider);
+        filtered.Reset("APPLE");
+        await filtered.PrepareBrowserPageAsync(default);
+        var matches = filtered.TakeBrowserPage().Select(row => (FoodDto)row.Source).ToArray();
+        Assert.That(matches.Select(food => food.Id), Is.EqualTo(new[] { created.Id, older.Id }));
+        Assert.That(matches.Select(food => food.Name), Is.EqualTo(new[] { "Zest apple", "Apple edited" }));
     }
 
     /// <summary>Checks manual recipe totals, empty fibre and precision retention when changing only a name.</summary>

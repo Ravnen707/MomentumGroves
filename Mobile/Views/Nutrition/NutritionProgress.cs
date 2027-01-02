@@ -13,12 +13,13 @@ internal sealed class NutritionProgress : GraphicsView
         BindableProperty.Create("TrackColor", typeof(Color), typeof(NutritionProgress));
 
     /// <summary>
-    /// Creates a native rounded progress track for a nutrition card.
+    /// Creates a rounded progress track for a card.
     /// </summary>
     /// <param name="fraction">The consumed fraction. Only the drawn fill is capped at one.</param>
     /// <param name="circular">Whether to draw a circular track.</param>
     /// <param name="foreground">The dynamic assessment colour used by the associated value.</param>
-    public NutritionProgress(double fraction, string foreground, bool circular = false)
+    /// <param name="track">Optional theme resource for the unfilled portion.</param>
+    public NutritionProgress(double fraction, string foreground, bool circular = false, string? track = null)
     {
         PropertyChanged += (_, args) =>
         {
@@ -30,7 +31,7 @@ internal sealed class NutritionProgress : GraphicsView
                 Invalidate();
             }
         };
-        SetDynamicResource(TrackColorProperty, circular ? "RingTrack" : "ProgressTrack");
+        SetDynamicResource(TrackColorProperty, track ?? (circular ? "RingTrack" : "ProgressTrack"));
         SetDynamicResource(ForegroundProperty, foreground);
         if (!circular)
         {

@@ -362,7 +362,7 @@ internal sealed partial class DiaryEditorPage : ContentPage
         private Task CancelAsync()
         {
             return !_busy && _page.Navigation.NavigationStack.LastOrDefault() == _page
-                ? _page.Navigation.PopAsync()
+                ? _page.RequestBackAsync()
                 : Task.CompletedTask;
         }
 

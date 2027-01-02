@@ -6,6 +6,7 @@ using MomentumGroves.Core.Models.Nutrition;
 using MomentumGroves.Models;
 using MomentumGroves.Mobile.ViewModels;
 using MomentumGroves.Mobile.Infrastructure.Supabase;
+using MomentumGroves.Mobile.Service;
 using MomentumGroves.Mobile.Service.Supabase;
 using MomentumGroves.Mobile.Tests.Infrastructure;
 
@@ -273,26 +274,43 @@ public partial class SupabaseProviderTests
         Assert.That(handler.Remaining, Is.Zero);
     }
 
-    /// <summary>Checks the lookahead needed to distinguish a full terminal batch from a continuing library.</summary>
+    /// <summary>Checks descending cursor boundaries, including a full terminal batch and a final drink.</summary>
     /// <param name="extra">Whether one more result exists beyond the provider limit.</param>
     /// <returns>The completed browse, reset and offline search check.</returns>
     [TestCase(true)]
     [TestCase(false)]
-    public async Task BrowserAtCloudBatchBoundaryUsesLookaheadWithoutLosingRows(bool extra)
+    public async Task BrowserAtCloudBatchBoundaryKeepsDescendingCreationOrder(bool extra)
     {
         using var files = new TemporaryAppFiles();
         var storage = new MemorySecureStorage();
         var persistence = new SupabaseSessionStorage(storage, Config);
         var network = new TestConnectivity { NetworkAccess = NetworkAccess.Internet };
-        var first = Enumerable.Range(1, 100).Select(index => new { id = index, name = $"Food {index}", unit = "g" });
+        var batches = Enumerable.Range(0, 4).Select(batch =>
+        {
+            var items = Enumerable.Range(0, 25).Select(index => 101 - batch * 25 - index)
+                .Select(id => new { id, name = $"Food {id}", source = new { id, name = $"Food {id}", unit = "g" } });
+            int? nextAfterId = batch < 3 || extra ? 77 - batch * 25 : null;
+            return System.Text.Json.JsonSerializer.Serialize(new { status = "ok", items, nextAfterId });
+        }).ToArray();
         const string search = """
             {"status":"ok","items":[{"id":99,"name":"Food 99","source":{"id":99,"name":"Food 99","unit":"g","kcal":1.234}}]}
             """;
-        var handler = new ScriptedHttpHandler(request => ScriptedHttpHandler.Json(SignedIn),
-            request => ScriptedHttpHandler.Json(System.Text.Json.JsonSerializer.Serialize(first)),
-            request => ScriptedHttpHandler.Json(extra ? """[{"id":101,"name":"Last","unit":"ml"}]""" : "[]"),
-            request => ScriptedHttpHandler.Json(search),
-            request => ScriptedHttpHandler.Json("""[{"id":100,"name":"Next","unit":"g"}]"""));
+        var steps = new List<Func<HttpRequestMessage, HttpResponseMessage>> { _ => ScriptedHttpHandler.Json(SignedIn) };
+        foreach (var batch in batches)
+        {
+            steps.Add(_ => ScriptedHttpHandler.Json(batch));
+        }
+
+        if (extra)
+        {
+            steps.Add(_ => ScriptedHttpHandler.Json("""
+                {"status":"ok","items":[{"id":1,"name":"Last","source":{"id":1,"name":"Last","unit":"ml"}}]}
+                """));
+        }
+
+        steps.Add(_ => ScriptedHttpHandler.Json(search));
+        steps.Add(_ => ScriptedHttpHandler.Json("""[{"id":100,"name":"Next","unit":"g"}]"""));
+        var handler = new ScriptedHttpHandler(steps.ToArray());
         using var http = new HttpClient(handler);
         var session = new SupabaseSessionService(Config, persistence, http);
         await session.SignInAsync("owner@example.invalid", "fake-password");
@@ -302,17 +320,21 @@ public partial class SupabaseProviderTests
         {
             await model.PrepareBrowserPageAsync(default);
             Assert.That(model.HasFullBrowserPage, Is.True);
-            Assert.That(model.TakeBrowserPage().Select(row => row.Id), Is.EqualTo(Enumerable.Range(page * 10 + 1, 10)));
+            Assert.That(model.TakeBrowserPage().Select(row => row.Id), Is.EqualTo(Enumerable.Range(92 - page * 10, 10).Reverse()));
         }
 
         Assert.That(model.HasMore, Is.EqualTo(extra));
         if (extra)
         {
             await model.PrepareBrowserPageAsync(default);
-            Assert.That(model.TakeBrowserPage().Single().Id, Is.EqualTo(101));
+            Assert.That(model.TakeBrowserPage().Single().Id, Is.EqualTo(1));
             Assert.That(model.HasMore, Is.False);
         }
 
+        var requests = handler.RpcBodies.Select(body => System.Text.Json.Nodes.JsonNode.Parse(body)!).ToArray();
+        Assert.That(requests.Select(body => body["library"]!.ToString()), Is.All.EqualTo("foods_newest"));
+        Assert.That(requests.Select(body => body["after_id"]!.GetValue<long>()),
+            Is.EqualTo(extra ? new long[] { 0, 77, 52, 27, 2 } : new long[] { 0, 77, 52, 27 }));
         model.Reset("  Food 99 ");
         Assert.That(model.NextCursor, Is.Null);
         await model.PrepareBrowserPageAsync(default);
@@ -325,11 +347,93 @@ public partial class SupabaseProviderTests
         await model.PrepareBrowserPageAsync(default);
         Assert.That(model.Cached, Is.True);
         Assert.That(model.TakeBrowserPage().Single().Source, Is.EqualTo(hit.Source));
+        var intake = new NutritionLibraryViewModel(store, NutritionLibraryKind.Foods, new SupabaseFoodStore(session), new(true));
+        intake.Reset("Food 99");
+        Assert.ThrowsAsync<DataStoreException>(() => intake.ReadAsync(default));
         model.Reset("different");
         Assert.ThrowsAsync<DataStoreException>(() => model.PrepareBrowserPageAsync(default));
         Assert.That(model.Loaded, Is.False);
         Assert.That(model.TakeBrowserPage(), Is.Empty);
         Assert.That(handler.Remaining, Is.Zero);
+    }
+
+    /// <summary>Reopening the browser after a barcode save starts a new descending query without buffered rows.</summary>
+    /// <returns>Completion of the catalogue, authenticated save and first page assertions.</returns>
+    [Test]
+    public async Task ScannedDrinkLeadsCloudBrowserAfterCreation()
+    {
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        const string product = """
+            {"status":1,"product":{"product_name":"Zest","nutriments":{"energy-kcal_100ml":42}}}
+            """;
+        using var catalogue = new HttpClient(new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(product)));
+        var scan = await new OpenFoodFactsService(catalogue).LookupAsync("12345678");
+        Assert.That(scan, Is.Not.Null);
+        var handler = new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn),
+            _ => ScriptedHttpHandler.Json("""
+                {"status":"ok","items":[{"id":4,"name":"Apple","source":{"id":4,"name":"Apple","unit":"g"}}]}
+                """),
+            _ => ScriptedHttpHandler.Json("""{"status":"saved","id":9}"""),
+            _ => ScriptedHttpHandler.Json("""[{"id":9,"name":"Zest","unit":"ml","kcal":42,"version":"v1"}]"""),
+            _ => ScriptedHttpHandler.Json("""
+                {"status":"ok","items":[
+                    {"id":9,"name":"Zest","source":{"id":9,"name":"Zest","unit":"ml","kcal":42}},
+                    {"id":4,"name":"Apple","source":{"id":4,"name":"Apple","unit":"g"}}]}
+                """));
+        using var http = new HttpClient(handler);
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files),
+            new TestConnectivity { NetworkAccess = NetworkAccess.Internet });
+        var foods = new SupabaseFoodStore(session);
+        var model = new NutritionLibraryViewModel(store, NutritionLibraryKind.Foods, foods, new(true));
+        model.Reset("Apple");
+        await model.PrepareBrowserPageAsync(default);
+        var saved = await foods.SaveAsync(new FoodDto { Name = scan!.Name, Unit = scan.Unit, Kcal = scan.Kcal });
+        model.Reset("");
+        await model.PrepareBrowserPageAsync(default);
+        var rows = model.TakeBrowserPage();
+        Assert.That(rows.Select(row => row.Id), Is.EqualTo(new long[] { 9, 4 }));
+        Assert.That(rows[0].Id, Is.EqualTo(saved!.CloudId));
+        Assert.That(((NutritionFood)rows[0].Source).Unit, Is.EqualTo("ml"));
+        var query = System.Text.Json.Nodes.JsonNode.Parse(handler.RpcBodies.Last())!;
+        Assert.That(query["library"]!.ToString(), Is.EqualTo("foods_newest"));
+        Assert.That(query["search_text"]!.ToString(), Is.Empty);
+        Assert.That(query["after_id"]!.GetValue<long>(), Is.Zero);
+    }
+
+    /// <summary>Rejects invalid descending continuations without merging the offending response.</summary>
+    /// <param name="cursor">A zero, repeated or ascending cursor.</param>
+    /// <returns>Completion of the failed continuation and state checks.</returns>
+    [TestCase(0)]
+    [TestCase(7)]
+    [TestCase(8)]
+    public async Task FoodPageRejectsInvalidContinuation(int cursor)
+    {
+        using var files = new TemporaryAppFiles();
+        var storage = new MemorySecureStorage();
+        var persistence = new SupabaseSessionStorage(storage, Config);
+        var badPage = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            status = "ok", nextAfterId = cursor,
+            items = new[] { new { id = 6, name = "Milk", source = new { id = 6, name = "Milk", unit = "ml" } } }
+        });
+        using var http = new HttpClient(new ScriptedHttpHandler(_ => ScriptedHttpHandler.Json(SignedIn),
+            _ => ScriptedHttpHandler.Json("""
+                {"status":"ok","items":[{"id":7,"name":"Oats","source":{"id":7,"name":"Oats","unit":"g"}}],"nextAfterId":7}
+                """),
+            _ => ScriptedHttpHandler.Json(badPage)));
+        var session = new SupabaseSessionService(Config, persistence, http);
+        await session.SignInAsync("owner@example.invalid", "fake-password");
+        var store = new SupabaseNutritionStore(session, new NutritionOfflineStorage(persistence, storage, Config, files),
+            new TestConnectivity { NetworkAccess = NetworkAccess.Internet });
+        var model = new NutritionLibraryViewModel(store, NutritionLibraryKind.Foods, new SupabaseFoodStore(session), new(true));
+        var error = Assert.ThrowsAsync<DataStoreException>(() => model.PrepareBrowserPageAsync(default));
+        Assert.That(error!.Message, Does.Contain("cursor"));
+        Assert.That(model.NextCursor, Is.EqualTo(7));
+        Assert.That(model.TakeBrowserPage().Single().Name, Is.EqualTo("Oats"));
     }
 
     /// <summary>Rejects a nonadvancing cloud cursor before another batch can be appended.</summary>

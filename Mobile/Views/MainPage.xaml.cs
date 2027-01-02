@@ -430,16 +430,21 @@ public partial class MainPage : ContentPage
         }
     }
 
-    /// <summary>Closes a visible editor or clears the form after saving.</summary>
+    /// <summary>Closes a visible editor or resets the creation form and its originating food browser.</summary>
     /// <returns>The navigation or form reset task.</returns>
     private async Task FinishFoodSaveAsync()
     {
-        if (_editing != null && _visible)
+        if (_editing != null)
         {
-            await Navigation.PopAsync();
+            if (_visible)
+            {
+                await Navigation.PopAsync();
+            }
+
             return;
         }
 
+        Navigation.NavigationStack.OfType<NutritionLibraryPage>().LastOrDefault()?.FoodCreated();
         ClearForm();
         FormStatus.Text = "Saved to My Foods.";
         FormStatus.IsVisible = true;

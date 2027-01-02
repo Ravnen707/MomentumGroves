@@ -44,6 +44,10 @@ See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects
 
 Momentum Groves Mobile is the Android companion to the Momentum Groves web app. Use it to save foods away from your PC and take your training programmes to the gym. You can read downloaded programmes and change exercise weights while the PC is off. When you’re back at the PC, one tap syncs both sections.
 
+**My Foods** shows the newest foods and drinks first, including barcode creations. Editing an item keeps its place. Before upgrading cloud clients, deploy the updated [nutrition sync migration](../Web/docs/sql/momentum-groves-mobile-nutrition-sync.sql) for newest-first browsing and search.
+
+When leaving a meal with added intake, choose **Stay** to keep editing or **Leave** to discard it and continue. Closing the app does not save a draft.
+
 Tap any bottom bar section to open its default page, even when that section is already selected. Switching sections closes nested pages, so save any edits first. Back takes you up one level within the section. Close the barcode scanner to return to the form and bottom bar.
 
 | Home screen | What it does |
@@ -185,7 +189,11 @@ Se [monorepoets arkitekturoverblik](../ARCHITECTURE.md) for fælles projekter, g
 
 Momentum Groves Mobile er Android-appen til Momentum Groves-webappen. Brug den til at gemme madvarer væk fra din pc og tage dine træningsprogrammer med i træningscenteret. Du kan se downloadede programmer og ændre træningsvægte, mens pc’en er slukket. Når du er tilbage ved pc’en, kan du synkronisere begge områder med ét tryk.
 
-Brug bundmenuen til at skifte sektion og vende tilbage til den side, du forlod, med dine ikke-gemte indtastninger. Tilbage fører dig ét niveau op i sektionen. Luk stregkodescanneren for at vende tilbage til formularen og bundmenuen.
+**My Foods** viser de nyeste mad- og drikkevarer først, også efter stregkodescanning. Redigering ændrer ikke rækkefølgen. Installér den opdaterede [synkroniseringsmigrering](../Web/docs/sql/momentum-groves-mobile-nutrition-sync.sql) før opgradering af cloud-klienter.
+
+Når du forlader et måltid med tilføjede varer, kan du vælge **Stay** for at fortsætte redigeringen eller **Leave** for at kassere kladden og gå videre.
+
+Tryk på en sektion i bundmenuen for at åbne dens startside, også når sektionen allerede er valgt. Tilbage fører dig ét niveau op i sektionen. Luk stregkodescanneren for at vende tilbage til formularen og bundmenuen.
 
 Tryk på medaljen øverst til højre i **Nutrition**, **Foods** eller **Training** for at åbne **Achievements**. Tryk på et mærke for at se krav og point. Fremskridt og point opdateres automatisk, mens appen er i brug. Træk ned for at kontrollere igen. Se [opsætning, datagrundlag og point](docs/achievements.md) for den nødvendige Supabase-migrering og begrænsninger i træningshistorikken.
 

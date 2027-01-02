@@ -9,9 +9,17 @@ public class SectionNavigationViewModelTests
     /// <param name="origin">The section containing an open detail page.</param>
     /// <param name="destination">The next bottom navigation choice.</param>
     /// <returns>Completion of both tab selections.</returns>
+    [TestCase(0, 1)]
+    [TestCase(0, 2)]
     [TestCase(0, 3)]
     [TestCase(1, 0)]
+    [TestCase(1, 2)]
+    [TestCase(1, 3)]
+    [TestCase(2, 0)]
     [TestCase(2, 1)]
+    [TestCase(2, 3)]
+    [TestCase(3, 0)]
+    [TestCase(3, 1)]
     [TestCase(3, 2)]
     public async Task RoundTripReturnsToDefaultPage(int origin, int destination)
     {
@@ -32,6 +40,18 @@ public class SectionNavigationViewModelTests
         Assert.That(active, Is.EqualTo(destination));
         await navigation.SelectAsync(active, origin, depths[active],
             () => throw new AssertionException("A root must not be popped."), index => active = index);
+        Assert.That(active, Is.EqualTo(origin));
+        await navigation.SelectAsync(active, destination, depths[active],
+            () => throw new AssertionException("The original section should still be at its root."), index => active = index);
+        Assert.That(active, Is.EqualTo(destination));
+        depths[destination] = 2;
+        await navigation.SelectAsync(active, origin, depths[active], () =>
+        {
+            depths[active] = 1;
+            return Task.FromResult(true);
+        }, index => active = index);
+
+        Assert.That(depths[destination], Is.EqualTo(1));
 
         Assert.That(active, Is.EqualTo(origin));
         Assert.That(depths[active], Is.EqualTo(1));
