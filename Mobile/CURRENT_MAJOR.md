@@ -42,4 +42,4 @@ Mobile 3.0.0 brings single items and mixed meals into one diary workflow. You ca
 
 ## Supabase setup
 
-Administrators should apply the [library migration](../Web/docs/sql/momentum-groves-mobile-library.sql) after the [nutrition prerequisites](../Web/docs/mobile-nutrition-integration.md) before distributing Mobile 3.0.0. The migration checks the serving creation function and its permissions. Mobile now distinguishes missing functions, incompatible schemas and invalid serving data.
+Administrators should apply the [library migration](docs/sql/momentum-groves-mobile-library.sql) after the [nutrition prerequisites](../Web/docs/mobile-nutrition-integration.md) before distributing Mobile 3.0.0. The migration checks the serving creation function and its permissions. Mobile now distinguishes missing functions, incompatible schemas and invalid serving data.

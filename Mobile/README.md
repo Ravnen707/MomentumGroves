@@ -24,9 +24,9 @@ Release builds check [GitHub Releases](docs/mobile-updates.md#public-updates-and
 
 ## English
 
-**More → Nutrition days off** manages one-time and yearly dates for the Supabase diary. Christmas Eve, New Year’s Eve and New Year’s Day are excluded by default. You can still log meals. Changes require a connection and the [calendar migration](../Web/docs/sql/momentum-groves-mobile-nutrition-breaks.sql).
+**More → Nutrition days off** manages one-time and yearly dates for the Supabase diary. Christmas Eve, New Year’s Eve and New Year’s Day are excluded by default. You can still log meals. Changes require a connection and the [calendar migration](docs/sql/momentum-groves-mobile-nutrition-breaks.sql).
 
-**Training → Weight Progress** records a weight or an explicit skipped day. Standalone entries and milestones stay on this phone. Calculator goals, BMI and shared history require the same Supabase project as Web and the [weight migration](../Web/docs/sql/momentum-groves-mobile-weight.sql). Cloud changes require a connection. Reopen to refresh before editing after a conflict.
+**Training → Weight Progress** records a weight or an explicit skipped day. Standalone entries and milestones stay on this phone. Calculator goals, BMI and shared history require the same Supabase project as Web and the [weight migration](docs/sql/momentum-groves-mobile-weight.sql). Cloud changes require a connection. Reopen to refresh before editing after a conflict.
 
 See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects, storage boundaries and publishing dependencies.
 
@@ -44,7 +44,7 @@ See the [monorepo architecture overview](../ARCHITECTURE.md) for shared projects
 
 Momentum Groves Mobile is the Android companion to the Momentum Groves web app. Use it to save foods away from your PC and take your training programmes to the gym. You can read downloaded programmes and change exercise weights while the PC is off. When you’re back at the PC, one tap syncs both sections.
 
-**My Foods** shows the newest foods and drinks first, including barcode creations. Editing an item keeps its place. Before upgrading cloud clients, deploy the updated [nutrition sync migration](../Web/docs/sql/momentum-groves-mobile-nutrition-sync.sql) for newest-first browsing and search.
+**My Foods** shows the newest foods and drinks first, including barcode creations. Editing an item keeps its place. Before upgrading cloud clients, deploy the updated [nutrition sync migration](docs/sql/momentum-groves-mobile-nutrition-sync.sql) for newest-first browsing and search.
 
 When leaving a meal with added intake, choose **Stay** to keep editing or **Leave** to discard it and continue. Closing the app does not save a draft.
 
@@ -110,7 +110,7 @@ Previously opened dates and library results can be read offline. Manual registra
 
 Open **Nutrition → Pending changes** to see drafts separately from synchronized data. Conflicting changes stay queued for review, and a registration with an uncertain result is checked using its original ID before retry. A resource with a pending change is reserved until that change is synchronized or resolved. An uncached library page or source needs a connection, and editing an existing date's targets or flags offline requires that date's last confirmed snapshot.
 
-The matching web release and the supplemental nutrition synchronization migration in `Web` must be deployed before using server search, date moves or day-flag editing. The mobile app does not run that migration.
+The matching web release and the [supplemental nutrition synchronization migration](docs/sql/momentum-groves-mobile-nutrition-sync.sql) must be deployed before using server search, date moves or day-flag editing. The mobile app does not run that migration.
 
 ### Data and privacy
 
@@ -170,9 +170,9 @@ Keep real sync keys, `.env` files, signing keys, private databases, exports, and
 
 ## Dansk
 
-**More → Nutrition days off** styrer enkelte og årlige fridage i Supabase-dagbogen. Juleaften, nytårsaften og nytårsdag er som standard undtaget. Du kan stadig registrere måltider. Ændringer kræver forbindelse og [kalendermigreringen](../Web/docs/sql/momentum-groves-mobile-nutrition-breaks.sql).
+**More → Nutrition days off** styrer enkelte og årlige fridage i Supabase-dagbogen. Juleaften, nytårsaften og nytårsdag er som standard undtaget. Du kan stadig registrere måltider. Ændringer kræver forbindelse og [kalendermigreringen](docs/sql/momentum-groves-mobile-nutrition-breaks.sql).
 
-**Training → Weight Progress** gemmer vægt eller en dag uden vejning. Lokale registreringer og delmål bliver på telefonen. Beregnerens mål, BMI og fælles historik kræver samme Supabase-projekt som Web og [vægtmigreringen](../Web/docs/sql/momentum-groves-mobile-weight.sql). Ændringer i skyen kræver forbindelse. Genåbn siden efter en konflikt.
+**Training → Weight Progress** gemmer vægt eller en dag uden vejning. Lokale registreringer og delmål bliver på telefonen. Beregnerens mål, BMI og fælles historik kræver samme Supabase-projekt som Web og [vægtmigreringen](docs/sql/momentum-groves-mobile-weight.sql). Ændringer i skyen kræver forbindelse. Genåbn siden efter en konflikt.
 
 Se [monorepoets arkitekturoverblik](../ARCHITECTURE.md) for fælles projekter, grænser for dataadgang og afhængigheder ved publicering.
 
@@ -189,7 +189,7 @@ Se [monorepoets arkitekturoverblik](../ARCHITECTURE.md) for fælles projekter, g
 
 Momentum Groves Mobile er Android-appen til Momentum Groves-webappen. Brug den til at gemme madvarer væk fra din pc og tage dine træningsprogrammer med i træningscenteret. Du kan se downloadede programmer og ændre træningsvægte, mens pc’en er slukket. Når du er tilbage ved pc’en, kan du synkronisere begge områder med ét tryk.
 
-**My Foods** viser de nyeste mad- og drikkevarer først, også efter stregkodescanning. Redigering ændrer ikke rækkefølgen. Installér den opdaterede [synkroniseringsmigrering](../Web/docs/sql/momentum-groves-mobile-nutrition-sync.sql) før opgradering af cloud-klienter.
+**My Foods** viser de nyeste mad- og drikkevarer først, også efter stregkodescanning. Redigering ændrer ikke rækkefølgen. Installér den opdaterede [synkroniseringsmigrering](docs/sql/momentum-groves-mobile-nutrition-sync.sql) før opgradering af cloud-klienter.
 
 Når du forlader et måltid med tilføjede varer, kan du vælge **Stay** for at fortsætte redigeringen eller **Leave** for at kassere kladden og gå videre.
 
@@ -257,7 +257,7 @@ Tidligere åbnede datoer og søgeresultater kan vises offline. Du kan sætte en 
 
 Åbn **Nutrition → Pending changes** for at se kladder adskilt fra synkroniserede data. Ændringer med konflikter bliver i køen til gennemgang. Hvis resultatet af en registrering er usikkert, kontrolleres det oprindelige id før et nyt forsøg. En ressource med en ventende ændring er reserveret, indtil ændringen er synkroniseret eller afklaret. En biblioteksside eller kilde, der ikke ligger i cachen, kræver forbindelse. Offline redigering af mål eller markeringer for en eksisterende dato kræver det senest bekræftede øjebliksbillede for datoen.
 
-Den tilsvarende webversion og den supplerende migrering til ernæringssynkronisering skal være installeret, før du bruger serversøgning, flytter poster mellem datoer eller redigerer dagsmarkeringer. Mobilappen kører ikke migreringen.
+Den tilsvarende webversion og den [supplerende migrering til ernæringssynkronisering](docs/sql/momentum-groves-mobile-nutrition-sync.sql) skal være installeret, før du bruger serversøgning, flytter poster mellem datoer eller redigerer dagsmarkeringer. Mobilappen kører ikke migreringen.
 
 ### Data og privatliv
 

@@ -40,7 +40,7 @@ Keep JSON serialization, Supabase queries/RPCs and Secure Storage behind existin
 - Standalone PC sync is explicitly initiated through Sync now over HTTPS. Retain pending food until PC acknowledgement; preserve PC-scoped training data and existing weight conflict handling.
 - Supabase nutrition replay uses an encrypted queue scoped to project and signed-in account. Preserve retry identity, conflict checks, foreground replay and Android background replay.
 - Preserve consistency across failures, retries and concurrent operations.
-- Coordinate changes to shared DTOs, endpoints and RPCs with [Web](Web.md). Server migration definitions belong under Web and are deployed separately from Mobile with authorization and compatible ordering.
+- Coordinate changes to shared DTOs, endpoints and RPCs with [Web](Web.md). Keep Mobile-specific SQL migrations in `Mobile/docs/sql/`. Deploy them separately from the app with authorization and compatible ordering.
 - Handle HTTP failures deliberately; distinguish connectivity, authentication and conflicts where UI can act on them.
 
 ## Security and dependencies

@@ -57,7 +57,7 @@ Repositories must not be placed inside Data. Models, records and DTOs require se
 
 - Use appropriate repositories and persistence components; no database queries directly from controllers or views.
 - Use parameterized queries; never concatenate untrusted input into SQL.
-- Preserve transaction boundaries, concurrency and consistency. Keep server migration definitions and shared DTO/RPC contracts compatible with Mobile.
+- Preserve transaction boundaries, concurrency and consistency. Keep Web-specific SQL migrations in `Web/docs/sql/` and Mobile-specific migrations in `Mobile/docs/sql/`. Keep server migration definitions and shared DTO/RPC contracts compatible with Mobile.
 - Preserve standalone SQLite and optional Supabase operation. Follow [Synchronization](Synchronization.md) for provider isolation, data preservation and migration ordering.
 - Validate external requests at the boundary and enforce domain rules in services and appropriate persistence layers even when JavaScript already checks input. Return appropriate HTTP status codes for failures. Handle or propagate errors with safe diagnostics.
 
